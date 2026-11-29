@@ -43,6 +43,11 @@ secondary: `SECONDARY SALES — sell-through at channel partners' stores.
 Source: upload with 17 columns: Year, Channel Partner, Store Name, Operational Status, Store Grade, City, Location Type, Month, Brand, Department, Category, Sale Qty, NSV (net sales value), MRP SALE, Season, Event, EOSS (end-of-season sale flag).
 Views by channel partner, brand, department, category, with filters.`,
 
+secsale: `SECONDARY SALE — report card of sales at channel partners, by Party > Brand > Department.
+Source: Secondary Billing files from Dropbox, one per FY (PARTY, Location, Date, EANCODE, Sale Qty, NSV in ₹ Lakhs), joined by EAN to the Item Master for Brand, Department and MRP; optional stock file (PARTY, EANCODE, Stock Qty).
+Columns: Sale Qty, NSV (₹ Lakhs), Stock Qty (current stock), MRP SALE (₹ Lakhs = MRP × Sale Qty), Disc% = 1 − NSV ÷ MRP SALE, NSV ASP (₹ per piece = NSV ÷ Sale Qty).
+Filters: financial year, month range, party, brand, department. Sale Qty is net of returns.`,
+
 inward: `INWARD PLAN — planned inward (purchases arriving) and the payments due.
 Source: upload; headers on row 4: EANCODE, FACTORY, Type of Order, Origin, Country, Advance, Payment, Final Cost, Month, Qtr, Qty, Cost Value, Brand…
 Tabs: Brand Report (by type/department/brand, drill down), Vendor Wise, Payment Plan (advance and balance payments by month), Payment Master.`,

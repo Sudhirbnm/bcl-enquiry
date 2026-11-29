@@ -614,6 +614,7 @@ const ALL_REPORTS=[
   {id:'otb',title:'OTB Planner',desc:'Know exactly what to buy — before you commit.',icon:'calc',accent:'linear-gradient(135deg,#f59e0b,#ef4444)',ibg:'rgba(245,158,11,.12)',dept:['Buying','Management'],level:['L1','L2','L3'],url:'otb.html',tag:'Buying · Planning',ext:false},
   {id:'lfs',title:'LFS Performance',desc:'Five years of LFS performance, distilled.',icon:'trend',accent:'linear-gradient(135deg,#10b981,#84cc16)',ibg:'rgba(16,185,129,.12)',dept:['Sales-LFS','Management','Buying'],level:['L1','L2','L3'],url:'lfs.html',tag:'Sales · LFS',ext:false},
   {id:'secondary',title:'Secondary Sales',desc:'Channel-wise sell-through. Every brand, every store.',icon:'store',accent:'linear-gradient(135deg,#f59e0b,#06b6d4)',ibg:'rgba(245,158,11,.12)',dept:['Sales-LFS','Sales-EBO','Management','Buying'],level:['L1','L2','L3'],url:'secondary-sales.html',tag:'Sales · 5 Year',ext:false},
+  {id:'secsale',title:'Secondary Sale',desc:'Party, brand and department. Sale, stock, discount and ASP.',icon:'store',accent:'linear-gradient(135deg,#c0504d,#f59e0b)',ibg:'rgba(192,80,77,.12)',dept:['Sales-LFS','Sales-EBO','Management','Buying'],level:['L1','L2','L3'],url:'secondary-sale.html',tag:'Sales · Dropbox',ext:false},
   {id:'inward',title:'Inward Plan',desc:'Q2 pipeline by brand, vendor and payment.',icon:'package',accent:'linear-gradient(135deg,#f59e0b,#ef4444)',ibg:'rgba(245,158,11,.12)',dept:['Buying','Management'],level:['L1','L2','L3'],url:'inward-plan.html',tag:'Buying · Q2',ext:false},
   {id:'openpo',title:'Open PO',desc:'Every pending PO, by delivery month. Overdue first.',icon:'package',accent:'linear-gradient(135deg,#0071e3,#8944ab)',ibg:'rgba(0,113,227,.12)',dept:['Buying','Management'],level:['L1','L2','L3'],url:'open-po.html',tag:'Buying · Open PO · Dropbox',ext:false},
   {id:'factory',title:'Factory Dashboard',desc:'Order book, production and dispatch. Live from the factory.',icon:'factory',accent:'linear-gradient(135deg,#22e4ff,#00ffa3)',ibg:'rgba(34,228,255,.12)',dept:['Management','Buying'],level:['L1','L2','L3'],url:'factory.html',tag:'Factory · PP & PC',ext:false},
@@ -837,7 +838,7 @@ function buildReports(){
     ALL_REPORTS.filter(r=>r.dept.includes(currentUser.dept)&&r.level.includes(currentUser.level));
   if(!show.length){grid.innerHTML='<p class="no-reports">Nothing\u2019s been assigned to you yet — reach out to your admin to get set up.</p>';return;}
   show.forEach((r,i)=>{
-    const acc={catalogue:'#007aff',buying:'#34c759','enquiry-data':'#30b0c7',otb:'#ff9500',lfs:'#00c7be',secondary:'#5856d6',inward:'#af52de',factory:'#636366','buying-dbx':'#0061fe',myntra:'#ff2d55'}[r.id]||'#007aff';
+    const acc={catalogue:'#007aff',buying:'#34c759','enquiry-data':'#30b0c7',otb:'#ff9500',lfs:'#00c7be',secondary:'#5856d6',secsale:'#c0504d',inward:'#af52de',factory:'#636366','buying-dbx':'#0061fe',myntra:'#ff2d55'}[r.id]||'#007aff';
     const a=document.createElement('a');
     a.href=r.url;a.target=r.ext?'_blank':'_self';
     a.className='tool-card';
