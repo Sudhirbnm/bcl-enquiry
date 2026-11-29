@@ -613,13 +613,13 @@ function render(){
     <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} parties</div></div>
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">MRP Sale ₹${fL(R.mrp)} L</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
-    <div class="kpi"><div class="k">Stock Qty</div><div class="v">${STOCK?fQ(R.stk):'–'}</div><div class="s">${STOCK?'current stock':'open a stock file to add'}</div></div>
+    ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(R.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale</div>
     <div class="card-s">${per} · NSV and MRP Sale in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP Sale · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
     <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="lbl">PARTY</th>${LEVEL>1?'<th class="lbl">Brand</th>':''}${LEVEL>2?'<th class="lbl">Dept</th>':''}
-    <th>Sale Qty.</th><th>NSV</th><th>Stock Qty.</th><th>MRP SALE</th><th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
-  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td><td>${STOCK?fQ(n.stk):'–'}</td><td>${fL(n.mrp)}</td><td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
+    <th>Sale Qty.</th><th>NSV</th>${STOCK?'<th>Stock Qty.</th>':''}<th>MRP SALE</th><th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
+  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fL(n.mrp)}</td><td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
   byNsv(R).forEach(P=>{
     if(LEVEL===1){h+=`<tr><td class="lbl pt">${esc(P.name)}</td>${nums(P)}</tr>`;return;}
@@ -662,7 +662,7 @@ function downloadCard(){
   if(!LAST)return;
   const out=[],R=LAST.root;
   const line=(p,b,d,n)=>{const o={PARTY:p};if(LEVEL>1)o.Brand=b;if(LEVEL>2)o.Dept=d;
-    Object.assign(o,{'Sale Qty.':Math.round(n.qty),'NSV (₹L)':+n.nsv.toFixed(2),'Stock Qty.':STOCK?Math.round(n.stk):'','MRP SALE (₹L)':+n.mrp.toFixed(2),
+    Object.assign(o,{'Sale Qty.':Math.round(n.qty),'NSV (₹L)':+n.nsv.toFixed(2),...(STOCK?{'Stock Qty.':Math.round(n.stk)}:{}),'MRP SALE (₹L)':+n.mrp.toFixed(2),
       'Disc%':ENGINE.disc(n)==null?'':+(ENGINE.disc(n)*100).toFixed(1),'NSV ASP (₹)':ENGINE.asp(n)==null?'':Math.round(ENGINE.asp(n))});out.push(o);};
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv);
   byNsv(R).forEach(P=>{
