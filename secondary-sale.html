@@ -146,6 +146,15 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .rep td.pt{font-weight:700;background:#fbf0f0}
 .rep td.br{font-weight:600;background:#fbf0f0}
 .rep tr.ptot{background:#f4f5f8}
+.rep th.pos,.rep td.pos{box-sizing:border-box;width:72px;min-width:72px;max-width:72px;white-space:normal;text-align:right;color:var(--muted)}
+.rep th.tree,.rep td.tree{text-align:left;position:sticky;left:72px;background:inherit;z-index:1;min-width:200px}
+.rep th.tree{z-index:2}
+.rep tr.lb td{font-weight:700;background:#fbf0f0}
+.rep tr.lp td.tree{padding-left:28px;font-weight:600}
+.rep tr.lp{background:#fafafc}
+.rep tr.ld td.tree{padding-left:50px;color:#3a3a3c}
+.rep tr.lb,.rep tr.lp{cursor:pointer}
+.rep .xp{display:inline-block;width:14px;color:var(--muted);font-size:10px;border:0;background:none;padding:0;margin:0}
 .rep tr.ptot td{font-weight:600;border-top:1px solid var(--bd)}
 .rep td.neg{color:var(--red)}
 </style>
@@ -156,7 +165,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div class="logo">
     <div class="logo-co">Brand Concepts Limited</div>
     <div class="logo-title">Secondary Sale</div>
-    <div class="logo-sub">Party · Brand · Department · sale, stock and discount</div>
+    <div class="logo-sub">Brand · Party · Department · active POS, sale, stock and discount</div>
   </div>
   <div class="topbar-right">
     <span class="badge" id="asOf" style="display:none">Sales up to <b id="asOfVal">—</b></span>
@@ -181,7 +190,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div class="fl"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
   <div class="fl"><label>Show</label><div class="seg small" id="lvlSeg">
-    <button data-v="1" onclick="setLevel(1)">Party</button><button data-v="2" onclick="setLevel(2)">+ Brand</button><button class="active" data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
+    <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
   <div class="fl-actions">
     <button class="btn btn-sm" onclick="downloadCard()">⬇ Excel</button>
   </div>
@@ -313,39 +322,40 @@ const ENGINE=(function(){
     return{map,count:n,missing};
   }
 
-  // ---- sum billing rows per Party × EAN × FY month (done once per file) ----
-  // returns [[party,ean,monthIdx,qty,nsv]]
+  // ---- sum billing rows per Party × POS (Location) × EAN × FY month (done once per file) ----
+  // returns [[party,ean,monthIdx,qty,nsv,pos]]
   function summarise(rows){
     const m=new Map();
     for(const r of rows){
-      const k=r[0]+'\t'+r[3]+'\t'+fyMonthIdx(r[2]);
-      const a=m.get(k);if(a){a[3]+=r[4];a[4]+=r[5];}else m.set(k,[r[0],r[3],fyMonthIdx(r[2]),r[4],r[5]]);
+      const pos=String(r[1]||'').replace(/\s+/g,' ').trim().toUpperCase();
+      const k=r[0]+'\t'+pos+'\t'+r[3]+'\t'+fyMonthIdx(r[2]);
+      const a=m.get(k);if(a){a[3]+=r[4];a[4]+=r[5];}else m.set(k,[r[0],r[3],fyMonthIdx(r[2]),r[4],r[5],pos]);
     }
     return[...m.values()];
   }
 
   const UNMAPPED='Unmapped';
-  // Card: Party > Brand > Dept.  NSV and MRP Sale in ₹ Lakhs (as in the billing file); Disc% = 1 − NSV / MRP Sale;
+  // Card: Brand > Party > Dept.  Active POS = POS (Party + Location) with a net sale qty above 0 in the period.  NSV and MRP Sale in ₹ Lakhs (as in the billing file); Disc% = 1 − NSV / MRP Sale;
   // NSV ASP (₹) = NSV × 1,00,000 / Sale Qty.  Disc% uses only EANs that have an MRP in the Item Master.
   // opt: {from,to (FY month idx), keep(party,brand,dept)→bool}
   function card(sum,master,stock,opt){
     const mp=(master&&master.map)||{};
-    const mk=name=>({name,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,kids:new Map()});
+    const mk=name=>({name,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,posQ:new Map(),pos:0,kids:new Map()});
     const root=mk('Grand Total');const unm={};
     const node=(p,b,d)=>{
-      let P=root.kids.get(p);if(!P){P=mk(p);root.kids.set(p,P);}
-      let B=P.kids.get(b);if(!B){B=mk(b);P.kids.set(b,B);}
-      let D=B.kids.get(d);if(!D){D=mk(d);B.kids.set(d,D);}
-      return[root,P,B,D];
+      let B=root.kids.get(b);if(!B){B=mk(b);root.kids.set(b,B);}
+      let P=B.kids.get(p);if(!P){P=mk(p);B.kids.set(p,P);}
+      let D=P.kids.get(d);if(!D){D=mk(d);P.kids.set(d,D);}
+      return[root,B,P,D];
     };
     for(const s of sum){
-      const [party,ean,mi,qty,nsv]=s;
+      const [party,ean,mi,qty,nsv,loc]=s;const pk=party+'\t'+(loc||'');
       if(mi<opt.from||mi>opt.to)continue;
       const m=mp[ean];
       const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED,mrp=m?m[2]:0;
       if(opt.keep&&!opt.keep(party,brand,dept))continue;
       const mrpV=mrp*qty/1e5;
-      node(party,brand,dept).forEach(n=>{n.qty+=qty;n.nsv+=nsv;if(mrp>0){n.mrp+=mrpV;n.nsvM+=nsv;}});
+      node(party,brand,dept).forEach(n=>{n.qty+=qty;n.nsv+=nsv;if(mrp>0){n.mrp+=mrpV;n.nsvM+=nsv;}n.posQ.set(pk,(n.posQ.get(pk)||0)+qty);});
       if(!m){const u=unm[ean]||(unm[ean]={EAN:ean,Parties:new Set(),Qty:0,NSV:0});u.Parties.add(party);u.Qty+=qty;u.NSV+=nsv;}
     }
     // stock is today's position (not filtered by month); it is shown where Party + Brand + Dept already has a line
@@ -357,11 +367,13 @@ const ENGINE=(function(){
           const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
           if(opt.keep&&!opt.keep(p||null,brand,dept))continue;
           if(!p){root.stk+=q;stkNoParty+=q;continue;}
-          if(!root.kids.has(p))continue;
+          const B=root.kids.get(brand);if(!B||!B.kids.has(p))continue;
           node(p,brand,dept).forEach(n=>{n.stk+=q;});
         }
       }
     }
+    // count the active POS, then drop the per-POS maps
+    (function fin(n){let c=0;n.posQ.forEach(q=>{if(q>0)c++;});n.pos=c;delete n.posQ;n.kids.forEach(fin);})(root);
     return{root,unmapped:Object.values(unm).map(u=>({...u,Parties:[...u.Parties].join(', ')})).sort((a,b)=>b.NSV-a.NSV),stkNoParty};
   }
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
@@ -381,13 +393,13 @@ const SECONDARY_RELAY='https://script.google.com/macros/s/AKfycbzDV-OoZDV8jyluM9
 // The Item Master comes from the Buying Relay (buying-dropbox.html) when the Secondary relay does not list one.
 const BUYING_RELAY='https://script.google.com/macros/s/AKfycbx8iEh_5d0dB1e6xysjv9WJ9Khw9AiaUayOINTftbgTKEtssoUSTd13iZrCaS_2uBAA/exec';
 
-let FILES=[],FY='',LEVEL=3,PAGE='card',SRC='';
-const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv]]
+let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
+const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos]]
 const UPTO={};         // FY → last sale date
 let MASTER=null,STOCK=null,LAST=null;
 
 /* ── saved copies (IndexedDB) — a file is only downloaded again when it changes in Dropbox ── */
-const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v1:';
+const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v2:';
 function idb(){return new Promise((res,rej)=>{
   if(!window.indexedDB)return rej(new Error('No IndexedDB'));
   const q=indexedDB.open(CACHE_DB,1);
@@ -587,7 +599,11 @@ function msOnly(id){const m=MS[id];m.sel=new Set(msShown(id));msDraw(id);render(
 document.addEventListener('click',msClose);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')msClose();});
 
-function setLevel(v){LEVEL=v;document.querySelectorAll('#lvlSeg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===v));render();}
+// expand / collapse: LEVEL sets the default depth, clicks flip single rows
+let TGL=new Set();
+function isOpen(k,depth){return (LEVEL>depth)!==TGL.has(k);}
+function toggleRow(k){TGL.has(k)?TGL.delete(k):TGL.add(k);render();}
+function setLevel(v){LEVEL=v;TGL=new Set();document.querySelectorAll('#lvlSeg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===v));render();}
 function switchPage(p){
   PAGE=p;document.querySelectorAll('#pageSeg button').forEach(b=>b.classList.toggle('active',b.dataset.p===p));
   if(SUM[FY])build(true);
@@ -618,31 +634,32 @@ function render(){
   const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
   let h=`<div class="kpis">
     <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(R.nsv)}</div><div class="s">${per}</div></div>
-    <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} parties</div></div>
+    <div class="kpi"><div class="k">Active POS</div><div class="v">${fQ(R.pos)}</div><div class="s">stores with a sale</div></div>
+    <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} brands</div></div>
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">MRP Sale ₹${fL(R.mrp)} L</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(R.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale</div>
     <div class="card-s">${per} · NSV and MRP Sale in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP Sale · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
-    <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="lbl">PARTY</th>${LEVEL>1?'<th class="lbl">Brand</th>':''}${LEVEL>2?'<th class="lbl">Dept</th>':''}
+    <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="pos">Active POS</th><th class="tree">Brand / Party / Dept</th>
     <th>Sale Qty.</th><th>NSV</th>${STOCK?'<th>Stock Qty.</th>':''}<th>MRP SALE</th><th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
   const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fL(n.mrp)}</td><td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
-  byNsv(R).forEach(P=>{
-    if(LEVEL===1){h+=`<tr><td class="lbl pt">${esc(P.name)}</td>${nums(P)}</tr>`;return;}
-    let firstP=true;
-    byNsv(P).forEach(B=>{
-      if(LEVEL===2){h+=`<tr><td class="lbl pt">${firstP?esc(P.name):''}</td><td class="lbl br">${esc(B.name)}</td>${nums(B)}</tr>`;firstP=false;return;}
-      let firstB=true;
-      byNsv(B).forEach(D=>{
-        h+=`<tr><td class="lbl pt">${firstP?esc(P.name):''}</td><td class="lbl br">${firstB?esc(B.name):''}</td><td class="lbl">${esc(D.name)}</td>${nums(D)}</tr>`;
-        firstP=false;firstB=false;
-      });
+  const row=(cls,key,open,n,lbl)=>`<tr class="${cls}"${key!=null?` data-k="${esc(key)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(n.pos)}</td><td class="tree">${key!=null?`<span class="xp">${open?'▾':'▸'}</span>`:''}${esc(lbl)}</td>${nums(n)}</tr>`;
+  byNsv(R).forEach(B=>{
+    const kb='b\t'+B.name,ob=isOpen(kb,1);
+    h+=row('lb',kb,ob,B,B.name);
+    if(!ob)return;
+    byNsv(B).forEach(P=>{
+      const kp='p\t'+B.name+'\t'+P.name,op=isOpen(kp,2);
+      h+=row('lp',kp,op,P,P.name);
+      if(!op)return;
+      byNsv(P).forEach(D=>{h+=row('ld',null,false,D,D.name);});
     });
-    h+=`<tr class="ptot"><td class="lbl">${esc(P.name)} Total</td>${LEVEL>1?'<td></td>':''}${LEVEL>2?'<td></td>':''}${nums(P)}</tr>`;
   });
-  h+=`<tr class="tot"><td class="lbl">Grand Total</td>${LEVEL>1?'<td></td>':''}${LEVEL>2?'<td></td>':''}${nums(R)}</tr></tbody></table></div>`;
+  h+=`<tr class="tot"><td class="pos">${fQ(R.pos)}</td><td class="tree">Grand Total</td>${nums(R)}</tr></tbody></table></div>`;
+  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. Active POS = stores (Party + Location) with a net sale in the period.</p>`;
   if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
@@ -669,14 +686,14 @@ function renderCheck(c){
 function downloadCard(){
   if(!LAST)return;
   const out=[],R=LAST.root;
-  const line=(p,b,d,n)=>{const o={PARTY:p};if(LEVEL>1)o.Brand=b;if(LEVEL>2)o.Dept=d;
+  const line=(b,p,d,n)=>{const o={'Active POS':n.pos,Brand:b,Party:p,Dept:d};
     Object.assign(o,{'Sale Qty.':Math.round(n.qty),'NSV (₹L)':+n.nsv.toFixed(2),...(STOCK?{'Stock Qty.':Math.round(n.stk)}:{}),'MRP SALE (₹L)':+n.mrp.toFixed(2),
       'Disc%':ENGINE.disc(n)==null?'':+(ENGINE.disc(n)*100).toFixed(1),'NSV ASP (₹)':ENGINE.asp(n)==null?'':Math.round(ENGINE.asp(n))});out.push(o);};
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv);
-  byNsv(R).forEach(P=>{
-    if(LEVEL===1)return line(P.name,'','',P);
-    byNsv(P).forEach(B=>{if(LEVEL===2)return line(P.name,B.name,'',B);byNsv(B).forEach(D=>line(P.name,B.name,D.name,D));});
-    line(P.name+' Total','','',P);
+  // the Excel always has every level: Brand total, then Party total, then Dept lines
+  byNsv(R).forEach(B=>{
+    line(B.name,'','',B);
+    byNsv(B).forEach(P=>{line(B.name,P.name,'',P);byNsv(P).forEach(D=>line(B.name,P.name,D.name,D));});
   });
   line('Grand Total','','',R);
   const wb=XLSX.utils.book_new();
