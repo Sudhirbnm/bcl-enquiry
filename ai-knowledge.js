@@ -43,7 +43,7 @@ secondary: `SECONDARY SALES — sell-through at channel partners' stores.
 Source: upload with 17 columns: Year, Channel Partner, Store Name, Operational Status, Store Grade, City, Location Type, Month, Brand, Department, Category, Sale Qty, NSV (net sales value), MRP SALE, Season, Event, EOSS (end-of-season sale flag).
 Views by channel partner, brand, department, category, with filters.`,
 
-secsale: `SECONDARY SALE — report card of sales at channel partners, by Brand > Party > Department (brand rows first; click to expand to party, then department). Each brand also has its own page (brand tabs; link secondary-sale.html#brand=NAME) showing Party > Department for that brand.
+secsale: `SECONDARY SALE — report card of sales at channel partners, by Brand > Party > Department (brand rows first; click to expand to party, then department). Each brand also has its own page (brand tabs; link secondary-sale.html#brand=NAME) showing Party > Department for that brand, plus an analysis vs the same days last year: YTD and MTD NSV growth, like-for-like POS growth, new and lost POS, Disc% change in points, ASP change, NSV by month, party and department growth, and written key takeaways.
 Source: Secondary Billing files from Dropbox, one per FY (PARTY, Location, Date, EANCODE, Sale Qty, NSV in ₹ Lakhs), joined by EAN to the Item Master for Brand, Department and MRP; optional stock file (PARTY, EANCODE, Stock Qty).
 Columns: Active POS (number of stores, i.e. Party + Location, with a net sale in the period), Sale Qty, NSV (₹ Lakhs), Stock Qty (current stock), MRP SALE (₹ Lakhs = MRP × Sale Qty), Disc% = 1 − NSV ÷ MRP SALE, NSV ASP (₹ per piece = NSV ÷ Sale Qty).
 Filters: financial year, month range, party, brand, department. Sale Qty is net of returns.`,

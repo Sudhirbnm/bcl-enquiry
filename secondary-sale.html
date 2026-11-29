@@ -154,6 +154,20 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .rep tr.lp{background:#fafafc}
 .rep tr.ld td.tree{padding-left:50px;color:#3a3a3c}
 .rep tr.lb,.rep tr.lp{cursor:pointer}
+:root{--cy:#257de0;--ly:#f47230}
+.ana-sec{margin-top:14px}
+.ana-t{font-size:13px;font-weight:600;margin-bottom:6px}
+.ana-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.ana-grid{grid-template-columns:1fr}}
+.take{margin:0;padding-left:18px;font-size:13px;line-height:1.6}
+.up{color:var(--green)}.down{color:var(--red)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:4px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.mwrap{overflow-x:auto}.mchart{width:100%;min-width:640px;height:auto;display:block}
+.mchart .mx{font-size:13px;fill:#6e6e73}.mchart .mg{font-size:12px;fill:#3a3a3c}
+.rep.gt td.lbl{position:static}
+#anaCard .kpi{box-shadow:none;border:1px solid var(--bd)}
+#anaCard .kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .brandbar{display:flex;justify-content:center;margin:0 auto 10px;max-width:100%;padding:0 16px}
 .brandbar .seg{max-width:100%}
 .rep .xp{display:inline-block;width:14px;color:var(--muted);font-size:10px;border:0;background:none;padding:0;margin:0}
@@ -326,14 +340,14 @@ const ENGINE=(function(){
     return{map,count:n,missing};
   }
 
-  // ---- sum billing rows per Party × POS (Location) × EAN × FY month (done once per file) ----
-  // returns [[party,ean,monthIdx,qty,nsv,pos]]
+  // ---- sum billing rows per Party × POS (Location) × EAN × day (done once per file) ----
+  // returns [[party,ean,monthIdx,qty,nsv,pos,dayOfMonth]]  (the day lets this year be compared with the same days last year)
   function summarise(rows){
     const m=new Map();
     for(const r of rows){
       const pos=String(r[1]||'').replace(/\s+/g,' ').trim().toUpperCase();
-      const k=r[0]+'\t'+pos+'\t'+r[3]+'\t'+fyMonthIdx(r[2]);
-      const a=m.get(k);if(a){a[3]+=r[4];a[4]+=r[5];}else m.set(k,[r[0],r[3],fyMonthIdx(r[2]),r[4],r[5],pos]);
+      const k=r[0]+'\t'+pos+'\t'+r[3]+'\t'+r[2];
+      const a=m.get(k);if(a){a[3]+=r[4];a[4]+=r[5];}else m.set(k,[r[0],r[3],fyMonthIdx(r[2]),r[4],r[5],pos,new Date(r[2]).getUTCDate()]);
     }
     return[...m.values()];
   }
@@ -380,10 +394,59 @@ const ENGINE=(function(){
     (function fin(n){let c=0;n.posQ.forEach(q=>{if(q>0)c++;});n.pos=c;delete n.posQ;n.kids.forEach(fin);})(root);
     return{root,unmapped:Object.values(unm).map(u=>({...u,Parties:[...u.Parties].join(', ')})).sort((a,b)=>b.NSV-a.NSV),stkNoParty};
   }
+  // ---- Brand analysis: this year vs the same days last year ----
+  // opt: {brand, from, to (FY month idx), cut:{mi,dom} = last sale day of this year, keep(party,brand,dept)}
+  // Both years use the same window: months from..to, and in the latest month only days up to cut.dom.
+  function cutOf(t){return t==null?{mi:11,dom:31}:{mi:fyMonthIdx(t),dom:new Date(t).getUTCDate()};}
+  function prevFY(fy){const m=String(fy).match(/^(\d{2})-(\d{2})$/);if(!m)return null;const p=n=>String((+n+99)%100).padStart(2,'0');return p(m[1])+'-'+p(m[2]);}
+  function analyse(cy,ly,master,opt){
+    const mp=(master&&master.map)||{},cut=opt.cut||{mi:11,dom:31};
+    const to=Math.min(opt.to,cut.mi),from=opt.from;
+    const mk=()=>({qty:0,nsv:0,mrp:0,nsvM:0,posQ:new Map()});
+    const side=()=>({tot:mk(),mtd:mk(),party:new Map(),dept:new Map(),month:new Array(12).fill(0)});
+    const out={cy:side(),ly:ly?side():null,from,to,cut,hasLY:!!ly};
+    const add=(n,q,v,mrpV,pk)=>{n.qty+=q;n.nsv+=v;if(mrpV>0){n.mrp+=mrpV;n.nsvM+=v;}n.posQ.set(pk,(n.posQ.get(pk)||0)+q);};
+    const run=(sum,S)=>{
+      for(const r of sum){
+        const mi=r[2],dom=r[6]||1;
+        if(mi<from||mi>to)continue;
+        if(mi===cut.mi&&dom>cut.dom)continue;
+        const m=mp[r[1]];const brand=m?(m[0]||'—'):UNMAPPED;if(brand!==opt.brand)continue;
+        const dept=m?(m[1]||'—'):UNMAPPED;
+        if(opt.keep&&!opt.keep(r[0],brand,dept))continue;
+        const q=r[3],v=r[4],mrpV=m&&m[2]>0?m[2]*q/1e5:0,pk=r[0]+'\t'+(r[5]||'');
+        add(S.tot,q,v,mrpV,pk);
+        if(mi===cut.mi)add(S.mtd,q,v,mrpV,pk);
+        let P=S.party.get(r[0]);if(!P){P=mk();S.party.set(r[0],P);}add(P,q,v,mrpV,pk);
+        let D=S.dept.get(dept);if(!D){D=mk();S.dept.set(dept,D);}add(D,q,v,mrpV,pk);
+        S.month[mi]+=v;
+      }
+    };
+    run(cy,out.cy);if(ly)run(ly,out.ly);
+    const act=n=>{const s=new Set();n.posQ.forEach((q,k)=>{if(q>0)s.add(k);});return s;};
+    const fin=n=>{n.posSet=act(n);n.pos=n.posSet.size;};
+    [out.cy,out.ly].forEach(S=>{if(!S)return;fin(S.tot);fin(S.mtd);S.party.forEach(fin);S.dept.forEach(fin);});
+    // like-for-like: POS that sold the brand in both years
+    if(ly){
+      const both=[...out.cy.tot.posSet].filter(k=>out.ly.tot.posSet.has(k));
+      const sumOf=(sum,set,cyYear)=>{let v=0;for(const r of sum){const mi=r[2],dom=r[6]||1;if(mi<from||mi>to||(mi===cut.mi&&dom>cut.dom))continue;
+        const m=mp[r[1]];if((m?(m[0]||'—'):UNMAPPED)!==opt.brand)continue;if(opt.keep&&!opt.keep(r[0],opt.brand,m?(m[1]||'—'):UNMAPPED))continue;
+        if(set.has(r[0]+'\t'+(r[5]||'')))v+=r[4];}return v;};
+      const B=new Set(both);
+      out.lfl={pos:both.length,cy:sumOf(cy,B),ly:sumOf(ly,B),
+        newPos:[...out.cy.tot.posSet].filter(k=>!out.ly.tot.posSet.has(k)).length,
+        lostPos:[...out.ly.tot.posSet].filter(k=>!out.cy.tot.posSet.has(k)).length};
+    }
+    // drop the big per-POS maps
+    [out.cy,out.ly].forEach(S=>{if(!S)return;[S.tot,S.mtd,...S.party.values(),...S.dept.values()].forEach(n=>{delete n.posQ;delete n.posSet;});});
+    return out;
+  }
+  function growth(c,l){return l>0?c/l-1:null;}
+
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{isSecondary,parseSecondary,isStock,parseStock,parseMaster,summarise,card,disc,asp,
+  return{isSecondary,parseSecondary,isStock,parseStock,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -399,12 +462,12 @@ const BUYING_RELAY='https://script.google.com/macros/s/AKfycbx8iEh_5d0dB1e6xysjv
 
 let BRAND=(()=>{try{const m=location.hash.match(/brand=([^&]*)/);return m?decodeURIComponent(m[1]):'';}catch(e){return'';}})(),BRANDS=[];
 let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
-const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos]]
+const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos,day]]
 const UPTO={};         // FY → last sale date
 let MASTER=null,STOCK=null,LAST=null;
 
 /* ── saved copies (IndexedDB) — a file is only downloaded again when it changes in Dropbox ── */
-const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v2:';
+const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v3:';
 function idb(){return new Promise((res,rej)=>{
   if(!window.indexedDB)return rej(new Error('No IndexedDB'));
   const q=indexedDB.open(CACHE_DB,1);
@@ -643,10 +706,12 @@ const fR=x=>x==null?'–':Math.round(x).toLocaleString('en-IN');
 
 function compute(){
   const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  return ENGINE.card(SUM[FY],MASTER,STOCK,{from:Math.min(from,to),to:Math.max(from,to),keep:keepFn()});
+}
+function keepFn(){
   const act=Object.keys(MS).filter(id=>MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
   const S=id=>MS[id].sel;
-  const keep=act.length||BRAND?(p,b,d)=>(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d)):null;
-  return ENGINE.card(SUM[FY],MASTER,STOCK,{from:Math.min(from,to),to:Math.max(from,to),keep});
+  return act.length||BRAND?(p,b,d)=>(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d)):null;
 }
 
 /* ── RENDER ── */
@@ -723,7 +788,120 @@ function renderBrand(c){
   h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period.</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
+  h+=analysisHtml();
   document.getElementById('view').innerHTML=h;
+}
+
+/* ── BRAND ANALYSIS: this year vs the same days last year ── */
+const LYLOAD={};   // FY → 'loading' | 'failed'
+function lyFY(){return ENGINE.prevFY(FY);}
+async function ensureLY(){
+  const ly=lyFY();if(!ly||SUM[ly]||LYLOAD[ly])return;
+  const f=FILES.find(x=>x.type==='secondary'&&x.fy===ly);if(!f)return;
+  LYLOAD[ly]='loading';
+  try{await fetchFiles([f],false);delete LYLOAD[ly];}
+  catch(e){console.error(e);LYLOAD[ly]='failed';}
+  if(BRAND&&PAGE==='card')render();
+}
+const n0=n=>Math.round(n||0).toLocaleString('en-IN');
+const fG=g=>g==null?'–':(g>=0?'+':'−')+Math.abs(g*100).toFixed(1)+'%';
+const gCls=g=>g==null?'':g>=0?'up':'down';
+const fPP=d=>d==null?'–':(d>=0?'+':'−')+Math.abs(d*100).toFixed(1)+' pts';
+function analysisHtml(){
+  const ly=lyFY(),hasFile=FILES.some(x=>x.type==='secondary'&&x.fy===ly);
+  const head=`<div class="card" id="anaCard"><div class="card-h"><div><div class="card-t">${esc(BRAND)} · analysis vs last year</div>`;
+  if(!SUM[ly]){
+    if(hasFile&&LYLOAD[ly]!=='failed'){ensureLY();return head+`<div class="card-s">Loading FY ${esc(ly)} for the comparison…</div></div></div><div class="state"><div class="spinner"></div></div></div>`;}
+    return head+`<div class="card-s">${LYLOAD[ly]==='failed'?'FY '+esc(ly)+' could not be loaded, so there is no comparison.':'No FY '+esc(ly)+' file, so there is no comparison with last year.'}</div></div></div></div>`;
+  }
+  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  const cut=ENGINE.cutOf(UPTO[FY]);
+  const a=ENGINE.analyse(SUM[FY],SUM[ly],MASTER,{brand:BRAND,from:Math.min(from,to),to:Math.max(from,to),cut,keep:keepFn()});
+  const M=ENGINE.FY_MONTHS,C=a.cy.tot,L=a.ly.tot,g=ENGINE.growth;
+  const partial=a.to===cut.mi;
+  const win=M[a.from]+(a.to!==a.from?' to '+M[a.to]:'')+(partial?' (up to '+cut.dom+' '+M[cut.mi]+')':'');
+  const dDisc=(ENGINE.disc(C)!=null&&ENGINE.disc(L)!=null)?ENGINE.disc(C)-ENGINE.disc(L):null;
+  const gA=(ENGINE.asp(C)&&ENGINE.asp(L))?ENGINE.asp(C)/ENGINE.asp(L)-1:null;
+  let h=head+`<div class="card-s">${esc(win)}, FY ${esc(FY)} vs the same days of FY ${esc(ly)}. NSV in ₹ Lakhs.</div></div></div>`;
+  // headline tiles
+  const tile=(k,v,sub,gr)=>`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s"><span class="${gCls(gr)}">${sub}</span></div></div>`;
+  h+=`<div class="kpis">`;
+  h+=tile('YTD NSV',fL(C.nsv),fG(g(C.nsv,L.nsv))+' vs LY '+fL(L.nsv),g(C.nsv,L.nsv));
+  if(partial)h+=tile('MTD NSV · '+M[cut.mi],fL(a.cy.mtd.nsv),fG(g(a.cy.mtd.nsv,a.ly.mtd.nsv))+' vs LY '+fL(a.ly.mtd.nsv),g(a.cy.mtd.nsv,a.ly.mtd.nsv));
+  h+=tile('Like-for-like NSV',fL(a.lfl.cy),fG(g(a.lfl.cy,a.lfl.ly))+' on '+n0(a.lfl.pos)+' same POS',g(a.lfl.cy,a.lfl.ly));
+  h+=tile('Active POS',n0(C.pos),'LY '+n0(L.pos)+' · '+n0(a.lfl.newPos)+' new, '+n0(a.lfl.lostPos)+' lost',C.pos-L.pos);
+  h+=tile('Sale Qty',fQ(C.qty),fG(g(C.qty,L.qty))+' vs LY',g(C.qty,L.qty));
+  h+=tile('Disc%',fP(ENGINE.disc(C)),fPP(dDisc)+' vs LY '+fP(ENGINE.disc(L)),dDisc==null?null:-dDisc);
+  h+=tile('NSV ASP (₹)',fR(ENGINE.asp(C)),fG(gA)+' vs LY '+fR(ENGINE.asp(L)),gA);
+  h+=`</div>`;
+  // takeaways
+  h+=`<div class="ana-sec"><div class="ana-t">Key takeaways</div><ul class="take">${takeaways(a).map(t=>`<li>${t}</li>`).join('')}</ul></div>`;
+  // monthly trend
+  h+=`<div class="ana-sec"><div class="ana-t">NSV by month, this year vs last year</div>${monthChart(a)}</div>`;
+  // party + dept growth
+  h+=`<div class="ana-grid"><div class="ana-sec"><div class="ana-t">Party growth</div>${growthTable(a,'party','Party')}</div>
+      <div class="ana-sec"><div class="ana-t">Department growth</div>${growthTable(a,'dept','Dept')}</div></div>`;
+  h+=`<p class="note">LY uses the same months and, in the latest month, the same days. Like-for-like = POS that sold ${esc(BRAND)} in both years. Disc% change is in percentage points.</p></div>`;
+  return h;
+}
+function rowsOf(a,key){
+  const ks=new Set([...a.cy[key].keys(),...a.ly[key].keys()]);
+  return [...ks].map(k=>{const c=a.cy[key].get(k)||{qty:0,nsv:0,mrp:0,nsvM:0,pos:0},l=a.ly[key].get(k)||{qty:0,nsv:0,mrp:0,nsvM:0,pos:0};
+    const dc=ENGINE.disc(c),dl=ENGINE.disc(l);
+    return{k,c,l,d:c.nsv-l.nsv,g:ENGINE.growth(c.nsv,l.nsv),dDisc:dc!=null&&dl!=null?dc-dl:null};});
+}
+function growthTable(a,key,lbl){
+  const rows=rowsOf(a,key).sort((x,y)=>y.c.nsv-x.c.nsv||y.l.nsv-x.l.nsv);
+  let h=`<div class="tw"><table class="rep gt"><thead><tr><th class="lbl">${lbl}</th><th>POS</th><th>NSV</th><th>LY NSV</th><th>Growth</th><th>Disc%</th><th>Δ Disc</th></tr></thead><tbody>`;
+  rows.forEach(r=>{h+=`<tr><td class="lbl">${esc(r.k)}</td><td>${fQ(r.c.pos)}</td><td>${fL(r.c.nsv)}</td><td>${fL(r.l.nsv)}</td><td class="${gCls(r.g)}">${r.l.nsv>0?fG(r.g):(r.c.nsv>0?'new':'–')}</td><td>${fP(ENGINE.disc(r.c))}</td><td>${fPP(r.dDisc)}</td></tr>`;});
+  return h+`</tbody></table></div>`;
+}
+function monthChart(a){
+  const M=ENGINE.FY_MONTHS,ms=[];for(let i=a.from;i<=a.to;i++)ms.push(i);
+  const max=Math.max(1e-9,...ms.map(i=>Math.max(a.cy.month[i],a.ly.month[i])));
+  const W=1000,H=220,pb=24,pt=18,bw=Math.min(30,(W/ms.length-16)/2);
+  let svg=`<svg class="mchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="NSV by month, this year vs last year">`;
+  svg+=`<line x1="0" x2="${W}" y1="${H-pb}" y2="${H-pb}" stroke="#d2d2d7" stroke-width="1"/>`;
+  ms.forEach((i,j)=>{
+    const cx=(j+.5)*W/ms.length,y=v=>H-pb-(H-pb-pt)*Math.max(0,v)/max;
+    const bar=(x,v,col,who)=>{const top=y(v),h0=H-pb-top;return `<g><title>${M[i]} ${who}: ₹${fL(v)} L</title><rect x="${x}" y="${top}" width="${bw}" height="${Math.max(0,h0)}" rx="${Math.min(4,bw/2)}" fill="${col}"/><rect x="${x-3}" y="${pt}" width="${bw+6}" height="${H-pb-pt}" fill="transparent"/></g>`;};
+    svg+=bar(cx-bw-1,a.ly.month[i],'var(--ly)','FY '+lyFY());
+    svg+=bar(cx+1,a.cy.month[i],'var(--cy)','FY '+FY+(i===a.cut.mi?' (to '+a.cut.dom+' '+M[i]+')':''));
+    const gr=ENGINE.growth(a.cy.month[i],a.ly.month[i]);
+    svg+=`<text x="${cx}" y="${H-6}" text-anchor="middle" class="mx">${M[i]}</text>`;
+    if(gr!=null)svg+=`<text x="${cx}" y="${Math.min(y(a.cy.month[i]),y(a.ly.month[i]))-4}" text-anchor="middle" class="mg">${fG(gr)}</text>`;
+  });
+  svg+=`</svg>`;
+  return `<div class="legend"><span><i style="background:var(--cy)"></i>FY ${esc(FY)}</span><span><i style="background:var(--ly)"></i>FY ${esc(lyFY())}</span></div><div class="mwrap">${svg}</div>`;
+}
+// written takeaways, from the numbers only
+function takeaways(a){
+  const C=a.cy.tot,L=a.ly.tot,g=ENGINE.growth,M=ENGINE.FY_MONTHS,out=[],b='<b>'+esc(BRAND)+'</b>';
+  const gt=g(C.nsv,L.nsv);
+  if(gt==null)out.push(`${b} had no sale in the same period last year, so this year's ₹${fL(C.nsv)} L is all new.`);
+  else out.push(`${b} is ${gt>=0?'up':'down'} <b class="${gCls(gt)}">${Math.abs(gt*100).toFixed(1)}%</b> on NSV: ₹${fL(C.nsv)} L vs ₹${fL(L.nsv)} L last year.`);
+  if(a.lfl&&a.lfl.ly>0){const gl=g(a.lfl.cy,a.lfl.ly);
+    const why=gt==null||Math.abs(gl-gt)<=0.02?'.':gl>gt?', better than the total, so stores lost since last year are pulling the total down.':gt>=0?', below the total, so new stores are adding the extra growth.':', worse than the total: new stores are softening the drop.';
+    out.push(`On the ${n0(a.lfl.pos)} POS that sold it in both years, NSV is ${fG(gl)}${why} ${n0(a.lfl.newPos)} new POS, ${n0(a.lfl.lostPos)} stopped selling it.`);}
+  if(a.to===a.cut.mi&&a.ly.mtd.nsv>0){const gm=g(a.cy.mtd.nsv,a.ly.mtd.nsv);out.push(`${M[a.cut.mi]} month-to-date (to ${a.cut.dom} ${M[a.cut.mi]}) is ${fG(gm)} vs the same days last year.`);}
+  const P=rowsOf(a,'party').filter(r=>r.l.nsv>0||r.c.nsv>0).sort((x,y)=>y.d-x.d);
+  if(P.length>1){
+    const up=P[0],dn=P[P.length-1];
+    if(up.d>0)out.push(`Biggest gain: <b>${esc(up.k)}</b>, ${up.l.nsv>0?fG(up.g):'new'} (₹${fL(up.d)} L more).`);
+    if(dn.d<0)out.push(`Biggest drop: <b>${esc(dn.k)}</b>, ${fG(dn.g)} (₹${fL(-dn.d)} L less).`);
+  }
+  const D=rowsOf(a,'dept').filter(r=>r.c.nsv>0||r.l.nsv>0);
+  if(D.length>1){
+    const top=D.slice().sort((x,y)=>y.c.nsv-x.c.nsv)[0],sh=C.nsv?top.c.nsv/C.nsv:0;
+    out.push(`<b>${esc(top.k)}</b> is the largest department, ${Math.round(sh*100)}% of NSV, at ${top.l.nsv>0?fG(top.g):'new'} growth.`);
+    const dd=D.filter(r=>r.l.nsv>0).sort((x,y)=>x.g-y.g)[0];
+    if(dd&&dd.g<0&&dd.k!==top.k)out.push(`Weakest department: <b>${esc(dd.k)}</b> at ${fG(dd.g)}.`);
+  }
+  const dc=ENGINE.disc(C),dl=ENGINE.disc(L);
+  if(dc!=null&&dl!=null&&Math.abs(dc-dl)>=0.005)out.push(`Discount is ${fP(dc)}, ${dc>dl?'deeper':'lighter'} than last year's ${fP(dl)} (${fPP(dc-dl)}).`);
+  const ac=ENGINE.asp(C),al=ENGINE.asp(L);
+  if(ac&&al&&Math.abs(ac/al-1)>=0.01)out.push(`NSV ASP is ₹${fR(ac)}, ${fG(ac/al-1)} vs ₹${fR(al)} last year.`);
+  return out;
 }
 
 /* ── DATA CHECK: EANs not in the Item Master ── */
