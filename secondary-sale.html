@@ -128,6 +128,13 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .ldrow.ok span{color:var(--green)}.ldrow.warn span{color:var(--amber)}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:rgba(29,29,31,.92);color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:300}
 .toast.on{opacity:1}
+.md{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:250;padding:16px}
+.md.on{display:flex}
+.md-box{width:min(900px,100%);max-height:85vh;display:flex;flex-direction:column;margin:0}
+.md-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-bottom:10px}
+.md-b{overflow:auto;flex:1}
+.poslink{color:var(--accent);text-decoration:none;font-weight:600}.poslink:hover{text-decoration:underline}
+.kclick{cursor:pointer}.kclick:hover{box-shadow:0 0 0 2px var(--accent)}
 
 @media(max-width:760px){
   .topbar{padding:10px 12px}
@@ -207,7 +214,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
-  <div class="fl"><label>Stores</label><select class="plain" id="fBase" onchange="setBase(this.value)" title="Overall = all POS · LTL = POS that sold in both years · New = POS that sold this year but not last year">
+  <div class="fl"><label>Stores</label><select class="plain" id="fBase" onchange="setBase(this.value)" title="Overall = all POS · LTL = POS that also sold in last year’s YTD · New = POS with no sale in last year’s YTD (April to the same day)">
     <option value="all">Overall</option><option value="ltl">LTL</option><option value="new">New</option></select></div>
   <div class="fl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
@@ -221,6 +228,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div id="view" style="display:none"></div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="md" id="md" onclick="if(event.target===this)closeStores()"><div class="md-box card" id="mdBox"></div></div>
 
 <script>
 /*ENGINE-START*/
@@ -360,7 +368,7 @@ const ENGINE=(function(){
   // opt: {from,to (FY month idx), keep(party,brand,dept)→bool}
   function card(sum,master,stock,opt){
     const mp=(master&&master.map)||{};
-    const mk=name=>({name,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,posQ:new Map(),pos:0,ly:0,kids:new Map()});
+    const mk=name=>({name,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,posQ:new Map(),posN:new Map(),lyN:new Map(),pos:0,ly:0,kids:new Map()});
     const only=opt.only||null;   // LTL: only these POS (Party + Location), in both years
     const root=mk('Grand Total');const unm={};
     const node=(p,b,d)=>{
@@ -377,7 +385,7 @@ const ENGINE=(function(){
       const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED,mrp=m?m[2]:0;
       if(opt.keep&&!opt.keep(party,brand,dept))continue;
       const mrpV=mrp*qty/1e5;
-      node(party,brand,dept).forEach(n=>{n.qty+=qty;n.nsv+=nsv;if(mrp>0){n.mrp+=mrpV;n.nsvM+=nsv;}n.posQ.set(pk,(n.posQ.get(pk)||0)+qty);});
+      node(party,brand,dept).forEach(n=>{n.qty+=qty;n.nsv+=nsv;if(mrp>0){n.mrp+=mrpV;n.nsvM+=nsv;}n.posQ.set(pk,(n.posQ.get(pk)||0)+qty);n.posN.set(pk,(n.posN.get(pk)||0)+nsv);});
       if(!m){const u=unm[ean]||(unm[ean]={EAN:ean,Parties:new Set(),Qty:0,NSV:0});u.Parties.add(party);u.Qty+=qty;u.NSV+=nsv;}
     }
     // last year, same months and (in the latest month) the same days: GOLY.
@@ -393,7 +401,7 @@ const ENGINE=(function(){
         if(only&&!only.has(pk))continue;
         const chain=[root];const B=root.kids.get(brand);
         if(B){chain.push(B);const P=B.kids.get(party);if(P){chain.push(P);const D=P.kids.get(dept);if(D)chain.push(D);}}
-        chain.forEach(n=>{n.ly+=nsv;});
+        chain.forEach(n=>{n.ly+=nsv;n.lyN.set(pk,(n.lyN.get(pk)||0)+nsv);});
       }
     }
     // stock is today's position (not filtered by month); it is shown where Party + Brand + Dept already has a line
@@ -411,7 +419,9 @@ const ENGINE=(function(){
       }
     }
     // count the active POS, then drop the per-POS maps
-    (function fin(n){let c=0;n.posQ.forEach(q=>{if(q>0)c++;});n.pos=c;delete n.posQ;n.kids.forEach(fin);})(root);
+    // active POS (net qty above 0) with their own Sale Qty, NSV and LY NSV, for the store list
+    (function fin(n){const st=[];n.posQ.forEach((q,k)=>{if(q>0)st.push([k,q,n.posN.get(k)||0,n.lyN.get(k)||0]);});
+      n.pos=st.length;n.stores=st;delete n.posQ;delete n.posN;delete n.lyN;n.kids.forEach(fin);})(root);
     return{root,hasLY:!!opt.ly,unmapped:Object.values(unm).map(u=>({...u,Parties:[...u.Parties].join(', ')})).sort((a,b)=>b.NSV-a.NSV),stkNoParty};
   }
   // ---- Brand analysis: this year vs the same days last year ----
@@ -461,15 +471,17 @@ const ENGINE=(function(){
     [out.cy,out.ly].forEach(S=>{if(!S)return;[S.tot,S.mtd,...S.party.values(),...S.dept.values()].forEach(n=>{delete n.posQ;delete n.posSet;});});
     return out;
   }
-  // LTL stores (mode 'ltl') or New stores (mode 'new'): POS (Party + Location) with a net sale in the window in both years (all brands, same months, same days in the latest month)
+  // Store base. New POS = sold in the chosen months this year, but no sale at all in last year's YTD
+  // (LY April up to the same month and day as this year's latest sale). LTL POS = sold in the chosen months
+  // this year and did have a sale in LY YTD. So Overall = LTL + New.
   function ltlStores(cy,ly,opt){
     const cut=opt.cut||{mi:11,dom:31};
-    const act=sum=>{const m=new Map();for(const r of sum){const mi=r[2];
-      if(mi<opt.from||mi>opt.to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+    const act=(sum,from,to)=>{const m=new Map();for(const r of sum){const mi=r[2];
+      if(mi<from||mi>to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
       const k=r[0]+'\t'+(r[5]||'');m.set(k,(m.get(k)||0)+r[3]);}
       const s=new Set();m.forEach((q,k)=>{if(q>0)s.add(k);});return s;};
-    const a=act(cy),b=act(ly);
-    if(opt.mode==='new')return new Set([...a].filter(k=>!b.has(k)));   // New: sold this year, not last year
+    const a=act(cy,opt.from,opt.to),b=act(ly,0,cut.mi);
+    if(opt.mode==='new')return new Set([...a].filter(k=>!b.has(k)));
     return new Set([...a].filter(k=>b.has(k)));
   }
   function growth(c,l){return l>0?c/l-1:null;}
@@ -759,10 +771,42 @@ function lyCells(c,n){
   return`<td class="${gCls(g)}">${n.ly>0?fG(g):(n.nsv>0?'new':'–')}</td>`;
 }
 
+/* ── STORE LIST: click an Active POS number to see (and download) those stores ── */
+let POSREG=[];
+function regNode(n,path){POSREG.push({n,path,c:LAST});return POSREG.length-1;}
+function posTd(n,path){return n.pos?`<td class="pos"><a class="poslink" href="javascript:void 0" onclick="event.stopPropagation();showStores(${regNode(n,path)})" title="See these ${n.pos} stores">${fQ(n.pos)}</a></td>`:`<td class="pos">–</td>`;}
+let STORELIST=null;
+function storeRows(e){
+  return e.n.stores.map(([k,q,v,l])=>{const i=k.indexOf('\t');return{party:k.slice(0,i),loc:k.slice(i+1)||'—',q,v,l};})
+    .sort((a,b)=>b.v-a.v||a.party.localeCompare(b.party)||a.loc.localeCompare(b.loc));
+}
+function showStores(id){
+  const e=POSREG[id];if(!e)return;STORELIST=e;
+  const rows=storeRows(e),hasLY=e.c&&e.c.hasLY,from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
+  let h=`<div class="md-h"><div><div class="card-t">Active POS · ${esc(e.path)}${e.c&&e.c.ltl?' · '+e.c.ltl+' stores':''}</div>
+    <div class="card-s">${rows.length.toLocaleString('en-IN')} stores · ${esc(per)} · NSV in ₹ Lakhs</div></div>
+    <div><button class="btn btn-sm" onclick="dlStores()">⬇ Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
+    <div class="tw md-b"><table class="rep dt"><thead><tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th><th class="n">Sale Qty.</th><th class="n">NSV</th>${hasLY?'<th class="n">LY NSV</th><th class="n">GOLY</th>':''}</tr></thead><tbody>`;
+  rows.forEach((r,i)=>{const g=r.l>0?r.v/r.l-1:null;
+    h+=`<tr><td class="lbl">${i+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n">${fQ(r.q)}</td><td class="n">${fL(r.v)}</td>${hasLY?`<td class="n">${fL(r.l)}</td><td class="n ${gCls(g)}">${r.l>0?fG(g):'new'}</td>`:''}</tr>`;});
+  h+=`</tbody></table></div>`;
+  document.getElementById('mdBox').innerHTML=h;document.getElementById('md').classList.add('on');
+}
+function closeStores(){document.getElementById('md').classList.remove('on');}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeStores();});
+function dlStores(){
+  const e=STORELIST;if(!e)return;const hasLY=e.c&&e.c.hasLY;
+  const out=storeRows(e).map(r=>({Party:r.party,'Location (POS)':r.loc,'Sale Qty.':Math.round(r.q),'NSV (₹L)':+r.v.toFixed(3),
+    ...(hasLY?{'LY NSV (₹L)':+r.l.toFixed(3),'GOLY %':r.l>0?+((r.v/r.l-1)*100).toFixed(1):'new'}:{})}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Active POS');
+  XLSX.writeFile(wb,'BCL_Active_POS_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+(e.c&&e.c.ltl?'_'+e.c.ltl:'')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
 /* ── RENDER ── */
 function render(){
   if(!SUM[FY])return;
-  const c=compute();LAST=c;
+  const c=compute();LAST=c;POSREG=[];
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
   drawBrandBar();
@@ -773,7 +817,7 @@ function render(){
   const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
   let h=`<div class="kpis">
     <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(R.nsv)}</div><div class="s">${c.hasLY?`GOLY <span class="${gCls(gOf(R))}">${fG(gOf(R))}</span>${c.ltl?' · '+c.ltl+' stores':''}`:per}</div></div>
-    <div class="kpi"><div class="k">Active POS</div><div class="v">${fQ(R.pos)}</div><div class="s">${c.ltl==='LTL'?'LTL stores (sold in both years)':c.ltl==='New'?'new stores (no sale last year)':'stores with a sale'}</div></div>
+    <div class="kpi kclick" onclick="showStores(${regNode(R,'All brands')})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(R.pos)}</div><div class="s">${c.ltl==='LTL'?'LTL stores (sold in LY YTD too)':c.ltl==='New'?'new stores (no sale in LY YTD)':'stores with a sale'}</div></div>
     <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} brands</div></div>
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
@@ -785,20 +829,20 @@ function render(){
     <th>Sale Qty.</th><th>NSV</th>${LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
   const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
-  const row=(cls,key,open,n,lbl)=>`<tr class="${cls}"${key!=null?` data-k="${esc(key)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(n.pos)}</td><td class="tree">${key!=null?`<span class="xp">${open?'▾':'▸'}</span>`:''}${esc(lbl)}</td>${nums(n)}</tr>`;
+  const row=(cls,key,open,n,lbl,path)=>`<tr class="${cls}"${key!=null?` data-k="${esc(key)}" onclick="toggleRow(this.dataset.k)"`:''}>${posTd(n,path||lbl)}<td class="tree">${key!=null?`<span class="xp">${open?'▾':'▸'}</span>`:''}${esc(lbl)}</td>${nums(n)}</tr>`;
   byNsv(R).forEach(B=>{
     const kb='b\t'+B.name,ob=isOpen(kb,1);
-    h+=row('lb',kb,ob,B,B.name);
+    h+=row('lb',kb,ob,B,B.name,B.name);
     if(!ob)return;
     byNsv(B).forEach(P=>{
       const kp='p\t'+B.name+'\t'+P.name,op=isOpen(kp,2);
-      h+=row('lp',kp,op,P,P.name);
+      h+=row('lp',kp,op,P,P.name,B.name+' › '+P.name);
       if(!op)return;
-      byNsv(P).forEach(D=>{h+=row('ld',null,false,D,D.name);});
+      byNsv(P).forEach(D=>{h+=row('ld',null,false,D,D.name,B.name+' › '+P.name+' › '+D.name);});
     });
   });
-  h+=`<tr class="tot"><td class="pos">${fQ(R.pos)}</td><td class="tree">Grand Total</td>${nums(R)}</tr></tbody></table></div>`;
-  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. Active POS = stores (Party + Location) with a net sale in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Stores: Overall = all POS; LTL = POS that sold in both years; New = POS that sold this year but not last year.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
+  h+=`<tr class="tot">${posTd(R,'All brands')}<td class="tree">Grand Total</td>${nums(R)}</tr></tbody></table></div>`;
+  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. Active POS = stores (Party + Location) with a net sale in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Stores: Overall = all POS; LTL = POS that also sold in last year's YTD (April to the same day); New = POS with no sale in last year's YTD.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
@@ -813,7 +857,7 @@ function renderBrand(c){
   const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
   let h=`<div class="kpis">
     <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(B.nsv)}</div><div class="s">${c.hasLY?`GOLY <span class="${gCls(gOf(B))}">${fG(gOf(B))}</span>${c.ltl?' · '+c.ltl+' stores':''}`:per}</div></div>
-    <div class="kpi"><div class="k">Active POS</div><div class="v">${fQ(B.pos)}</div><div class="s">${c.ltl?c.ltl+' stores selling ':'stores selling '}${esc(BRAND)}</div></div>
+    <div class="kpi kclick" onclick="showStores(${regNode(B,BRAND)})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(B.pos)}</div><div class="s">${c.ltl?c.ltl+' stores selling ':'stores selling '}${esc(BRAND)}</div></div>
     <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(B.qty)}</div><div class="s">${B.kids.size} part${B.kids.size===1?'y':'ies'}</div></div>
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(B))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(B))}</div><div class="s">NSV per piece</div></div>
@@ -827,11 +871,11 @@ function renderBrand(c){
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
   byNsv(B).forEach(P=>{
     const kp='p\t'+BRAND+'\t'+P.name,op=isOpen(kp,2);
-    h+=`<tr class="lb" data-k="${esc(kp)}" onclick="toggleRow(this.dataset.k)"><td class="pos">${fQ(P.pos)}</td><td class="tree"><span class="xp">${op?'▾':'▸'}</span>${esc(P.name)}</td>${nums(P)}</tr>`;
-    if(op)byNsv(P).forEach(D=>{h+=`<tr class="lp"><td class="pos">${fQ(D.pos)}</td><td class="tree">${esc(D.name)}</td>${nums(D)}</tr>`;});
+    h+=`<tr class="lb" data-k="${esc(kp)}" onclick="toggleRow(this.dataset.k)">${posTd(P,BRAND+' › '+P.name)}<td class="tree"><span class="xp">${op?'▾':'▸'}</span>${esc(P.name)}</td>${nums(P)}</tr>`;
+    if(op)byNsv(P).forEach(D=>{h+=`<tr class="lp">${posTd(D,BRAND+' › '+P.name+' › '+D.name)}<td class="tree">${esc(D.name)}</td>${nums(D)}</tr>`;});
   });
-  h+=`<tr class="tot"><td class="pos">${fQ(B.pos)}</td><td class="tree">${esc(BRAND)} Total</td>${nums(B)}</tr></tbody></table></div>`;
-  h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Stores: Overall = all POS; LTL = POS that sold in both years; New = POS that sold this year but not last year.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
+  h+=`<tr class="tot">${posTd(B,BRAND)}<td class="tree">${esc(BRAND)} Total</td>${nums(B)}</tr></tbody></table></div>`;
+  h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Stores: Overall = all POS; LTL = POS that also sold in last year's YTD (April to the same day); New = POS with no sale in last year's YTD.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
   h+=analysisHtml();
