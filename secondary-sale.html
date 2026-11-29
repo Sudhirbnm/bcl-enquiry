@@ -215,7 +215,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
-  <div class="fl"><label>Stores</label><select class="plain" id="fBase" onchange="setBase(this.value)" title="Overall = all POS · LTL = POS that also sold in last year’s YTD · New = POS with no sale in last year’s YTD (April to the same day)">
+  <div class="fl"><label>Stores</label><select class="plain" id="fBase" onchange="setBase(this.value)" title="Overall = all POS · Closed = sold earlier (LY YTD or this FY) but no sale in the last 30 days · LTL = sold in LY YTD and not closed · New = no sale in LY YTD (April to the same day) and not closed">
     <option value="all">Overall</option><option value="ltl">LTL</option><option value="new">New</option><option value="closed">Closed</option></select></div>
   <div class="fl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
@@ -401,8 +401,10 @@ const ENGINE=(function(){
         if(opt.keep&&!opt.keep(party,brand,dept))continue;
         const pk=party+'\t'+(loc||'');
         if(only&&!only.has(pk))continue;
-        const chain=[root];const B=root.kids.get(brand);
-        if(B){chain.push(B);const P=B.kids.get(party);if(P){chain.push(P);const D=P.kids.get(dept);if(D)chain.push(D);}}
+        let chain=[root];
+        if(opt.lyNodes)chain=node(party,brand,dept);   // Closed view: a store may only have sold last year, so LY rows get their own lines
+        else{const B=root.kids.get(brand);
+          if(B){chain.push(B);const P=B.kids.get(party);if(P){chain.push(P);const D=P.kids.get(dept);if(D)chain.push(D);}}}
         const pm=pk+'\t'+mi;
         chain.forEach(n=>{n.ly+=nsv;n.lyN.set(pk,(n.lyN.get(pk)||0)+nsv);n.lyPmQ.set(pm,(n.lyPmQ.get(pm)||0)+qty);});
       }
@@ -425,6 +427,7 @@ const ENGINE=(function(){
     // active POS (net qty above 0) with their own Sale Qty, NSV and LY NSV, for the store list
     (function fin(n){const mo=new Map();n.pmQ.forEach((q,k)=>{if(q>0){const pk=k.slice(0,k.lastIndexOf('\t'));mo.set(pk,(mo.get(pk)||0)+1);}});
       const st=[];n.posQ.forEach((q,k)=>{if(q>0)st.push([k,q,n.posN.get(k)||0,n.lyN.get(k)||0,mo.get(k)||0]);});
+      if(opt.lyNodes)n.lyN.forEach((v,k)=>{if(!(n.posQ.get(k)>0)&&v)st.push([k,n.posQ.get(k)||0,n.posN.get(k)||0,v,mo.get(k)||0]);});   // Closed view: stores that sold only last year
       // POS-months: each POS counted once for every month it had a net sale (for Sale per POS)
       let pm=0,lpm=0;n.pmQ.forEach(q=>{if(q>0)pm++;});n.lyPmQ.forEach(q=>{if(q>0)lpm++;});n.pm=pm;n.lyPm=lpm;
       n.pos=st.length;n.stores=st;delete n.posQ;delete n.posN;delete n.lyN;delete n.pmQ;delete n.lyPmQ;n.kids.forEach(fin);})(root);
@@ -477,20 +480,45 @@ const ENGINE=(function(){
     [out.cy,out.ly].forEach(S=>{if(!S)return;[S.tot,S.mtd,...S.party.values(),...S.dept.values()].forEach(n=>{delete n.posQ;delete n.posSet;});});
     return out;
   }
-  // Store base. New POS = sold in the chosen months this year, but no sale at all in last year's YTD
-  // (LY April up to the same month and day as this year's latest sale). LTL POS = sold in the chosen months
-  // this year and did have a sale in LY YTD. So Overall = LTL + New.
-  function ltlStores(cy,ly,opt){
+  // Store base (all three use the latest sale date of this year's file):
+  //  Closed = POS that sold earlier (last year's YTD, or earlier this FY) but has no net sale in the last 30 days
+  //           up to the latest sale date. A POS status from a POS master (opt.posStatus(pk) -> 'closed' | 'open') wins over this rule.
+  //  LTL    = sold in the chosen months, had a sale in last year's YTD (April to the same day), and is not Closed.
+  //  New    = sold in the chosen months, no sale in last year's YTD, and is not Closed.
+  // opt: {from,to,cut,mode,fy:'26-27',lastT:ms of latest sale,posStatus}
+  const DAY_MS=864e5,RECENT_DAYS=30;
+  function rowDay(fyStart,mi,dom){return Date.UTC(fyStart+(mi>=9?1:0),(mi+3)%12,dom||1);}
+  function closedStores(cy,ly,opt){
     const cut=opt.cut||{mi:11,dom:31};
     const act=(sum,from,to)=>{const m=new Map();for(const r of sum){const mi=r[2];
       if(mi<from||mi>to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
       const k=r[0]+'\t'+(r[5]||'');m.set(k,(m.get(k)||0)+r[3]);}
       const s=new Set();m.forEach((q,k)=>{if(q>0)s.add(k);});return s;};
-    if(opt.mode==='closed'){   // Closed: sold in LY YTD, no sale in this year's YTD (both April to the same day)
-      const y=act(cy,0,cut.mi),l=act(ly,0,cut.mi);return new Set([...l].filter(k=>!y.has(k)));}
+    const earlier=new Set([...act(cy,0,cut.mi),...(ly?act(ly,0,cut.mi):[])]);
+    // sold in the last 30 days (net qty above 0); early in the year the window reaches back into last year's March
+    const fm=String(opt.fy||'').match(/^(\d{2})-/),y0=fm?2000+ +fm[1]:null;
+    const end=opt.lastT!=null?Math.floor(opt.lastT/DAY_MS)*DAY_MS:null;
+    const recent=new Set();
+    if(y0!=null&&end!=null){
+      const start=end-(RECENT_DAYS-1)*DAY_MS,m=new Map();
+      const scan=(sum,fyStart)=>{for(const r of sum){const t=rowDay(fyStart,r[2],r[6]);if(t<start||t>end)continue;
+        const k=r[0]+'\t'+(r[5]||'');m.set(k,(m.get(k)||0)+r[3]);}};
+      scan(cy,y0);if(ly)scan(ly,y0-1);
+      m.forEach((q,k)=>{if(q>0)recent.add(k);});
+    }
+    const st=opt.posStatus||(()=>null),out=new Set();
+    for(const k of earlier){const s=st(k);if(s==='closed'||(s!=='open'&&end!=null&&!recent.has(k)))out.add(k);}
+    // a POS the master marks closed is closed even if it has no sale in these years
+    if(opt.posKeys)for(const k of opt.posKeys)if(st(k)==='closed')out.add(k);
+    return{closed:out,act};
+  }
+  function ltlStores(cy,ly,opt){
+    const cut=opt.cut||{mi:11,dom:31};
+    const {closed,act}=closedStores(cy,ly,opt);
+    if(opt.mode==='closed')return closed;
     const a=act(cy,opt.from,opt.to),b=act(ly,0,cut.mi);
-    if(opt.mode==='new')return new Set([...a].filter(k=>!b.has(k)));
-    return new Set([...a].filter(k=>b.has(k)));
+    if(opt.mode==='new')return new Set([...a].filter(k=>!b.has(k)&&!closed.has(k)));
+    return new Set([...a].filter(k=>b.has(k)&&!closed.has(k)));
   }
   function growth(c,l){return l>0?c/l-1:null;}
 
@@ -757,17 +785,15 @@ const fL=x=>x?(Math.abs(x)<0.05?'0.0':x.toLocaleString('en-IN',{minimumFractionD
 const fP=x=>x==null?'–':Math.round(x*100)+'%';
 const fR=x=>x==null?'–':Math.round(x).toLocaleString('en-IN');
 
+// POS status from a POS master (to come): return 'closed' or 'open' for a Party + Location key ("PARTY\tLOCATION"), or null to use the 30-day rule
+let POS_STATUS=null;
 function compute(){
   const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
   const ly=SUM[lyFY()],cut=ENGINE.cutOf(UPTO[FY]),f=Math.min(from,to),t=Math.max(from,to);
-  const only=BASE!=='all'&&ly?ENGINE.ltlStores(SUM[FY],ly,{from:f,to:t,cut,mode:BASE}):null;
-  if(only&&BASE==='closed'){
-    // Closed stores have no sale this year: show what they sold last year (same months, same days) = the sale lost
-    const c=ENGINE.card(ly,MASTER,null,{from:f,to:t,keep:keepFn(),cut,cutMain:true,only});
-    c.ltl='Closed';c.closed=true;c.hasLY=false;return c;
-  }
-  const c=ENGINE.card(SUM[FY],MASTER,only?null:STOCK,{from:f,to:t,keep:keepFn(),ly,cut,only});
-  c.ltl=only?(BASE==='new'?'New':'LTL'):'';return c;
+  const only=BASE!=='all'&&ly?ENGINE.ltlStores(SUM[FY],ly,{from:f,to:t,cut,mode:BASE,fy:FY,lastT:UPTO[FY],posStatus:POS_STATUS}):null;
+  // Closed view: this year's sale (until they stopped) next to last year's on the same days, incl. stores that sold only last year
+  const c=ENGINE.card(SUM[FY],MASTER,only?null:STOCK,{from:f,to:t,keep:keepFn(),ly,cut,only,lyNodes:BASE==='closed'&&!!only});
+  c.ltl=only?({ltl:'LTL',new:'New',closed:'Closed'})[BASE]:'';return c;
 }
 function keepFn(){
   const act=Object.keys(MS).filter(id=>MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
@@ -841,7 +867,7 @@ function render(){
   const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
   let h=`<div class="kpis">
     <div class="kpi"><div class="k">${c.closed?'LY NSV lost (₹ Lakhs)':'NSV (₹ Lakhs)'}</div><div class="v">${fL(R.nsv)}</div><div class="s">${c.hasLY?`GOLY <span class="${gCls(gOf(R))}">${fG(gOf(R))}</span>${c.ltl?' · '+c.ltl+' stores':''}`:c.closed?'FY '+lyFY()+', same months and days':per}</div></div>
-    <div class="kpi kclick" onclick="showStores(${regNode(R,'All brands')})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(R.pos)}</div><div class="s">${c.ltl==='LTL'?'LTL stores (sold in LY YTD too)':c.ltl==='New'?'new stores (no sale in LY YTD)':c.ltl==='Closed'?'closed stores (sold LY, nothing this YTD)':'stores with a sale'}</div></div>
+    <div class="kpi kclick" onclick="showStores(${regNode(R,'All brands')})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(R.pos)}</div><div class="s">${c.ltl==='LTL'?'LTL stores (sold in LY YTD too)':c.ltl==='New'?'new stores (no sale in LY YTD)':c.ltl==='Closed'?'closed stores (no sale in last 30 days)':'stores with a sale'}</div></div>
     <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} brands</div></div>
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
@@ -867,7 +893,7 @@ function render(){
     });
   });
   h+=`<tr class="tot">${posTd(R,'All brands')}<td class="tree">Grand Total</td>${nums(R)}</tr></tbody></table></div>`;
-  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. Active POS = stores (Party + Location) with a net sale in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; LTL = POS that also sold in last year's YTD (April to the same day); New = POS with no sale in last year's YTD; Closed = POS that sold in last year's YTD but have no sale this YTD (their figures are last year's, i.e. the sale lost).${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
+  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. Active POS = stores (Party + Location) with a net sale in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; New = POS with no sale in last year's YTD and not closed. The Closed view shows their sale this year next to last year's.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
@@ -901,7 +927,7 @@ function renderBrand(c){
     if(op)byNsv(P).forEach(D=>{h+=`<tr class="lp">${posTd(D,BRAND+' › '+P.name+' › '+D.name)}<td class="tree">${esc(D.name)}</td>${nums(D)}</tr>`;});
   });
   h+=`<tr class="tot">${posTd(B,BRAND)}<td class="tree">${esc(BRAND)} Total</td>${nums(B)}</tr></tbody></table></div>`;
-  h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; LTL = POS that also sold in last year's YTD (April to the same day); New = POS with no sale in last year's YTD; Closed = POS that sold in last year's YTD but have no sale this YTD (their figures are last year's, i.e. the sale lost).${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
+  h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; New = POS with no sale in last year's YTD and not closed. The Closed view shows their sale this year next to last year's.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
   h+=analysisHtml();
