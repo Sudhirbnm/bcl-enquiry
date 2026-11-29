@@ -207,7 +207,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
-  <div class="fl"><label>Stores</label><select class="plain" id="fBase" onchange="setBase(this.value)" title="Overall = all POS · LTL = POS that sold in both years · New = POS that sold this year but not last year">
+  <div class="fl"><label>Stores</label><select class="plain" id="fBase" onchange="setBase(this.value)" title="Overall = all POS · LTL = POS that also sold in last year’s YTD · New = POS with no sale in last year’s YTD (April to the same day)">
     <option value="all">Overall</option><option value="ltl">LTL</option><option value="new">New</option></select></div>
   <div class="fl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
@@ -461,15 +461,17 @@ const ENGINE=(function(){
     [out.cy,out.ly].forEach(S=>{if(!S)return;[S.tot,S.mtd,...S.party.values(),...S.dept.values()].forEach(n=>{delete n.posQ;delete n.posSet;});});
     return out;
   }
-  // LTL stores (mode 'ltl') or New stores (mode 'new'): POS (Party + Location) with a net sale in the window in both years (all brands, same months, same days in the latest month)
+  // Store base. New POS = sold in the chosen months this year, but no sale at all in last year's YTD
+  // (LY April up to the same month and day as this year's latest sale). LTL POS = sold in the chosen months
+  // this year and did have a sale in LY YTD. So Overall = LTL + New.
   function ltlStores(cy,ly,opt){
     const cut=opt.cut||{mi:11,dom:31};
-    const act=sum=>{const m=new Map();for(const r of sum){const mi=r[2];
-      if(mi<opt.from||mi>opt.to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+    const act=(sum,from,to)=>{const m=new Map();for(const r of sum){const mi=r[2];
+      if(mi<from||mi>to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
       const k=r[0]+'\t'+(r[5]||'');m.set(k,(m.get(k)||0)+r[3]);}
       const s=new Set();m.forEach((q,k)=>{if(q>0)s.add(k);});return s;};
-    const a=act(cy),b=act(ly);
-    if(opt.mode==='new')return new Set([...a].filter(k=>!b.has(k)));   // New: sold this year, not last year
+    const a=act(cy,opt.from,opt.to),b=act(ly,0,cut.mi);
+    if(opt.mode==='new')return new Set([...a].filter(k=>!b.has(k)));
     return new Set([...a].filter(k=>b.has(k)));
   }
   function growth(c,l){return l>0?c/l-1:null;}
@@ -773,7 +775,7 @@ function render(){
   const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
   let h=`<div class="kpis">
     <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(R.nsv)}</div><div class="s">${c.hasLY?`GOLY <span class="${gCls(gOf(R))}">${fG(gOf(R))}</span>${c.ltl?' · '+c.ltl+' stores':''}`:per}</div></div>
-    <div class="kpi"><div class="k">Active POS</div><div class="v">${fQ(R.pos)}</div><div class="s">${c.ltl==='LTL'?'LTL stores (sold in both years)':c.ltl==='New'?'new stores (no sale last year)':'stores with a sale'}</div></div>
+    <div class="kpi"><div class="k">Active POS</div><div class="v">${fQ(R.pos)}</div><div class="s">${c.ltl==='LTL'?'LTL stores (sold in LY YTD too)':c.ltl==='New'?'new stores (no sale in LY YTD)':'stores with a sale'}</div></div>
     <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} brands</div></div>
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
@@ -798,7 +800,7 @@ function render(){
     });
   });
   h+=`<tr class="tot"><td class="pos">${fQ(R.pos)}</td><td class="tree">Grand Total</td>${nums(R)}</tr></tbody></table></div>`;
-  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. Active POS = stores (Party + Location) with a net sale in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Stores: Overall = all POS; LTL = POS that sold in both years; New = POS that sold this year but not last year.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
+  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. Active POS = stores (Party + Location) with a net sale in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Stores: Overall = all POS; LTL = POS that also sold in last year's YTD (April to the same day); New = POS with no sale in last year's YTD.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
@@ -831,7 +833,7 @@ function renderBrand(c){
     if(op)byNsv(P).forEach(D=>{h+=`<tr class="lp"><td class="pos">${fQ(D.pos)}</td><td class="tree">${esc(D.name)}</td>${nums(D)}</tr>`;});
   });
   h+=`<tr class="tot"><td class="pos">${fQ(B.pos)}</td><td class="tree">${esc(BRAND)} Total</td>${nums(B)}</tr></tbody></table></div>`;
-  h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Stores: Overall = all POS; LTL = POS that sold in both years; New = POS that sold this year but not last year.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
+  h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Stores: Overall = all POS; LTL = POS that also sold in last year's YTD (April to the same day); New = POS with no sale in last year's YTD.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
   h+=analysisHtml();
