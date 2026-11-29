@@ -9,7 +9,7 @@
  *   [
  *     {"name":"Secondary Billing 26-27.xlsx","type":"secondary","url":"https://www.dropbox.com/scl/fi/...&dl=0"},
  *     {"name":"Secondary Billing 25-26.xlsx","type":"secondary","url":"https://www.dropbox.com/scl/fi/...&dl=0"},
- *     {"name":"Item Master.xlsx","type":"master","url":"https://www.dropbox.com/scl/fi/...&dl=0"},
+ *     {"name":"Item Master.xlsx","type":"master","url":"https://www.dropbox.com/scl/fi/...&dl=0"},   ← optional: without it the page uses the Buying Relay's Item Master
  *     {"name":"Secondary Stock.xlsx","type":"stock","url":"https://www.dropbox.com/scl/fi/...&dl=0"}
  *   ]
  *
@@ -48,8 +48,10 @@ function doGet(e) {
   }
 }
 
+// In the deployed copy the links may instead be listed here (keep this list empty in the public repo).
+const FILES_INLINE = [];
 function files() {
-  const raw = PropertiesService.getScriptProperties().getProperty('FILES');
+  const raw = PropertiesService.getScriptProperties().getProperty('FILES') || (FILES_INLINE.length ? JSON.stringify(FILES_INLINE) : '');
   if (!raw) throw new Error('Script property FILES is not set');
   const list = JSON.parse(raw);
   return list.filter(f => f && f.name && f.type && f.url);

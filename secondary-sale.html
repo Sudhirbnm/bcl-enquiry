@@ -376,8 +376,10 @@ if(typeof module!=='undefined')module.exports=ENGINE;
 
 /* ───────────────── SETTINGS ───────────────── */
 // Web App URL of the "Secondary Sale Relay" Google Apps Script (apps-script/secondary-relay.gs).
-// It serves the Secondary Billing files, Item Master and stock file from Dropbox. Until it is set, use "Open file…".
+// It serves the Secondary Billing files (and later the stock file) from Dropbox. Until it is set, use "Open file…".
 const SECONDARY_RELAY='';
+// The Item Master comes from the Buying Relay (buying-dropbox.html) when the Secondary relay does not list one.
+const BUYING_RELAY='https://script.google.com/macros/s/AKfycbx8iEh_5d0dB1e6xysjv9WJ9Khw9AiaUayOINTftbgTKEtssoUSTd13iZrCaS_2uBAA/exec';
 
 let FILES=[],FY='',LEVEL=3,PAGE='card',SRC='';
 const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv]]
@@ -397,8 +399,9 @@ async function cacheGet(k){try{const db=await idb();return await new Promise(res
 async function cachePut(k,v){try{const db=await idb();await new Promise(res=>{
   const tx=db.transaction(CACHE_STORE,'readwrite');tx.objectStore(CACHE_STORE).put(v,k);tx.oncomplete=res;tx.onerror=res;tx.onabort=res;});}catch(e){}}
 
-async function relay(params){
-  const r=await fetch(SECONDARY_RELAY+(SECONDARY_RELAY.includes('?')?'&':'?')+new URLSearchParams({...params,t:Date.now()}),{cache:'no-store'});
+async function relay(params,base){
+  base=base||SECONDARY_RELAY;
+  const r=await fetch(base+(base.includes('?')?'&':'?')+new URLSearchParams({...params,t:Date.now()}),{cache:'no-store'});
   let j;try{j=await r.json();}catch(e){throw new Error('Relay did not return data (HTTP '+r.status+')');}
   if(j.status==='error')throw new Error(j.message||'Relay error');
   return j;
@@ -432,6 +435,11 @@ async function loadAll(){
   try{
     const list=await relay({action:'list'});
     FILES=(list.files||[]).filter(f=>['secondary','master','stock'].includes(f.type)).map(f=>({...f,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
+    if(!FILES.some(f=>f.type==='master')&&BUYING_RELAY){
+      const bl=await relay({action:'list'},BUYING_RELAY);
+      const m=(bl.files||[]).find(f=>f.type==='master');
+      if(m)FILES.push({...m,fy:'',base:BUYING_RELAY});
+    }
     const secs=FILES.filter(f=>f.type==='secondary'&&f.fy).sort((a,b)=>b.fy.localeCompare(a.fy));
     if(!secs.length)throw new Error('No Secondary Billing links found in the relay');
     if(!FILES.some(f=>f.type==='master'))throw new Error('The Item Master link is missing in the relay');
@@ -462,7 +470,7 @@ function store(g){
 async function checkFile(f,i){
   const cached=await cacheGet(CACHE_VER+f.name);
   ldRow(i,'Checking Dropbox…');
-  try{return{j:await relay({action:'file',name:f.name,have:cached?cached.version:''}),cached};}
+  try{return{j:await relay({action:'file',name:f.name,have:cached?cached.version:''},f.base),cached};}
   catch(e){if(cached)return{cached,err:e};throw new Error(f.name+': '+e.message);}
 }
 async function readFile(f,i,res){
