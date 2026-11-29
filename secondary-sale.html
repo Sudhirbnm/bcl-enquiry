@@ -757,15 +757,15 @@ function render(){
     <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(R.nsv)}</div><div class="s">${c.hasLY?`LTL GOLY <span class="${gCls(lOf(R))}">${fG(lOf(R))}</span>`:per}</div></div>
     <div class="kpi"><div class="k">Active POS</div><div class="v">${fQ(R.pos)}</div><div class="s">stores with a sale</div></div>
     <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} brands</div></div>
-    <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">MRP Sale ₹${fL(R.mrp)} L</div></div>
+    <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(R.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale</div>
-    <div class="card-s">${per} · NSV and MRP Sale in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP Sale · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
+    <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
     <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="pos">Active POS</th><th class="tree">Brand / Party / Dept</th>
-    <th>Sale Qty.</th><th>NSV</th>${LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>MRP SALE</th><th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
-  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fL(n.mrp)}</td><td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
+    <th>Sale Qty.</th><th>NSV</th>${LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
+  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
   const row=(cls,key,open,n,lbl)=>`<tr class="${cls}"${key!=null?` data-k="${esc(key)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(n.pos)}</td><td class="tree">${key!=null?`<span class="xp">${open?'▾':'▸'}</span>`:''}${esc(lbl)}</td>${nums(n)}</tr>`;
   byNsv(R).forEach(B=>{
@@ -797,15 +797,15 @@ function renderBrand(c){
     <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(B.nsv)}</div><div class="s">${c.hasLY?`LTL GOLY <span class="${gCls(lOf(B))}">${fG(lOf(B))}</span>`:per}</div></div>
     <div class="kpi"><div class="k">Active POS</div><div class="v">${fQ(B.pos)}</div><div class="s">stores selling ${esc(BRAND)}</div></div>
     <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(B.qty)}</div><div class="s">${B.kids.size} part${B.kids.size===1?'y':'ies'}</div></div>
-    <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(B))}</div><div class="s">MRP Sale ₹${fL(B.mrp)} L</div></div>
+    <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(B))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(B))}</div><div class="s">NSV per piece</div></div>
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(B.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale · ${esc(BRAND)}</div>
-    <div class="card-s">${per} · NSV and MRP Sale in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP Sale · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
+    <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
     <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="pos">Active POS</th><th class="tree">Party / Dept</th>
-    <th>Sale Qty.</th><th>NSV</th>${LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>MRP SALE</th><th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
-  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fL(n.mrp)}</td><td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
+    <th>Sale Qty.</th><th>NSV</th>${LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
+  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
   byNsv(B).forEach(P=>{
     const kp='p\t'+BRAND+'\t'+P.name,op=isOpen(kp,2);
@@ -954,7 +954,7 @@ function downloadCard(){
   const out=[],R=LAST.root;
   const line=(b,p,d,n)=>{const o={'Active POS':n.pos,Brand:b,Party:p,Dept:d};
     Object.assign(o,{'Sale Qty.':Math.round(n.qty),'NSV (₹L)':+n.nsv.toFixed(2),
-      ...(LAST.hasLY?{'LTL GOLY %':lOf(n)==null?'':+(lOf(n)*100).toFixed(1)}:{}),...(STOCK?{'Stock Qty.':Math.round(n.stk)}:{}),'MRP SALE (₹L)':+n.mrp.toFixed(2),
+      ...(LAST.hasLY?{'LTL GOLY %':lOf(n)==null?'':+(lOf(n)*100).toFixed(1)}:{}),...(STOCK?{'Stock Qty.':Math.round(n.stk)}:{}),
       'Disc%':ENGINE.disc(n)==null?'':+(ENGINE.disc(n)*100).toFixed(1),'NSV ASP (₹)':ENGINE.asp(n)==null?'':Math.round(ENGINE.asp(n))});out.push(o);};
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv);
   // the Excel always has every level: Brand total, then Party total, then Dept lines (a brand page has just its brand)
