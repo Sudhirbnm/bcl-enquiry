@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Secondary Sale — Brand Concepts Limited</title>
+<script>
+/* Access: only after portal login, and only for users who have the Secondary Sale report */
+(function(){
+  var u=null;try{u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');}catch(e){}
+  var tools=u&&u.tools?String(u.tools).split(',').filter(Boolean):[];
+  var ok=!!u&&(u.isAdmin||(tools.length?tools.indexOf('secsale')>=0:
+    (['Sales-LFS','Sales-EBO','Management','Buying'].indexOf(u.dept)>=0&&['L1','L2','L3'].indexOf(u.level)>=0)));
+  if(!ok){document.documentElement.style.visibility='hidden';location.replace('index.html');}
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f5f5f7;--s1:#ffffff;--s2:#f5f5f7;--s3:#e8e8ed;--bd:#e3e3e8;--bd2:#c7c7cc;--hair:rgba(0,0,0,.08);
+  --text:#1d1d1f;--muted:#6e6e73;--dim:#a1a1a6;
+  --accent:#0071e3;--green:#248a3d;--amber:#b25000;--red:#d70015;
+  --font:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter','Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --shadow:0 1px 2px rgba(0,0,0,.04),0 3px 12px rgba(0,0,0,.05)}
+html{-webkit-font-smoothing:antialiased}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;min-height:100vh;letter-spacing:-.005em}
+a{color:inherit;text-decoration:none}
+
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px max(20px,calc((100vw - min(85vw,1700px))/2));background:rgba(255,255,255,.8);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--hair);position:sticky;top:0;z-index:100;flex-wrap:wrap}
+.logo-co{font-size:12px;font-weight:600;color:var(--muted)}
+.logo-title{font-size:17px;font-weight:600;letter-spacing:-.02em}
+.logo-sub{font-size:12px;color:var(--muted);margin-top:1px}
+.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{font-size:12px;color:var(--muted);background:rgba(0,0,0,.05);padding:5px 11px;border-radius:20px;white-space:nowrap}
+.badge b{color:var(--text);font-weight:500}
+.badge.warn{background:#fff4e5;color:var(--amber);cursor:pointer}
+.badge.err{background:#ffeef0;color:var(--red);cursor:pointer}
+.btn{background:#fff;border:1px solid var(--bd2);color:var(--text);font:inherit;font-size:13px;font-weight:500;padding:6px 13px;border-radius:8px;cursor:pointer;white-space:nowrap;box-shadow:0 .5px 1px rgba(0,0,0,.05)}
+.btn:hover{background:#f5f5f7}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary:hover{background:#0077ed}
+.btn-sm{font-size:12px;padding:4px 10px}
+#fileInput{display:none}
+
+.tabs{display:flex;justify-content:center;padding:14px 16px 4px}
+.seg{display:inline-flex;background:#e3e3e8;border-radius:9px;padding:2px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{padding:6px 16px;cursor:pointer;color:var(--text);font:inherit;font-size:13px;font-weight:500;border:none;background:none;border-radius:7px;white-space:nowrap}
+.seg button:hover{background:rgba(255,255,255,.55)}
+.seg button.active{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+.seg.small button{padding:4px 12px;font-size:12px}
+
+.filter-bar{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;padding:12px 0;width:85vw;max-width:1700px;margin:0 auto}
+.fl{display:flex;flex-direction:column;gap:4px}
+.fl label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.fl select{font:inherit;font-size:13px;padding:6px 28px 6px 10px;border:1px solid var(--bd2);border-radius:8px;background:#fff;min-width:150px;max-width:230px;
+  appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236e6e73'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+.fl-actions{margin-left:auto;display:flex;gap:8px}
+.ms{position:relative}
+.ms-btn{font:inherit;font-size:13px;padding:6px 28px 6px 10px;border:1px solid var(--bd2);border-radius:8px;background:#fff;min-width:150px;max-width:230px;width:100%;
+  text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236e6e73'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+.ms-btn.part{border-color:var(--accent);color:var(--accent);font-weight:500}
+.ms-pan{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:200;background:#fff;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.08);
+  min-width:230px;max-width:320px;padding:6px}
+.ms.open .ms-pan{display:block}
+.ms-q{width:100%;font:inherit;font-size:13px;padding:6px 9px;border:1px solid var(--bd);border-radius:7px;margin-bottom:4px}
+.ms-list{max-height:280px;overflow-y:auto}
+.fl .ms-it{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:13px;user-select:none;text-transform:none;letter-spacing:normal;color:var(--text);font-weight:400}
+.ms-it:hover{background:#f2f2f7}
+.ms-it input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer;flex:none}
+.ms-it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl .ms-all{font-weight:600;border-bottom:1px solid var(--bd);border-radius:6px 6px 0 0;margin-bottom:2px}
+.ms-foot{display:flex;justify-content:flex-end;padding:6px 4px 2px}
+
+.main{padding:4px 0 40px;width:85vw;max-width:1700px;margin:0 auto}
+.card{background:var(--s1);border-radius:14px;box-shadow:var(--shadow);padding:16px 18px;margin-bottom:14px}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.card-t{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.card-s{font-size:12px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:var(--s1);border-radius:14px;box-shadow:var(--shadow);padding:14px 16px}
+.kpi .k{font-size:12px;color:var(--muted);font-weight:500}
+.kpi .v{font-size:22px;font-weight:600;letter-spacing:-.02em;margin-top:4px}
+.kpi .v.red{color:var(--red)}
+.kpi .s{font-size:11px;color:var(--dim);margin-top:2px}
+
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
+.rep th{font-size:11px;font-weight:600;color:var(--muted);text-align:right;padding:8px 10px;border-bottom:1px solid var(--bd);white-space:nowrap;background:var(--s1);position:sticky;top:0}
+.rep th .sub{display:block;font-weight:400;color:var(--dim);font-size:10px;margin-top:1px}
+.rep th:first-child,.rep td:first-child{text-align:left;position:sticky;left:0;background:inherit;z-index:1}
+.rep th:first-child{z-index:2}
+.rep td{padding:7px 10px;text-align:right;border-bottom:1px solid #f0f0f3;white-space:nowrap}
+.rep tr{background:var(--s1)}
+.rep tr.l0 td{font-weight:600}
+.rep tr.l1{background:#fafafc}
+.rep tr.l1 td:first-child{padding-left:30px}
+.rep tr.l2{background:#f4f5f8}
+.rep tr.l2 td:first-child{padding-left:52px;color:#3a3a3c}
+.rep tr.tot{background:#eef4ff}
+.rep tr.tot td{font-weight:700;border-top:1px solid var(--bd2);border-bottom:none}
+.rep td.od{color:var(--red)}
+.rep th.od{color:var(--red)}
+.rep td.ttl,.rep th.ttl{background:rgba(0,113,227,.04);font-weight:600}
+.rep td.z{color:#c7c7cc}
+.rep td.cnt{color:var(--muted)}
+.tg{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--bd2);background:#fff;
+  font-size:13px;line-height:1;cursor:pointer;margin-right:8px;color:var(--accent);font-weight:600;vertical-align:-3px;user-select:none}
+.tg:hover{background:#eef4ff}
+.tg.sp{visibility:hidden}
+.nm{display:inline-block;max-width:320px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.nm small{color:var(--muted);font-weight:400}
+
+.dt td,.dt th{text-align:left}
+.dt td.n,.dt th.n{text-align:right}
+.dt tr.bad td{background:#fff4f4}
+.dt td.badv{color:var(--red);font-weight:600}
+.note{font-size:12px;color:var(--muted);line-height:1.5}
+
+.state{display:flex;flex-direction:column;align-items:center;gap:12px;padding:70px 20px;color:var(--muted);text-align:center}
+.state .t{font-size:16px;font-weight:600;color:var(--text)}
+.spinner{width:28px;height:28px;border:3px solid #e3e3e8;border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.ldrows{display:flex;flex-direction:column;gap:6px;min-width:300px;margin-top:6px}
+.ldrow{display:flex;justify-content:space-between;gap:16px;font-size:12px;background:#fff;padding:7px 12px;border-radius:8px;box-shadow:var(--shadow)}
+.ldrow.ok span{color:var(--green)}.ldrow.warn span{color:var(--amber)}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:rgba(29,29,31,.92);color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:300}
+.toast.on{opacity:1}
+
+@media(max-width:760px){
+  .topbar{padding:10px 12px}
+  .filter-bar{padding:10px 12px;gap:10px;width:auto}
+  .fl{flex:1 1 45%}
+  .ms-btn{min-width:0;max-width:none}
+  .ms-pan{min-width:100%}
+  .fl-actions{margin-left:0;width:100%}
+  .main{padding:4px 10px 30px;width:auto}
+  .card{padding:12px}
+  .nm{max-width:170px}
+  .rep td,.rep th{padding:7px 8px}
+}
+.fl select.plain{min-width:110px}
+.rep td.lbl,.rep th.lbl{text-align:left}
+.rep td.pt{font-weight:700;background:#fbf0f0}
+.rep td.br{font-weight:600;background:#fbf0f0}
+.rep tr.ptot{background:#f4f5f8}
+.rep tr.ptot td{font-weight:600;border-top:1px solid var(--bd)}
+.rep td.neg{color:var(--red)}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-co">Brand Concepts Limited</div>
+    <div class="logo-title">Secondary Sale</div>
+    <div class="logo-sub">Party · Brand · Department · sale, stock and discount</div>
+  </div>
+  <div class="topbar-right">
+    <span class="badge" id="asOf" style="display:none">Sales up to <b id="asOfVal">—</b></span>
+    <span class="badge warn" id="unPill" style="display:none" onclick="switchPage('check')"></span>
+    <button class="btn btn-primary" onclick="loadAll()">Refresh</button>
+    <button class="btn" onclick="document.getElementById('fileInput').click()" title="Open Secondary Billing, Item Master and stock files from this computer">Open file…</button>
+    <a class="btn" href="index.html">‹ Portal</a>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsb" multiple onchange="openFiles(event)">
+  </div>
+</div>
+
+<div class="tabs"><div class="seg" id="pageSeg">
+  <button class="active" data-p="card" onclick="switchPage('card')">Report Card</button>
+  <button data-p="check" onclick="switchPage('check')">Data Check</button>
+</div></div>
+
+<div class="filter-bar" id="filterBar" style="display:none">
+  <div class="fl"><label>Financial year</label><select class="plain" id="fFY" onchange="pickFY(this.value)"></select></div>
+  <div class="fl"><label>From month</label><select class="plain" id="fFrom" onchange="render()"></select></div>
+  <div class="fl"><label>To month</label><select class="plain" id="fTo" onchange="render()"></select></div>
+  <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
+  <div class="fl"><label>Brand</label><div class="ms" id="fBrand"></div></div>
+  <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
+  <div class="fl"><label>Show</label><div class="seg small" id="lvlSeg">
+    <button data-v="1" onclick="setLevel(1)">Party</button><button data-v="2" onclick="setLevel(2)">+ Brand</button><button class="active" data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
+  <div class="fl-actions">
+    <button class="btn btn-sm" onclick="downloadCard()">⬇ Excel</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="state" id="stateBox"><div class="spinner"></div><div class="t">Loading secondary sale…</div><div id="stateSub">Fetching Secondary Billing, Item Master and stock from Dropbox</div><div class="ldrows" id="ldRows"></div></div>
+  <div id="view" style="display:none"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/*ENGINE-START*/
+/* Pure data logic: reads Secondary Billing, Item Master and stock, joins by EAN, groups Party > Brand > Dept. No page code in here. */
+const ENGINE=(function(){
+  const DAY=86400000;
+  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const FY_MONTHS=['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
+  function norm(h){return h==null?'':String(h).toLowerCase().replace(/[^a-z0-9]/g,'');}
+  function txt(v){if(v==null)return'';if(typeof v==='number'&&Number.isInteger(v))return String(v);return String(v).trim();}
+  function num(v){if(v==null||v==='')return null;if(typeof v==='number')return isNaN(v)?null:v;
+    const n=parseFloat(String(v).replace(/[₹,\s]/g,''));return isNaN(n)?null:n;}
+  function eanTxt(v){
+    if(v==null)return'';
+    if(typeof v==='number')return String(Math.round(v));
+    let s=String(v).trim().replace(/^'+/,'');
+    if(/^\d+\.0+$/.test(s))s=s.replace(/\.0+$/,'');
+    if(/^\d+(\.\d+)?e\+\d+$/i.test(s))s=String(Math.round(Number(s)));
+    return s;
+  }
+  function dateT(v){
+    if(v==null||v==='')return null;
+    if(typeof v==='number')return (v>20000&&v<90000)?Math.round((Math.floor(v)-25569)*DAY):null;
+    if(v instanceof Date)return Date.UTC(v.getFullYear(),v.getMonth(),v.getDate());
+    const s=String(v).trim();
+    let m=s.match(/^(\d{1,2})[-\/. ](\d{1,2})[-\/. ](\d{2,4})$/);
+    if(m){let y=+m[3];if(y<100)y+=2000;return Date.UTC(y,+m[2]-1,+m[1]);}
+    m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if(m)return Date.UTC(+m[1],+m[2]-1,+m[3]);
+    return null;
+  }
+  function fmtD(t){if(t==null)return'';const d=new Date(t);
+    return String(d.getUTCDate()).padStart(2,'0')+'-'+MON[d.getUTCMonth()]+'-'+String(d.getUTCFullYear()).slice(-2);}
+  function fyMonthIdx(t){return (new Date(t).getUTCMonth()+9)%12;}   // Apr=0 … Mar=11
+  function fyFromName(n){const m=String(n).match(/(\d{2,4})\s*[-–\/]\s*(\d{2})(?!\d)/);return m?m[1].slice(-2)+'-'+m[2]:null;}
+  function fyFromDate(t){const d=new Date(t);let y=d.getUTCFullYear();if(d.getUTCMonth()<3)y--;
+    return String(y).slice(-2)+'-'+String(y+1).slice(-2);}
+  // party names are typed by hand ("LULU" / "lulu"): compare in capitals
+  function partyKey(v){return txt(v).replace(/\s+/g,' ').toUpperCase();}
+
+  function colLetters(XLSX,n){const a=[];for(let c=0;c<=n;c++)a.push(XLSX.utils.encode_col(c));return a;}
+  function findHeader(XLSX,wb,test,maxScan){
+    for(const name of wb.SheetNames){
+      const ws=wb.Sheets[name];if(!ws||!ws['!ref'])continue;
+      const rg=XLSX.utils.decode_range(ws['!ref']);const L=colLetters(XLSX,rg.e.c);
+      for(let r=rg.s.r;r<=Math.min(rg.e.r,rg.s.r+maxScan);r++){
+        const hdr=[];
+        for(let c=0;c<=rg.e.c;c++){const cell=ws[L[c]+(r+1)];hdr[c]=norm(cell?cell.v:'');}
+        if(test(hdr))return{ws,name,hr:r,hdr,rg,L};
+      }
+    }
+    return null;
+  }
+  function colOf(hdr,aliases){for(const a of aliases){const i=hdr.indexOf(a);if(i>=0)return i;}return -1;}
+
+  // ---- Secondary Billing: PARTY · Location · (Location 2) · Date · EANCODE · Sale Qty · NSV (₹ Lakhs) · (MRP SALE) ----
+  const SEC_COLS={party:['party','partyname','channelpartner'],loc:['location','store','storename'],date:['date','billdate','saledate'],
+    ean:['eancode','ean','barcode'],qty:['saleqty','qty','saleqnty'],nsv:['nsv','netsale','netsalesvalue']};
+  const isSecHdr=h=>colOf(h,SEC_COLS.party)>=0&&colOf(h,SEC_COLS.ean)>=0&&colOf(h,SEC_COLS.nsv)>=0;
+  function isSecondary(XLSX,wb){return !!findHeader(XLSX,wb,isSecHdr,15);}
+  // returns {rows:[[party,loc,dayT,ean,qty,nsv]], maxT}
+  function parseSecondary(XLSX,wb){
+    const f=findHeader(XLSX,wb,isSecHdr,15);
+    if(!f)throw new Error('PARTY / EANCODE / NSV header not found in Secondary Billing');
+    const ci={};for(const k in SEC_COLS)ci[k]=colOf(f.hdr,SEC_COLS[k]);
+    ['date','qty'].forEach(k=>{if(ci[k]<0)throw new Error('Column not found in Secondary Billing: '+SEC_COLS[k][0]);});
+    const ws=f.ws,L=f.L,rows=[];let maxT=null;
+    const cP=L[ci.party],cL=ci.loc<0?null:L[ci.loc],cD=L[ci.date],cE=L[ci.ean],cQ=L[ci.qty],cN=L[ci.nsv];
+    const v=a=>a?a.v:null;
+    for(let r=f.hr+1;r<=f.rg.e.r;r++){
+      const R=r+1;
+      const ean=eanTxt(v(ws[cE+R]));if(!ean)continue;
+      const qty=num(v(ws[cQ+R]))||0,nsv=num(v(ws[cN+R]))||0;
+      if(!qty&&!nsv)continue;
+      const t=dateT(v(ws[cD+R]));if(t==null)continue;
+      if(maxT==null||t>maxT)maxT=t;
+      rows.push([partyKey(v(ws[cP+R])),cL?txt(v(ws[cL+R])):'',t,ean,qty,nsv]);
+    }
+    return{rows,maxT};
+  }
+
+  // ---- Stock (optional): (PARTY) · (Location) · EANCODE · Stock Qty ----
+  const STK_COLS={party:SEC_COLS.party,loc:SEC_COLS.loc,ean:SEC_COLS.ean,
+    qty:['stockqty','stock','soh','closingstock','closingqty','stockinhand','qtyinhand','qty']};
+  const isStkHdr=h=>colOf(h,STK_COLS.ean)>=0&&colOf(h,STK_COLS.qty)>=0&&colOf(h,SEC_COLS.nsv)<0&&h.indexOf('mrp')<0&&
+    colOf(h,['stockqty','stock','soh','closingstock','closingqty','stockinhand','qtyinhand'])>=0;
+  function isStock(XLSX,wb){return !!findHeader(XLSX,wb,isStkHdr,15);}
+  // returns {byParty:{PARTY:{ean:qty}}, hasParty}
+  function parseStock(XLSX,wb){
+    const f=findHeader(XLSX,wb,isStkHdr,15);
+    if(!f)throw new Error('EANCODE / Stock Qty header not found in the stock file');
+    const ci={};for(const k in STK_COLS)ci[k]=colOf(f.hdr,STK_COLS[k]);
+    const ws=f.ws,L=f.L,by={};const hasParty=ci.party>=0;
+    for(let r=f.hr+1;r<=f.rg.e.r;r++){
+      const R=r+1,g=k=>{const c=ci[k];if(c<0)return null;const cell=ws[L[c]+R];return cell?cell.v:null;};
+      const ean=eanTxt(g('ean')),q=num(g('qty'));if(!ean||!q)continue;
+      const p=hasParty?partyKey(g('party')):'';
+      const m=by[p]||(by[p]={});m[ean]=(m[ean]||0)+q;
+    }
+    return{byParty:by,hasParty};
+  }
+
+  // ---- Item Master: Brand · Department · MRP (the "S." columns are the clean ones) ----
+  const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']]];
+  function parseMaster(XLSX,wb){
+    const f=findHeader(XLSX,wb,h=>h.indexOf('eancode')>=0,10);
+    if(!f)throw new Error('EANCODE header not found in Item Master');
+    const eanC=f.hdr.indexOf('eancode');
+    const cols=MASTER_FIELDS.map(([k,al])=>colOf(f.hdr,al));
+    const missing=MASTER_FIELDS.filter((x,i)=>cols[i]<0).map(x=>x[0]);
+    const ws=f.ws,L=f.L,map={};let n=0;
+    for(let r=f.hr+1;r<=f.rg.e.r;r++){
+      const R=r+1,ec=ws[L[eanC]+R];const ean=eanTxt(ec?ec.v:null);
+      if(!ean||map[ean])continue;   // first entry of an EAN wins
+      const g=i=>{const c=cols[i];if(c<0)return null;const cell=ws[L[c]+R];return cell?cell.v:null;};
+      map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0];
+      n++;
+    }
+    return{map,count:n,missing};
+  }
+
+  // ---- sum billing rows per Party × EAN × FY month (done once per file) ----
+  // returns [[party,ean,monthIdx,qty,nsv]]
+  function summarise(rows){
+    const m=new Map();
+    for(const r of rows){
+      const k=r[0]+'\t'+r[3]+'\t'+fyMonthIdx(r[2]);
+      const a=m.get(k);if(a){a[3]+=r[4];a[4]+=r[5];}else m.set(k,[r[0],r[3],fyMonthIdx(r[2]),r[4],r[5]]);
+    }
+    return[...m.values()];
+  }
+
+  const UNMAPPED='Unmapped';
+  // Card: Party > Brand > Dept.  NSV and MRP Sale in ₹ Lakhs (as in the billing file); Disc% = 1 − NSV / MRP Sale;
+  // NSV ASP (₹) = NSV × 1,00,000 / Sale Qty.  Disc% uses only EANs that have an MRP in the Item Master.
+  // opt: {from,to (FY month idx), keep(party,brand,dept)→bool}
+  function card(sum,master,stock,opt){
+    const mp=(master&&master.map)||{};
+    const mk=name=>({name,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,kids:new Map()});
+    const root=mk('Grand Total');const unm={};
+    const node=(p,b,d)=>{
+      let P=root.kids.get(p);if(!P){P=mk(p);root.kids.set(p,P);}
+      let B=P.kids.get(b);if(!B){B=mk(b);P.kids.set(b,B);}
+      let D=B.kids.get(d);if(!D){D=mk(d);B.kids.set(d,D);}
+      return[root,P,B,D];
+    };
+    for(const s of sum){
+      const [party,ean,mi,qty,nsv]=s;
+      if(mi<opt.from||mi>opt.to)continue;
+      const m=mp[ean];
+      const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED,mrp=m?m[2]:0;
+      if(opt.keep&&!opt.keep(party,brand,dept))continue;
+      const mrpV=mrp*qty/1e5;
+      node(party,brand,dept).forEach(n=>{n.qty+=qty;n.nsv+=nsv;if(mrp>0){n.mrp+=mrpV;n.nsvM+=nsv;}});
+      if(!m){const u=unm[ean]||(unm[ean]={EAN:ean,Parties:new Set(),Qty:0,NSV:0});u.Parties.add(party);u.Qty+=qty;u.NSV+=nsv;}
+    }
+    // stock is today's position (not filtered by month); it is shown where Party + Brand + Dept already has a line
+    let stkNoParty=0;
+    if(stock){
+      for(const p in stock.byParty){
+        for(const ean in stock.byParty[p]){
+          const q=stock.byParty[p][ean],m=mp[ean];
+          const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
+          if(opt.keep&&!opt.keep(p||null,brand,dept))continue;
+          if(!p){root.stk+=q;stkNoParty+=q;continue;}
+          if(!root.kids.has(p))continue;
+          node(p,brand,dept).forEach(n=>{n.stk+=q;});
+        }
+      }
+    }
+    return{root,unmapped:Object.values(unm).map(u=>({...u,Parties:[...u.Parties].join(', ')})).sort((a,b)=>b.NSV-a.NSV),stkNoParty};
+  }
+  function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
+  function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
+
+  return{isSecondary,parseSecondary,isStock,parseStock,parseMaster,summarise,card,disc,asp,
+    fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
+})();
+if(typeof module!=='undefined')module.exports=ENGINE;
+/*ENGINE-END*/
+
+
+/* ───────────────── SETTINGS ───────────────── */
+// Web App URL of the "Secondary Sale Relay" Google Apps Script (apps-script/secondary-relay.gs).
+// It serves the Secondary Billing files, Item Master and stock file from Dropbox. Until it is set, use "Open file…".
+const SECONDARY_RELAY='';
+
+let FILES=[],FY='',LEVEL=3,PAGE='card',SRC='';
+const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv]]
+const UPTO={};         // FY → last sale date
+let MASTER=null,STOCK=null,LAST=null;
+
+/* ── saved copies (IndexedDB) — a file is only downloaded again when it changes in Dropbox ── */
+const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v1:';
+function idb(){return new Promise((res,rej)=>{
+  if(!window.indexedDB)return rej(new Error('No IndexedDB'));
+  const q=indexedDB.open(CACHE_DB,1);
+  q.onupgradeneeded=()=>q.result.createObjectStore(CACHE_STORE);
+  q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);
+});}
+async function cacheGet(k){try{const db=await idb();return await new Promise(res=>{
+  const t=db.transaction(CACHE_STORE).objectStore(CACHE_STORE).get(k);t.onsuccess=()=>res(t.result||null);t.onerror=()=>res(null);});}catch(e){return null;}}
+async function cachePut(k,v){try{const db=await idb();await new Promise(res=>{
+  const tx=db.transaction(CACHE_STORE,'readwrite');tx.objectStore(CACHE_STORE).put(v,k);tx.oncomplete=res;tx.onerror=res;tx.onabort=res;});}catch(e){}}
+
+async function relay(params){
+  const r=await fetch(SECONDARY_RELAY+(SECONDARY_RELAY.includes('?')?'&':'?')+new URLSearchParams({...params,t:Date.now()}),{cache:'no-store'});
+  let j;try{j=await r.json();}catch(e){throw new Error('Relay did not return data (HTTP '+r.status+')');}
+  if(j.status==='error')throw new Error(j.message||'Relay error');
+  return j;
+}
+function b64ToBytes(b){const bin=atob(b),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a;}
+const yieldUI=()=>new Promise(r=>setTimeout(r,30));
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),3200);}
+
+function stateMsg(title,sub,spin){
+  const b=document.getElementById('stateBox');b.style.display='flex';
+  document.getElementById('view').style.display='none';
+  b.querySelector('.spinner').style.display=spin?'':'none';
+  b.querySelector('.t').textContent=title;
+  document.getElementById('stateSub').innerHTML=sub||'';
+}
+function ldRows(files){document.getElementById('ldRows').innerHTML=files.map((f,i)=>`<div class="ldrow" id="ld-${i}"><b>${esc(f.name)}</b><span>Waiting…</span></div>`).join('');}
+function ldRow(i,msg,cls){const el=document.getElementById('ld-'+i);if(!el)return;el.className='ldrow'+(cls?' '+cls:'');el.querySelector('span').textContent=msg;}
+
+/* ── LOAD from Dropbox (relay): Item Master + stock + the chosen FY; other years load when picked ── */
+let _loading=false;
+async function loadAll(){
+  if(_loading)return;
+  if(!SECONDARY_RELAY){
+    const m=await cacheGet(CACHE_VER+'master');if(m)MASTER=m.data;
+    stateMsg('Live data connection isn’t set up yet','The Secondary Sale Relay URL has not been added to this page.<br>Meanwhile use <b>Open file…</b> to open a Secondary Billing file and the Item Master (and a stock file, if you have one) from this computer.',false);
+    document.getElementById('ldRows').innerHTML='';return;
+  }
+  _loading=true;const had=!!LAST;
+  if(!had)stateMsg('Loading secondary sale…','Fetching Secondary Billing, Item Master and stock from Dropbox',true);else toast('Checking Dropbox for updates…');
+  try{
+    const list=await relay({action:'list'});
+    FILES=(list.files||[]).filter(f=>['secondary','master','stock'].includes(f.type)).map(f=>({...f,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
+    const secs=FILES.filter(f=>f.type==='secondary'&&f.fy).sort((a,b)=>b.fy.localeCompare(a.fy));
+    if(!secs.length)throw new Error('No Secondary Billing links found in the relay');
+    if(!FILES.some(f=>f.type==='master'))throw new Error('The Item Master link is missing in the relay');
+    if(!FY||!secs.some(f=>f.fy===FY))FY=secs[0].fy;
+    const want=FILES.filter(f=>f.type!=='secondary'||f.fy===FY).sort((a,b)=>(a.type==='secondary'?0:a.type==='stock'?1:2)-(b.type==='secondary'?0:b.type==='stock'?1:2));
+    await fetchFiles(want,!had);
+    SRC='Dropbox';
+    build(had);
+  }catch(e){
+    console.error(e);
+    if(had)toast('⚠ Refresh failed: '+e.message);
+    else{stateMsg('Couldn’t load the secondary sale data',esc(e.message)+'<br><br><button class="btn btn-primary" onclick="loadAll()">Try again</button>',false);document.getElementById('ldRows').innerHTML='';}
+  }
+  _loading=false;
+}
+async function fetchFiles(files,showRows){
+  if(showRows)ldRows(files);
+  const checks=files.map((f,i)=>checkFile(f,i));checks.forEach(p=>p.catch(()=>{}));
+  const stale=[];
+  for(let i=0;i<files.length;i++){const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
+  if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
+}
+function store(g){
+  if(g.type==='master')MASTER=g.data;
+  else if(g.type==='stock')STOCK=g.data;
+  else{SUM[g.fy]=g.data.sum;UPTO[g.fy]=g.data.maxT;}
+}
+async function checkFile(f,i){
+  const cached=await cacheGet(CACHE_VER+f.name);
+  ldRow(i,'Checking Dropbox…');
+  try{return{j:await relay({action:'file',name:f.name,have:cached?cached.version:''}),cached};}
+  catch(e){if(cached)return{cached,err:e};throw new Error(f.name+': '+e.message);}
+}
+async function readFile(f,i,res){
+  const {j,cached,err}=res;
+  if(err){ldRow(i,'Saved copy (Dropbox not reachable)','warn');return{...f,data:cached.data,stale:true};}
+  if(j.status==='same'&&cached){ldRow(i,'Up to date ✓','ok');return{...f,data:cached.data};}
+  if(!j.b64)throw new Error(f.name+': no file data returned');
+  ldRow(i,f.type==='master'?'Reading Item Master (one-time, ~10 s)…':'Reading…');await yieldUI();
+  let data;
+  try{data=parseAny(XLSX.read(b64ToBytes(j.b64),{type:'array'}),f.type);}
+  catch(e){throw new Error(f.name+': '+e.message);}
+  await cachePut(CACHE_VER+f.name,{version:j.version,data,savedAt:Date.now()});
+  ldRow(i,(cached?'Updated':'Downloaded')+' ✓','ok');
+  return{...f,data};
+}
+function parseAny(wb,type){
+  if(type==='master'){const m=ENGINE.parseMaster(XLSX,wb);if(m.missing.length)console.warn('Item Master columns not found:',m.missing);return m;}
+  if(type==='stock')return ENGINE.parseStock(XLSX,wb);
+  const s=ENGINE.parseSecondary(XLSX,wb);
+  return{sum:ENGINE.summarise(s.rows),maxT:s.maxT};
+}
+async function pickFY(fy){
+  FY=fy;
+  if(!SUM[FY]){
+    const f=FILES.find(x=>x.type==='secondary'&&x.fy===FY);
+    if(!f){toast('No file for FY '+FY);return;}
+    stateMsg('Loading FY '+FY+'…','',true);
+    try{await fetchFiles([f],true);}
+    catch(e){console.error(e);toast('⚠ '+e.message);}
+  }
+  build(true);
+}
+
+/* ── OPEN FILE(S) from this computer ── */
+async function openFiles(ev){
+  const fs=[...ev.target.files];ev.target.value='';if(!fs.length)return;
+  stateMsg('Reading file…','',true);document.getElementById('ldRows').innerHTML='';await yieldUI();
+  try{
+    for(const f of fs){
+      const wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array'});
+      if(ENGINE.isSecondary(XLSX,wb)){
+        const s=ENGINE.parseSecondary(XLSX,wb);
+        const fy=ENGINE.fyFromName(f.name)||(s.maxT!=null?ENGINE.fyFromDate(s.maxT):'');
+        SUM[fy]=ENGINE.summarise(s.rows);UPTO[fy]=s.maxT;FY=fy;
+        if(!FILES.some(x=>x.type==='secondary'&&x.fy===fy))FILES.push({name:f.name,type:'secondary',fy});
+      }else if(ENGINE.isStock(XLSX,wb)){STOCK=ENGINE.parseStock(XLSX,wb);}
+      else{MASTER=ENGINE.parseMaster(XLSX,wb);await cachePut(CACHE_VER+'master',{version:'local',data:MASTER,savedAt:Date.now()});}
+      SRC=f.name;
+    }
+    if(!MASTER){const m=await cacheGet(CACHE_VER+'master');if(m)MASTER=m.data;}
+    if(!Object.keys(SUM).length){stateMsg('Now open a Secondary Billing file','Item Master'+(STOCK?' and stock':'')+' read ✓. Open a Secondary Billing file next.',false);return;}
+    if(!MASTER)toast('⚠ No Item Master yet: Brand and Dept show as Unmapped. Open the Item Master too.');
+    build(!!LAST);
+  }catch(e){console.error(e);stateMsg('Couldn’t read the file',esc(e.message),false);}
+}
+
+/* ── BUILD + FILTERS ── */
+function build(keep){
+  if(!SUM[FY]){const fys=Object.keys(SUM).sort().reverse();if(!fys.length)return;FY=fys[0];}
+  document.getElementById('stateBox').style.display='none';
+  document.getElementById('view').style.display='block';
+  document.getElementById('filterBar').style.display=PAGE==='check'?'none':'flex';
+  document.getElementById('asOf').style.display=UPTO[FY]!=null?'':'none';
+  document.getElementById('asOfVal').textContent=ENGINE.fmtD(UPTO[FY])+(SRC&&SRC!=='Dropbox'?' · '+SRC:'');
+  // FY list: every year the relay knows + any opened from this computer
+  const fys=[...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))].sort().reverse();
+  document.getElementById('fFY').innerHTML=fys.map(f=>`<option value="${esc(f)}"${f===FY?' selected':''}>FY ${esc(f)}${SUM[f]?'':' (load)'}</option>`).join('');
+  ['fFrom','fTo'].forEach((id,k)=>{
+    const el=document.getElementById(id),old=el.value;
+    el.innerHTML=ENGINE.FY_MONTHS.map((m,i)=>`<option value="${i}">${m}</option>`).join('');
+    el.value=keep&&old!==''?old:String(k?11:0);
+  });
+  // filter values come from the whole year
+  const mp=(MASTER&&MASTER.map)||{};
+  const vals={fParty:new Set(),fBrand:new Set(),fDept:new Set()};
+  SUM[FY].forEach(s=>{const m=mp[s[1]];vals.fParty.add(s[0]);vals.fBrand.add(m?(m[0]||'—'):ENGINE.UNMAPPED);vals.fDept.add(m?(m[1]||'—'):ENGINE.UNMAPPED);});
+  Object.keys(vals).forEach(id=>{
+    const v=[...vals[id]].sort((a,b)=>a.localeCompare(b));
+    const old=keep&&MS[id];
+    const sel=!old||old.sel.size===old.vals.length?new Set(v):new Set(v.filter(x=>old.sel.has(x)));
+    MS[id]={vals:v,sel};msDraw(id);
+  });
+  render();
+}
+
+/* ── MULTI-SELECT FILTERS (tick boxes + Select all) ── */
+const MS={};
+function msLabel(m){
+  if(m.sel.size===m.vals.length)return'All';
+  if(m.sel.size===0)return'None';
+  if(m.sel.size===1)return[...m.sel][0];
+  return m.sel.size+' of '+m.vals.length+' selected';
+}
+function msDraw(id){
+  const m=MS[id],el=document.getElementById(id),q=(el.querySelector('.ms-q')||{}).value||'';
+  const wasOpen=el.classList.contains('open');
+  const shown=m.vals.filter(v=>!q||v.toLowerCase().includes(q.toLowerCase()));
+  const allOn=shown.length>0&&shown.every(v=>m.sel.has(v));
+  el.innerHTML=`<button type="button" class="ms-btn${m.sel.size<m.vals.length?' part':''}" onclick="msToggle('${id}',event)" title="${esc([...m.sel].join(', '))}">${esc(msLabel(m))}</button>
+    <div class="ms-pan" onclick="event.stopPropagation()">
+      ${m.vals.length>8?`<input class="ms-q" placeholder="Search…" value="${esc(q)}" oninput="msDraw('${id}')">`:''}
+      <label class="ms-it ms-all"><input type="checkbox" ${allOn?'checked':''} onchange="msAll('${id}',this.checked)"><span>Select all${q?' (shown)':''}</span></label>
+      <div class="ms-list">${shown.map(v=>`<label class="ms-it"><input type="checkbox" ${m.sel.has(v)?'checked':''} onchange="msPick('${id}',${m.vals.indexOf(v)},this.checked)"><span title="${esc(v)}">${esc(v)}</span></label>`).join('')||'<div class="ms-it" style="color:var(--muted)">No match</div>'}</div>
+      <div class="ms-foot"><button type="button" class="btn btn-sm" onclick="msOnly('${id}')" title="Keep only the values shown">Only these</button>&nbsp;<button type="button" class="btn btn-sm btn-primary" onclick="msClose()">Done</button></div>
+    </div>`;
+  if(wasOpen){el.classList.add('open');const s=el.querySelector('.ms-q');if(s&&q){s.focus();s.setSelectionRange(q.length,q.length);}}
+}
+function msToggle(id,ev){ev.stopPropagation();const el=document.getElementById(id),o=el.classList.contains('open');msClose();if(!o){el.classList.add('open');const s=el.querySelector('.ms-q');if(s)s.focus();}}
+function msClose(){document.querySelectorAll('.ms.open').forEach(e=>e.classList.remove('open'));}
+function msShown(id){const m=MS[id],el=document.getElementById(id),q=((el.querySelector('.ms-q')||{}).value||'').toLowerCase();return m.vals.filter(v=>!q||v.toLowerCase().includes(q));}
+function msPick(id,i,on){const m=MS[id];on?m.sel.add(m.vals[i]):m.sel.delete(m.vals[i]);msDraw(id);render();}
+function msAll(id,on){const m=MS[id];msShown(id).forEach(v=>on?m.sel.add(v):m.sel.delete(v));msDraw(id);render();}
+function msOnly(id){const m=MS[id];m.sel=new Set(msShown(id));msDraw(id);render();}
+document.addEventListener('click',msClose);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')msClose();});
+
+function setLevel(v){LEVEL=v;document.querySelectorAll('#lvlSeg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===v));render();}
+function switchPage(p){
+  PAGE=p;document.querySelectorAll('#pageSeg button').forEach(b=>b.classList.toggle('active',b.dataset.p===p));
+  if(SUM[FY])build(true);
+}
+
+/* ── FORMAT (as in the Secondary Sale card): Qty and Stock in pcs, NSV and MRP Sale in ₹ Lakhs one decimal, Disc% whole %, ASP whole ₹ ── */
+const fQ=x=>x?Math.round(x).toLocaleString('en-IN'):'–';
+const fL=x=>x?(Math.abs(x)<0.05?'0.0':x.toLocaleString('en-IN',{minimumFractionDigits:1,maximumFractionDigits:1})):'–';
+const fP=x=>x==null?'–':Math.round(x*100)+'%';
+const fR=x=>x==null?'–':Math.round(x).toLocaleString('en-IN');
+
+function compute(){
+  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  const act=Object.keys(MS).filter(id=>MS[id].sel.size<MS[id].vals.length);
+  const S=id=>MS[id].sel;
+  const keep=act.length?(p,b,d)=>(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d)):null;
+  return ENGINE.card(SUM[FY],MASTER,STOCK,{from:Math.min(from,to),to:Math.max(from,to),keep});
+}
+
+/* ── RENDER ── */
+function render(){
+  if(!SUM[FY])return;
+  const c=compute();LAST=c;
+  const up=document.getElementById('unPill');
+  if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
+  if(PAGE==='check')return renderCheck(c);
+  const R=c.root,from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
+  let h=`<div class="kpis">
+    <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(R.nsv)}</div><div class="s">${per}</div></div>
+    <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} parties</div></div>
+    <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">MRP Sale ₹${fL(R.mrp)} L</div></div>
+    <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
+    ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(R.stk)}</div><div class="s">current stock</div></div>`:''}
+  </div>`;
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale</div>
+    <div class="card-s">${per} · NSV and MRP Sale in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP Sale · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
+    <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="lbl">PARTY</th>${LEVEL>1?'<th class="lbl">Brand</th>':''}${LEVEL>2?'<th class="lbl">Dept</th>':''}
+    <th>Sale Qty.</th><th>NSV</th>${STOCK?'<th>Stock Qty.</th>':''}<th>MRP SALE</th><th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
+  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fL(n.mrp)}</td><td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
+  const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
+  byNsv(R).forEach(P=>{
+    if(LEVEL===1){h+=`<tr><td class="lbl pt">${esc(P.name)}</td>${nums(P)}</tr>`;return;}
+    let firstP=true;
+    byNsv(P).forEach(B=>{
+      if(LEVEL===2){h+=`<tr><td class="lbl pt">${firstP?esc(P.name):''}</td><td class="lbl br">${esc(B.name)}</td>${nums(B)}</tr>`;firstP=false;return;}
+      let firstB=true;
+      byNsv(B).forEach(D=>{
+        h+=`<tr><td class="lbl pt">${firstP?esc(P.name):''}</td><td class="lbl br">${firstB?esc(B.name):''}</td><td class="lbl">${esc(D.name)}</td>${nums(D)}</tr>`;
+        firstP=false;firstB=false;
+      });
+    });
+    h+=`<tr class="ptot"><td class="lbl">${esc(P.name)} Total</td>${LEVEL>1?'<td></td>':''}${LEVEL>2?'<td></td>':''}${nums(P)}</tr>`;
+  });
+  h+=`<tr class="tot"><td class="lbl">Grand Total</td>${LEVEL>1?'<td></td>':''}${LEVEL>2?'<td></td>':''}${nums(R)}</tr></tbody></table></div>`;
+  if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
+  if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
+  h+=`</div>`;
+  document.getElementById('view').innerHTML=h;
+}
+
+/* ── DATA CHECK: EANs not in the Item Master ── */
+function renderCheck(c){
+  const U=c.unmapped;
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Unmapped EANs — not in the Item Master</div>
+    <div class="card-s">${!MASTER?'No Item Master loaded yet.':U.length?U.length+' EAN(s) sold in FY '+esc(FY)+' show as “Unmapped” in Brand and Dept, and have no MRP, until added to the Item Master.':'Every EAN sold in FY '+esc(FY)+' is in the Item Master ✓'}</div></div>
+    ${U.length?'<button class="btn btn-sm" onclick="dlUnmapped()">⬇ Excel</button>':''}</div>`;
+  if(U.length){
+    h+=`<div class="tw"><table class="rep dt"><thead><tr><th>EAN</th><th>Parties</th><th class="n">Sale Qty</th><th class="n">NSV ₹L</th></tr></thead><tbody>`;
+    U.slice(0,500).forEach(u=>{h+=`<tr><td>${esc(u.EAN)}</td><td>${esc(u.Parties)}</td><td class="n">${fQ(u.Qty)}</td><td class="n">${fL(u.NSV)}</td></tr>`;});
+    h+=`</tbody></table></div>`;
+    if(U.length>500)h+=`<p class="note">Showing the top 500 by NSV. The Excel has all ${U.length}.</p>`;
+  }
+  h+=`</div>`;
+  document.getElementById('view').innerHTML=h;
+}
+
+/* ── DOWNLOADS ── */
+function downloadCard(){
+  if(!LAST)return;
+  const out=[],R=LAST.root;
+  const line=(p,b,d,n)=>{const o={PARTY:p};if(LEVEL>1)o.Brand=b;if(LEVEL>2)o.Dept=d;
+    Object.assign(o,{'Sale Qty.':Math.round(n.qty),'NSV (₹L)':+n.nsv.toFixed(2),...(STOCK?{'Stock Qty.':Math.round(n.stk)}:{}),'MRP SALE (₹L)':+n.mrp.toFixed(2),
+      'Disc%':ENGINE.disc(n)==null?'':+(ENGINE.disc(n)*100).toFixed(1),'NSV ASP (₹)':ENGINE.asp(n)==null?'':Math.round(ENGINE.asp(n))});out.push(o);};
+  const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv);
+  byNsv(R).forEach(P=>{
+    if(LEVEL===1)return line(P.name,'','',P);
+    byNsv(P).forEach(B=>{if(LEVEL===2)return line(P.name,B.name,'',B);byNsv(B).forEach(D=>line(P.name,B.name,D.name,D));});
+    line(P.name+' Total','','',P);
+  });
+  line('Grand Total','','',R);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Secondary Sale');
+  XLSX.writeFile(wb,'BCL_Secondary_Sale_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+function dlUnmapped(){
+  if(!LAST)return;
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(LAST.unmapped.map(u=>({EAN:u.EAN,Parties:u.Parties,'Sale Qty':u.Qty,'NSV (₹L)':+u.NSV.toFixed(3)}))),'Unmapped EANs');
+  XLSX.writeFile(wb,'BCL_Secondary_Unmapped_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
+loadAll();
+</script>
+<script src="table-sort.js"></script>
+<script src="ai-knowledge.js"></script>
+<script src="ai-assist.js"></script>
+<script>
+BCLAI.register({report:'Secondary Sale',about:(window.BCL_KNOW&&BCL_KNOW.reports['secsale'])||'',suggest:['Which party has the highest discount?','Which departments sell at the best ASP?','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']});
+</script>
+</body>
+</html>
