@@ -154,6 +154,8 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .rep tr.lp{background:#fafafc}
 .rep tr.ld td.tree{padding-left:50px;color:#3a3a3c}
 .rep tr.lb,.rep tr.lp{cursor:pointer}
+.brandbar{display:flex;justify-content:center;margin:0 auto 10px;max-width:100%;padding:0 16px}
+.brandbar .seg{max-width:100%}
 .rep .xp{display:inline-block;width:14px;color:var(--muted);font-size:10px;border:0;background:none;padding:0;margin:0}
 .rep tr.ptot td{font-weight:600;border-top:1px solid var(--bd)}
 .rep td.neg{color:var(--red)}
@@ -182,12 +184,14 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <button data-p="check" onclick="switchPage('check')">Data Check</button>
 </div></div>
 
+<div class="brandbar" id="brandBar" style="display:none"><div class="seg small" id="brandSeg"></div></div>
+
 <div class="filter-bar" id="filterBar" style="display:none">
   <div class="fl"><label>Financial year</label><select class="plain" id="fFY" onchange="pickFY(this.value)"></select></div>
   <div class="fl"><label>From month</label><select class="plain" id="fFrom" onchange="render()"></select></div>
   <div class="fl"><label>To month</label><select class="plain" id="fTo" onchange="render()"></select></div>
   <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
-  <div class="fl"><label>Brand</label><div class="ms" id="fBrand"></div></div>
+  <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
   <div class="fl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
@@ -393,6 +397,7 @@ const SECONDARY_RELAY='https://script.google.com/macros/s/AKfycbzDV-OoZDV8jyluM9
 // The Item Master comes from the Buying Relay (buying-dropbox.html) when the Secondary relay does not list one.
 const BUYING_RELAY='https://script.google.com/macros/s/AKfycbx8iEh_5d0dB1e6xysjv9WJ9Khw9AiaUayOINTftbgTKEtssoUSTd13iZrCaS_2uBAA/exec';
 
+let BRAND=(()=>{try{const m=location.hash.match(/brand=([^&]*)/);return m?decodeURIComponent(m[1]):'';}catch(e){return'';}})(),BRANDS=[];
 let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
 const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos]]
 const UPTO={};         // FY → last sale date
@@ -558,7 +563,11 @@ function build(keep){
   // filter values come from the whole year
   const mp=(MASTER&&MASTER.map)||{};
   const vals={fParty:new Set(),fBrand:new Set(),fDept:new Set()};
-  SUM[FY].forEach(s=>{const m=mp[s[1]];vals.fParty.add(s[0]);vals.fBrand.add(m?(m[0]||'—'):ENGINE.UNMAPPED);vals.fDept.add(m?(m[1]||'—'):ENGINE.UNMAPPED);});
+  const bN={};
+  SUM[FY].forEach(s=>{const m=mp[s[1]],b=m?(m[0]||'—'):ENGINE.UNMAPPED;vals.fParty.add(s[0]);vals.fBrand.add(b);vals.fDept.add(m?(m[1]||'—'):ENGINE.UNMAPPED);bN[b]=(bN[b]||0)+s[4];});
+  // one page per brand: tabs in order of the year's NSV (brands come and go with the data)
+  BRANDS=Object.keys(bN).sort((a,b)=>bN[b]-bN[a]||a.localeCompare(b));
+  if(BRAND&&!BRANDS.includes(BRAND))BRAND='';
   Object.keys(vals).forEach(id=>{
     const v=[...vals[id]].sort((a,b)=>a.localeCompare(b));
     const old=keep&&MS[id];
@@ -604,6 +613,23 @@ let TGL=new Set();
 function isOpen(k,depth){return (LEVEL>depth)!==TGL.has(k);}
 function toggleRow(k){TGL.has(k)?TGL.delete(k):TGL.add(k);render();}
 function setLevel(v){LEVEL=v;TGL=new Set();document.querySelectorAll('#lvlSeg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===v));render();}
+function pickBrand(b){
+  BRAND=b;TGL=new Set();
+  try{history.replaceState(null,'',b?'#brand='+encodeURIComponent(b):location.pathname+location.search);}catch(e){}
+  render();window.scrollTo({top:0});
+}
+function drawBrandBar(){
+  const bar=document.getElementById('brandBar');
+  bar.style.display=PAGE==='card'&&BRANDS.length?'flex':'none';
+  document.getElementById('flBrand').style.display=BRAND?'none':'';
+  // on a brand page the Show buttons are Party / + Dept
+  const lb=document.querySelectorAll('#lvlSeg button');
+  lb[0].style.display=BRAND?'none':'';lb[1].textContent=BRAND?'Party':'+ Party';
+  lb.forEach(x=>x.classList.toggle('active',+x.dataset.v===(BRAND&&LEVEL===1?2:LEVEL)));
+  document.getElementById('brandSeg').innerHTML=['',...BRANDS].map(b=>`<button class="${b===BRAND?'active':''}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)">${b?esc(b):'All brands'}</button>`).join('');
+  const a=bar.querySelector('button.active');if(a&&a.scrollIntoView)a.scrollIntoView({block:'nearest',inline:'center'});
+}
+window.addEventListener('hashchange',()=>{const m=location.hash.match(/brand=([^&]*)/),b=m?decodeURIComponent(m[1]):'';if(b!==BRAND&&(!b||BRANDS.includes(b))){BRAND=b;TGL=new Set();render();}});
 function switchPage(p){
   PAGE=p;document.querySelectorAll('#pageSeg button').forEach(b=>b.classList.toggle('active',b.dataset.p===p));
   if(SUM[FY])build(true);
@@ -617,9 +643,9 @@ const fR=x=>x==null?'–':Math.round(x).toLocaleString('en-IN');
 
 function compute(){
   const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
-  const act=Object.keys(MS).filter(id=>MS[id].sel.size<MS[id].vals.length);
+  const act=Object.keys(MS).filter(id=>MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
   const S=id=>MS[id].sel;
-  const keep=act.length?(p,b,d)=>(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d)):null;
+  const keep=act.length||BRAND?(p,b,d)=>(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d)):null;
   return ENGINE.card(SUM[FY],MASTER,STOCK,{from:Math.min(from,to),to:Math.max(from,to),keep});
 }
 
@@ -629,7 +655,9 @@ function render(){
   const c=compute();LAST=c;
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
+  drawBrandBar();
   if(PAGE==='check')return renderCheck(c);
+  if(BRAND)return renderBrand(c);
   const R=c.root,from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
   const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
   let h=`<div class="kpis">
@@ -666,6 +694,38 @@ function render(){
   document.getElementById('view').innerHTML=h;
 }
 
+/* ── ONE BRAND'S PAGE: Party > Dept within the brand ── */
+function renderBrand(c){
+  const B=c.root.kids.get(BRAND)||{name:BRAND,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,pos:0,kids:new Map()};
+  if(STOCK&&!STOCK.hasParty)B.stk=c.root.stk;
+  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
+  let h=`<div class="kpis">
+    <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(B.nsv)}</div><div class="s">${per}</div></div>
+    <div class="kpi"><div class="k">Active POS</div><div class="v">${fQ(B.pos)}</div><div class="s">stores selling ${esc(BRAND)}</div></div>
+    <div class="kpi"><div class="k">Sale Qty</div><div class="v">${fQ(B.qty)}</div><div class="s">${B.kids.size} part${B.kids.size===1?'y':'ies'}</div></div>
+    <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(B))}</div><div class="s">MRP Sale ₹${fL(B.mrp)} L</div></div>
+    <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(B))}</div><div class="s">NSV per piece</div></div>
+    ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(B.stk)}</div><div class="s">current stock</div></div>`:''}
+  </div>`;
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale · ${esc(BRAND)}</div>
+    <div class="card-s">${per} · NSV and MRP Sale in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP Sale · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
+    <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="pos">Active POS</th><th class="tree">Party / Dept</th>
+    <th>Sale Qty.</th><th>NSV</th>${STOCK?'<th>Stock Qty.</th>':''}<th>MRP SALE</th><th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
+  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fL(n.mrp)}</td><td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>`;
+  const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
+  byNsv(B).forEach(P=>{
+    const kp='p\t'+BRAND+'\t'+P.name,op=isOpen(kp,2);
+    h+=`<tr class="lb" data-k="${esc(kp)}" onclick="toggleRow(this.dataset.k)"><td class="pos">${fQ(P.pos)}</td><td class="tree"><span class="xp">${op?'▾':'▸'}</span>${esc(P.name)}</td>${nums(P)}</tr>`;
+    if(op)byNsv(P).forEach(D=>{h+=`<tr class="lp"><td class="pos">${fQ(D.pos)}</td><td class="tree">${esc(D.name)}</td>${nums(D)}</tr>`;});
+  });
+  h+=`<tr class="tot"><td class="pos">${fQ(B.pos)}</td><td class="tree">${esc(BRAND)} Total</td>${nums(B)}</tr></tbody></table></div>`;
+  h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period.</p>`;
+  if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
+  h+=`</div>`;
+  document.getElementById('view').innerHTML=h;
+}
+
 /* ── DATA CHECK: EANs not in the Item Master ── */
 function renderCheck(c){
   const U=c.unmapped;
@@ -690,15 +750,15 @@ function downloadCard(){
     Object.assign(o,{'Sale Qty.':Math.round(n.qty),'NSV (₹L)':+n.nsv.toFixed(2),...(STOCK?{'Stock Qty.':Math.round(n.stk)}:{}),'MRP SALE (₹L)':+n.mrp.toFixed(2),
       'Disc%':ENGINE.disc(n)==null?'':+(ENGINE.disc(n)*100).toFixed(1),'NSV ASP (₹)':ENGINE.asp(n)==null?'':Math.round(ENGINE.asp(n))});out.push(o);};
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv);
-  // the Excel always has every level: Brand total, then Party total, then Dept lines
-  byNsv(R).forEach(B=>{
+  // the Excel always has every level: Brand total, then Party total, then Dept lines (a brand page has just its brand)
+  byNsv(R).filter(B=>!BRAND||B.name===BRAND).forEach(B=>{
     line(B.name,'','',B);
     byNsv(B).forEach(P=>{line(B.name,P.name,'',P);byNsv(P).forEach(D=>line(B.name,P.name,D.name,D));});
   });
-  line('Grand Total','','',R);
+  if(!BRAND)line('Grand Total','','',R);
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Secondary Sale');
-  XLSX.writeFile(wb,'BCL_Secondary_Sale_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  XLSX.writeFile(wb,'BCL_Secondary_Sale_'+(BRAND?BRAND.replace(/[^A-Za-z0-9]+/g,'_')+'_':'')+'FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 function dlUnmapped(){
   if(!LAST)return;
