@@ -155,7 +155,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
     <span class="badge" id="asOf" style="display:none">As of <b id="asOfVal">—</b></span>
     <span class="badge warn" id="mmPill" style="display:none" onclick="switchPage('check')"></span>
     <span class="badge warn" id="unPill" style="display:none" onclick="switchPage('check')"></span>
-    <button class="btn btn-primary" onclick="loadAll()">Refresh</button>
+    <button class="btn btn-primary" onclick="loadAll(true)">Refresh</button>
     <button class="btn" onclick="document.getElementById('fileInput').click()" title="Open Pending PO.xlsx (and Item Master) from this computer">Open file…</button>
     <a class="btn" href="index.html">‹ Portal</a>
     <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsb" multiple onchange="openFiles(event)">
@@ -408,6 +408,17 @@ async function cacheGet(k){try{const db=await idb();return await new Promise(res
   const t=db.transaction(CACHE_STORE).objectStore(CACHE_STORE).get(k);t.onsuccess=()=>res(t.result||null);t.onerror=()=>res(null);});}catch(e){return null;}}
 async function cachePut(k,v){try{const db=await idb();await new Promise(res=>{
   const tx=db.transaction(CACHE_STORE,'readwrite');tx.objectStore(CACHE_STORE).put(v,k);tx.oncomplete=res;tx.onerror=res;tx.onabort=res;});}catch(e){}}
+// Open from saved data: the page opens on the copies saved in this browser and only goes to Dropbox on Refresh
+// (or for a file it has never saved). USE_SAVED is false while a Refresh runs.
+let USE_SAVED=true;
+async function savedInfo(){const r=await cacheGet(CACHE_VER+'refreshedAt');return r&&r.t?r.t:null;}
+function fmtWhen(t){const d=new Date(t);return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});}
+async function fileList(refresh){
+  const k=CACHE_VER+'list';
+  if(!refresh){const sv=await cacheGet(k);if(sv&&sv.files&&sv.files.length)return sv;}
+  USE_SAVED=false;   // no saved file list yet: this first load comes from Dropbox
+  const l=await relay({action:'list'});await cachePut(k,{files:l.files||[],savedAt:Date.now()});return l;
+}
 
 async function relay(params){
   const r=await fetch(OPENPO_RELAY+(OPENPO_RELAY.includes('?')?'&':'?')+new URLSearchParams({...params,t:Date.now()}),{cache:'no-store'});
@@ -432,7 +443,7 @@ function ldRow(i,msg,cls){const el=document.getElementById('ld-'+i);if(!el)retur
 
 /* ── LOAD from Dropbox (relay) ── */
 let _loading=false;
-async function loadAll(){
+async function loadAll(refresh){
   if(_loading)return;
   if(!OPENPO_RELAY){
     const m=await cacheGet(CACHE_VER+'master');
@@ -440,10 +451,10 @@ async function loadAll(){
     stateMsg('Live data connection isn’t set up yet','The Open PO Relay URL has not been added to this page.<br>Meanwhile use <b>Open file…</b> to open Pending PO.xlsx (and the Item Master) from this computer.',false);
     document.getElementById('ldRows').innerHTML='';return;
   }
-  _loading=true;const had=ROWS.length>0;
+  _loading=true;USE_SAVED=!refresh;const had=ROWS.length>0;
   if(!had)stateMsg('Loading open PO…','Fetching Pending PO and Item Master from Dropbox',true);else toast('Checking Dropbox for updates…');
   try{
-    const list=await relay({action:'list'});
+    const list=await fileList(refresh);
     const files=(list.files||[]).filter(f=>f.type==='openpo'||f.type==='master').sort((a,b)=>a.type==='master'?1:-1);
     if(!files.some(f=>f.type==='openpo'))throw new Error('The Pending PO link is missing in the relay');
     if(!files.some(f=>f.type==='master'))throw new Error('The Item Master link is missing in the relay');
@@ -453,22 +464,26 @@ async function loadAll(){
     {const g=got.find(g=>g.type==='openpo');POROWS=g.data;POINFO=g.meta||null;}MASTER=got.find(g=>g.type==='master').data;SRC='Dropbox';
     build(had);
     const stale=got.filter(g=>g.stale).map(g=>g.name);
-    toast(stale.length?'⚠ Showing saved copy for: '+stale.join(', '):'✓ '+ROWS.length.toLocaleString('en-IN')+' open PO lines loaded');
+    if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
+    else if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});toast('✓ '+ROWS.length.toLocaleString('en-IN')+' open PO lines loaded from Dropbox');}
+    else{const t=await savedInfo();toast((t?'Saved data from '+fmtWhen(t):'Saved data')+'. Press Refresh for the latest from Dropbox.');}
   }catch(e){
     console.error(e);
     if(had)toast('⚠ Refresh failed: '+e.message);
-    else{stateMsg('Couldn’t load the open PO data',esc(e.message)+'<br><br><button class="btn btn-primary" onclick="loadAll()">Try again</button>',false);document.getElementById('ldRows').innerHTML='';}
+    else{stateMsg('Couldn’t load the open PO data',esc(e.message)+'<br><br><button class="btn btn-primary" onclick="loadAll(true)">Try again</button>',false);document.getElementById('ldRows').innerHTML='';}
   }
-  _loading=false;
+  _loading=false;USE_SAVED=true;
 }
 async function checkFile(f,i){
   const cached=await cacheGet(CACHE_VER+f.type);
+  if(USE_SAVED&&cached)return{cached,saved:true};
   ldRow(i,'Checking Dropbox…');
   try{return{j:await relay({action:'file',name:f.name,have:cached?cached.version:''}),cached};}
   catch(e){if(cached)return{cached,err:e};throw new Error(f.name+': '+e.message);}
 }
 async function readFile(f,i,res){
   const {j,cached,err}=res;
+  if(res.saved){ldRow(i,'Saved copy ✓','ok');return{...f,data:cached.data,meta:cached.meta};}
   if(err){ldRow(i,'Saved copy (Dropbox not reachable)','warn');return{...f,data:cached.data,stale:true};}
   if(j.status==='same'&&cached){ldRow(i,'Up to date ✓','ok');return{...f,data:cached.data,meta:cached.meta};}
   if(!j.b64)throw new Error(f.name+': no file data returned');
