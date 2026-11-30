@@ -217,7 +217,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
   <div class="fl"><label>Stores</label><select class="plain" id="fBase" onchange="setBase(this.value)" title="Overall = all POS · Closed = sold earlier (LY YTD or this FY) but no sale in the last 30 days · LTL = sold in LY YTD and not closed · New = no sale in LY YTD (April to the same day) and not closed">
-    <option value="all">Overall</option><option value="ltl">LTL</option><option value="new">New</option><option value="closed">Closed</option></select></div>
+    <option value="all">Overall</option><option value="ltl" selected>LTL</option><option value="new">New</option><option value="closed">Closed</option></select></div>
   <div class="fl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
   <div class="fl-actions">
@@ -334,7 +334,7 @@ const ENGINE=(function(){
   }
 
   // ---- Item Master: Brand · Department · MRP (the "S." columns are the clean ones) ----
-  const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']],['style',['stylecode','style']],['sname',['stylename']]];
+  const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']],['style',['stylecode','style']],['sname',['stylename']],['cat',['category','revisedcategory']],['subcat',['subcategory']]];
   function parseMaster(XLSX,wb){
     const f=findHeader(XLSX,wb,h=>h.indexOf('eancode')>=0,10);
     if(!f)throw new Error('EANCODE header not found in Item Master');
@@ -346,7 +346,7 @@ const ENGINE=(function(){
       const R=r+1,ec=ws[L[eanC]+R];const ean=eanTxt(ec?ec.v:null);
       if(!ean||map[ean])continue;   // first entry of an EAN wins
       const g=i=>{const c=cols[i];if(c<0)return null;const cell=ws[L[c]+R];return cell?cell.v:null;};
-      map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0,txt(g(3)),txt(g(4))];
+      map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0,txt(g(3)),txt(g(4)),txt(g(5)),txt(g(6))];
       n++;
     }
     return{map,count:n,missing};
@@ -558,8 +558,8 @@ const ENGINE=(function(){
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
       if(opt.keep&&!opt.keep(r[0],brand,dept))continue;
       const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand:pk))continue;
-      const code=(m&&m[3])||(m?'(no style code)':UNMAPPED);let x=S.get(code);
-      if(!x){x={code,name:(m&&m[4])||'',brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,pos:new Map(),eans:new Set()};S.set(code,x);}
+      const kn=opt.keyOf?opt.keyOf(m):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
+      if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,pos:new Map(),eans:new Set()};S.set(code,x);}
       if(isLY){x.ly+=r[4];x.lyQ+=r[3];continue;}
       x.qty+=r[3];x.nsv+=r[4];x.eans.add(r[1]);if(m&&m[2]>0){x.mrp+=m[2]*r[3]/1e5;x.nsvM+=r[4];}x.pos.set(pk,(x.pos.get(pk)||0)+r[3]);}};
     run(cy,false);if(ly)run(ly,true);
@@ -598,7 +598,7 @@ const UPTO={};         // FY → last sale date
 let MASTER=null,STOCK=null,LAST=null;
 
 /* ── saved copies (IndexedDB) — a file is only downloaded again when it changes in Dropbox ── */
-const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v4:';
+const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v5:';
 function idb(){return new Promise((res,rej)=>{
   if(!window.indexedDB)return rej(new Error('No IndexedDB'));
   const q=indexedDB.open(CACHE_DB,1);
@@ -809,7 +809,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')msClose();});
 let TGL=new Set();
 function isOpen(k,depth){return (LEVEL>depth)!==TGL.has(k);}
 function toggleRow(k){TGL.has(k)?TGL.delete(k):TGL.add(k);render();}
-let BASE='all';
+let BASE='ltl';   // LTL is the default view (Sumit, 2026-11-30)
 function setBase(b){if(b!=='all'&&!SUM[lyFY()])toast(LYLOAD[lyFY()]==='loading'?'Last year is still loading, the store filter will apply when it is ready':'No last-year file, so LTL / New can’t be worked out for FY '+FY);BASE=b;document.getElementById('fBase').value=b;render();}
 function setLevel(v){LEVEL=v;TGL=new Set();document.querySelectorAll('#lvlSeg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===v));render();}
 function pickBrand(b){
@@ -960,6 +960,7 @@ function render(){
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
   h+=posPerfHtml(c,R,'All brands');
+  h+=catHtml(c,'All brands');
   h+=styleHtml(c,'All brands');
   document.getElementById('view').innerHTML=h;
 }
@@ -1027,6 +1028,42 @@ function dlStyles(){
   XLSX.writeFile(wb,'BCL_Style_Performance_'+STYLES.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
+/* ── CATEGORY PERFORMANCE: Item Master Category, click a category for its sub-categories ── */
+let CATS=null;
+function catHtml(c,path){
+  if(c.closed||!MASTER||!MASTER.map)return'';
+  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  const o={from:Math.min(from,to),to:Math.max(from,to),cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY},ly=c.hasLY?SUM[lyFY()]:null;
+  const NC='(no category)',cat=m=>m?(m[5]||NC):ENGINE.UNMAPPED;
+  const cats=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>[cat(m),'']});
+  const subs=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>[cat(m)+'\t'+(m?(m[6]||'—'):'—'),'']});
+  const shown=cats.filter(x=>x.nsv||x.ly);if(!shown.length)return'';
+  if(!shown.some(x=>x.code!==NC&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Category performance</div><p class="note">The Item Master has no CATEGORY column, so categories can’t be shown.</p></div>`;
+  const tot=shown.reduce((a,x)=>a+Math.max(0,x.nsv),0),lyTot=shown.reduce((a,x)=>a+x.ly,0);CATS={cats:shown,subs,path};
+  const row=(x,label,cls,click)=>{const g=x.ly>0?x.nsv/x.ly-1:null,d=x.mrp>0?1-x.nsvM/x.mrp:null;
+    return`<tr class="${cls}"${click?` data-k="${esc(click)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(x.posN)}</td><td class="tree">${label}</td><td>${fQ(x.qty)}</td><td>${fL(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>
+      <td>${c.hasLY?fL(x.ly):'…'}</td><td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td><td>${fP(d)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td></tr>`;};
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Category performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+    <div class="card-s">${shown.length} categories · click a category for its sub-categories · NSV in ₹ Lakhs</div></div>
+    <div><button class="btn btn-sm" onclick="dlCats()">⬇ Excel</button></div></div>
+    <div class="tw"><table class="rep"><thead><tr><th>Active POS</th><th class="lbl">Category / Sub-category</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th><th>GOLY</th><th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
+  shown.forEach(x=>{const k='cat\t'+x.code,op=TGL.has(k);
+    h+=row(x,`<span class="xp">${op?'▾':'▸'}</span>${esc(x.code)}`,'lb',k);
+    if(op)subs.filter(y=>y.code.split('\t')[0]===x.code&&(y.nsv||y.ly)).forEach(y=>{h+=row(y,esc(y.code.split('\t')[1]),'lp',null);});});
+  const T={posN:null,qty:shown.reduce((a,x)=>a+x.qty,0),nsv:shown.reduce((a,x)=>a+x.nsv,0),ly:lyTot,mrp:shown.reduce((a,x)=>a+x.mrp,0),nsvM:shown.reduce((a,x)=>a+x.nsvM,0)};
+  h+=row(T,'Total','tot',null).replace('<td class="pos">–</td>','<td class="pos"></td>');
+  h+=`</tbody></table></div><p class="note" style="margin-top:8px">Category and Sub-category come from the Item Master. Active POS = stores with a net sale of that category. GOLY = NSV vs last year on the same days.</p></div>`;
+  return h;
+}
+function dlCats(){
+  if(!CATS)return;const out=[];
+  const line=(x,c,sc)=>({Category:c,'Sub-category':sc,'Active POS':x.posN,'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),
+    'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):''});
+  CATS.cats.forEach(x=>{out.push(line(x,x.code,''));CATS.subs.filter(y=>y.code.split('\t')[0]===x.code&&(y.nsv||y.ly)).forEach(y=>out.push(line(y,x.code,y.code.split('\t')[1])));});
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Category');
+  XLSX.writeFile(wb,'BCL_Category_Performance_'+CATS.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
 /* ── ONE BRAND'S PAGE: Party > Dept within the brand ── */
 function renderBrand(c){
   const B=c.root.kids.get(BRAND)||{name:BRAND,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,pos:0,kids:new Map()};
@@ -1058,6 +1095,7 @@ function renderBrand(c){
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
   h+=posPerfHtml(c,B,BRAND);
+  h+=catHtml(c,BRAND);
   h+=styleHtml(c,BRAND);
   h+=analysisHtml();
   document.getElementById('view').innerHTML=h;
