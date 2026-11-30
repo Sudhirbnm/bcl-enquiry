@@ -206,7 +206,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div class="topbar-right">
     <span class="badge" id="asOf" style="display:none">Sales up to <b id="asOfVal">—</b></span>
     <span class="badge warn" id="unPill" style="display:none" onclick="switchPage('check')"></span>
-    <button class="btn btn-primary" onclick="loadAll()">Refresh</button>
+    <button class="btn btn-primary" onclick="loadAll(true)">Refresh</button>
     <button class="btn" onclick="document.getElementById('fileInput').click()" title="Open Secondary Billing, Item Master and stock files from this computer">Open file…</button>
     <a class="btn" href="index.html">‹ Portal</a>
     <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsb" multiple onchange="openFiles(event)">
@@ -628,6 +628,11 @@ async function cacheGet(k){try{const db=await idb();return await new Promise(res
   const t=db.transaction(CACHE_STORE).objectStore(CACHE_STORE).get(k);t.onsuccess=()=>res(t.result||null);t.onerror=()=>res(null);});}catch(e){return null;}}
 async function cachePut(k,v){try{const db=await idb();await new Promise(res=>{
   const tx=db.transaction(CACHE_STORE,'readwrite');tx.objectStore(CACHE_STORE).put(v,k);tx.oncomplete=res;tx.onerror=res;tx.onabort=res;});}catch(e){}}
+// Open from saved data: the page opens on the copies saved in this browser and only goes to Dropbox on Refresh
+// (or for a file it has never saved). USE_SAVED is false while a Refresh runs.
+let USE_SAVED=true;
+async function savedInfo(){const r=await cacheGet(CACHE_VER+'refreshedAt');return r&&r.t?r.t:null;}
+function fmtWhen(t){const d=new Date(t);return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});}
 
 async function relay(params,base){
   base=base||SECONDARY_RELAY;
@@ -653,37 +658,45 @@ function ldRow(i,msg,cls){const el=document.getElementById('ld-'+i);if(!el)retur
 
 /* ── LOAD from Dropbox (relay): Item Master + stock + the chosen FY; other years load when picked ── */
 let _loading=false;
-async function loadAll(){
+async function loadAll(refresh){
   if(_loading)return;
   if(!SECONDARY_RELAY){
     const m=await cacheGet(CACHE_VER+'master');if(m)MASTER=m.data;
     stateMsg('Live data connection isn’t set up yet','The Secondary Sale Relay URL has not been added to this page.<br>Meanwhile use <b>Open file…</b> to open a Secondary Billing file and the Item Master (and a stock file, if you have one) from this computer.',false);
     document.getElementById('ldRows').innerHTML='';return;
   }
-  _loading=true;const had=!!LAST;
-  if(!had)stateMsg('Loading secondary sale…','Fetching Secondary Billing, Item Master and stock from Dropbox',true);else toast('Checking Dropbox for updates…');
+  _loading=true;USE_SAVED=!refresh;const had=!!LAST;
+  if(!had)stateMsg('Loading secondary sale…',refresh?'Fetching Secondary Billing, Item Master and stock from Dropbox':'Opening the data saved in this browser',true);else toast('Checking Dropbox for updates…');
   try{
-    const list=await relay({action:'list'});
-    FILES=(list.files||[]).filter(f=>['secondary','master','stock'].includes(f.type)).map(f=>({...f,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
-    if(!FILES.some(f=>f.type==='master')&&BUYING_RELAY){
-      const bl=await relay({action:'list'},BUYING_RELAY);
-      const m=(bl.files||[]).find(f=>f.type==='master');
-      if(m)FILES.push({...m,fy:'',base:BUYING_RELAY});
+    const sv=refresh?null:await cacheGet(CACHE_VER+'list');
+    if(sv&&sv.files&&sv.files.length)FILES=sv.files;
+    else{
+      USE_SAVED=false;   // no saved file list yet: this first load comes from Dropbox
+      const list=await relay({action:'list'});
+      FILES=(list.files||[]).filter(f=>['secondary','master','stock'].includes(f.type)).map(f=>({...f,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
+      if(!FILES.some(f=>f.type==='master')&&BUYING_RELAY){
+        const bl=await relay({action:'list'},BUYING_RELAY);
+        const m=(bl.files||[]).find(f=>f.type==='master');
+        if(m)FILES.push({...m,fy:'',base:BUYING_RELAY});
+      }
+      await cachePut(CACHE_VER+'list',{files:FILES,savedAt:Date.now()});
     }
     const secs=FILES.filter(f=>f.type==='secondary'&&f.fy).sort((a,b)=>b.fy.localeCompare(a.fy));
     if(!secs.length)throw new Error('No Secondary Billing links found in the relay');
     if(!FILES.some(f=>f.type==='master'))throw new Error('The Item Master link is missing in the relay');
     if(!FY||!secs.some(f=>f.fy===FY))FY=secs[0].fy;
-    const want=FILES.filter(f=>f.type!=='secondary'||f.fy===FY).sort((a,b)=>(a.type==='secondary'?0:a.type==='stock'?1:2)-(b.type==='secondary'?0:b.type==='stock'?1:2));
+    const want=FILES.filter(f=>f.type!=='secondary'||f.fy===FY||(refresh&&SUM[f.fy])).sort((a,b)=>(a.type==='secondary'?0:a.type==='stock'?1:2)-(b.type==='secondary'?0:b.type==='stock'?1:2));
     await fetchFiles(want,!had);
+    if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});if(had)toast('✓ Latest data from Dropbox loaded');}
+    else{const t=await savedInfo();toast(t?'Saved data from '+fmtWhen(t)+'. Press Refresh for the latest from Dropbox.':'Showing saved data. Press Refresh for the latest from Dropbox.');}
     SRC='Dropbox';
     build(had);
   }catch(e){
     console.error(e);
     if(had)toast('⚠ Refresh failed: '+e.message);
-    else{stateMsg('Couldn’t load the secondary sale data',esc(e.message)+'<br><br><button class="btn btn-primary" onclick="loadAll()">Try again</button>',false);document.getElementById('ldRows').innerHTML='';}
+    else{stateMsg('Couldn’t load the secondary sale data',esc(e.message)+'<br><br><button class="btn btn-primary" onclick="loadAll(true)">Try again</button>',false);document.getElementById('ldRows').innerHTML='';}
   }
-  _loading=false;
+  _loading=false;USE_SAVED=true;
 }
 async function fetchFiles(files,showRows){
   if(showRows)ldRows(files);
@@ -699,12 +712,14 @@ function store(g){
 }
 async function checkFile(f,i){
   const cached=await cacheGet(CACHE_VER+f.name);
+  if(USE_SAVED&&cached)return{cached,saved:true};
   ldRow(i,'Checking Dropbox…');
   try{return{j:await relay({action:'file',name:f.name,have:cached?cached.version:''},f.base),cached};}
   catch(e){if(cached)return{cached,err:e};throw new Error(f.name+': '+e.message);}
 }
 async function readFile(f,i,res){
   const {j,cached,err}=res;
+  if(res.saved){ldRow(i,'Saved copy ✓','ok');return{...f,data:cached.data,meta:cached.meta};}
   if(err){ldRow(i,'Saved copy (Dropbox not reachable)','warn');return{...f,data:cached.data,stale:true};}
   if(j.status==='same'&&cached){ldRow(i,'Up to date ✓','ok');return{...f,data:cached.data};}
   if(!j.b64)throw new Error(f.name+': no file data returned');
