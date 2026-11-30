@@ -177,8 +177,19 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .rep.gt td.lbl{position:static}
 #anaCard .kpi{box-shadow:none;border:1px solid var(--bd)}
 #anaCard .kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
-.brandbar{display:flex;justify-content:center;margin:0 auto 10px;max-width:100%;padding:0 16px}
+.brandbar{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 10px;max-width:100%;padding:0 16px;flex-wrap:wrap}
 .brandbar .seg{max-width:100%}
+.rb-title{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.rb-back{flex:none}
+.viewbar{display:flex;justify-content:center;margin:0 auto 12px;max-width:100%;padding:0 16px}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:4px}
+.bcard{background:var(--s1);border-radius:14px;box-shadow:var(--shadow);padding:16px 18px;cursor:pointer;border:none;text-align:left;font:inherit;color:var(--text);transition:box-shadow .15s}
+.bcard:hover,.bcard:focus-visible{box-shadow:0 0 0 2px var(--accent),var(--shadow);outline:none}
+.bcard .bn{font-size:15px;font-weight:600;margin-bottom:10px}
+.bcard .bv{font-size:22px;font-weight:600;letter-spacing:-.02em}
+.bcard .bs{font-size:12px;color:var(--muted);margin-top:4px}
+.bcard.all{background:#f0f6ff}
+.home-h{margin:4px 0 12px}
 .rep .xp{display:inline-block;width:14px;color:var(--muted);font-size:10px;border:0;background:none;padding:0;margin:0}
 .rep tr.ptot td{font-weight:600;border-top:1px solid var(--bd)}
 .rep td.neg{color:var(--red)}
@@ -207,7 +218,8 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <button data-p="check" onclick="switchPage('check')">Data Check</button>
 </div></div>
 
-<div class="brandbar" id="brandBar" style="display:none"><div class="seg small" id="brandSeg"></div></div>
+<div class="brandbar" id="brandBar" style="display:none"><button class="btn btn-sm rb-back" id="rbBack" onclick="goHome()">‹ Brands</button><span class="rb-title" id="rbTitle"></span></div>
+<div class="viewbar" id="viewBar" style="display:none"><div class="seg" id="viewSeg"></div></div>
 
 <div class="filter-bar" id="filterBar" style="display:none">
   <div class="fl"><label>Financial year</label><select class="plain" id="fFY" onchange="pickFY(this.value)"></select></div>
@@ -218,9 +230,9 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
   <div class="fl"><label>Stores</label><select class="plain" id="fBase" onchange="setBase(this.value)" title="Overall = all POS · Closed = sold earlier (LY YTD or this FY) but no sale in the last 30 days · LTL = sold in LY YTD and not closed · New = no sale in LY YTD (April to the same day) and not closed">
     <option value="all">Overall</option><option value="ltl" selected>LTL</option><option value="new">New</option><option value="closed">Closed</option></select></div>
-  <div class="fl"><label>Show</label><div class="seg small" id="lvlSeg">
+  <div class="fl" id="flLvl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
-  <div class="fl-actions">
+  <div class="fl-actions" id="flAct">
     <button class="btn btn-sm" onclick="downloadCard()">⬇ Excel</button>
   </div>
 </div>
@@ -591,7 +603,11 @@ const ALLOWED=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'
   const b=String(u.tools||'').split(',').filter(t=>t.indexOf('brand:')===0).map(t=>t.slice(6).trim().toUpperCase()).filter(Boolean);
   return b.length?new Set(b):null;}catch(e){return null;}})();
 const brandOK=b=>!ALLOWED||ALLOWED.has(String(b).toUpperCase());
-let BRAND=(()=>{try{const m=location.hash.match(/brand=([^&]*)/);return m?decodeURIComponent(m[1]):'';}catch(e){return'';}})(),BRANDS=[];
+// HOME = the brand list; BRAND '' = all brands, else one brand; VIEW = the report tab
+const hashGet=k=>{try{const m=location.hash.match(new RegExp('[#&]'+k+'=([^&]*)'));return m?decodeURIComponent(m[1]):null;}catch(e){return null;}};
+let BRAND=(()=>{const b=hashGet('brand');return b&&b!=='all'?b:'';})(),HOME=hashGet('brand')==null,BRANDS=[];
+const VIEWS=[['sum','Summary'],['pos','POS performance'],['cat','Category'],['style','Style'],['zone','Zone'],['ana','vs Last year']];
+let VIEW=(()=>{const v=hashGet('v');return VIEWS.some(x=>x[0]===v)?v:'sum';})();
 let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
 const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos,day]]
 const UPTO={};         // FY → last sale date
@@ -763,8 +779,8 @@ function build(keep){
   BRANDS=Object.keys(bN).filter(brandOK).sort((a,b)=>bN[b]-bN[a]||a.localeCompare(b));
   if(!ALLOWED)try{localStorage.setItem('bcl_secsale_brands',JSON.stringify(Object.keys(bN).filter(b=>b!==ENGINE.UNMAPPED&&b!=='—')));}catch(e){}   // brand list for the Admin panel
   vals.fBrand=new Set([...vals.fBrand].filter(brandOK));
-  if(BRAND&&!BRANDS.includes(BRAND))BRAND='';
-  if(ALLOWED&&!BRAND&&BRANDS.length===1)BRAND=BRANDS[0];   // one brand: open straight on it
+  if(BRAND&&!BRANDS.includes(BRAND)){BRAND='';HOME=true;}
+  if(ALLOWED&&BRANDS.length===1){BRAND=BRANDS[0];HOME=false;}   // one brand: open straight on it
   Object.keys(vals).forEach(id=>{
     const v=[...vals[id]].sort((a,b)=>a.localeCompare(b));
     const old=keep&&MS[id];
@@ -812,26 +828,44 @@ function toggleRow(k){TGL.has(k)?TGL.delete(k):TGL.add(k);render();}
 let BASE='ltl';   // LTL is the default view (Sumit, 2026-11-30)
 function setBase(b){if(b!=='all'&&!SUM[lyFY()])toast(LYLOAD[lyFY()]==='loading'?'Last year is still loading, the store filter will apply when it is ready':'No last-year file, so LTL / New can’t be worked out for FY '+FY);BASE=b;document.getElementById('fBase').value=b;render();}
 function setLevel(v){LEVEL=v;TGL=new Set();document.querySelectorAll('#lvlSeg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===v));render();}
-function pickBrand(b){
-  if(!b&&ALLOWED&&BRANDS.length<2)return;
-  BRAND=b;TGL=new Set();
-  try{history.replaceState(null,'',b?'#brand='+encodeURIComponent(b):location.pathname+location.search);}catch(e){}
-  render();window.scrollTo({top:0});
+function setHash(){
+  try{history.replaceState(null,'',HOME?location.pathname+location.search:'#brand='+encodeURIComponent(BRAND||'all')+(VIEW!=='sum'?'&v='+VIEW:''));}catch(e){}
 }
+function pickBrand(b){
+  BRAND=b;HOME=false;TGL=new Set();
+  if(VIEW==='ana'&&!b)VIEW='sum';
+  setHash();render();window.scrollTo({top:0});
+}
+function goHome(){
+  if(ALLOWED&&BRANDS.length<2)return;
+  HOME=true;BRAND='';TGL=new Set();setHash();render();window.scrollTo({top:0});
+}
+function setView(v){VIEW=v;setHash();render();}
+function viewList(){return VIEWS.filter(x=>x[0]!=='ana'||BRAND);}
 function drawBrandBar(){
-  const bar=document.getElementById('brandBar');
-  bar.style.display=PAGE==='card'&&BRANDS.length?'flex':'none';
-  document.getElementById('flBrand').style.display=BRAND?'none':'';
+  const card=PAGE==='card'&&BRANDS.length,rep=card&&!HOME;
+  document.getElementById('brandBar').style.display=rep?'flex':'none';
+  document.getElementById('viewBar').style.display=rep?'flex':'none';
+  document.getElementById('rbBack').style.display=ALLOWED&&BRANDS.length<2?'none':'';
+  document.getElementById('rbTitle').textContent=BRAND||(ALLOWED?'All my brands':'All brands');
+  if(rep&&!viewList().some(x=>x[0]===VIEW))VIEW='sum';
+  document.getElementById('viewSeg').innerHTML=viewList().map(([v,l])=>`<button class="${v===VIEW?'active':''}" data-v="${v}" onclick="setView(this.dataset.v)">${l}</button>`).join('');
+  // filters that only make sense on the Summary table
+  document.getElementById('flBrand').style.display=BRAND||HOME?'none':'';
+  document.getElementById('flLvl').style.display=!HOME&&VIEW==='sum'?'':'none';
+  document.getElementById('flAct').style.display=!HOME&&VIEW==='sum'?'':'none';
   // on a brand page the Show buttons are Party / + Dept
   const lb=document.querySelectorAll('#lvlSeg button');
   lb[0].style.display=BRAND?'none':'';lb[1].textContent=BRAND?'Party':'+ Party';
   lb.forEach(x=>x.classList.toggle('active',+x.dataset.v===(BRAND&&LEVEL===1?2:LEVEL)));
-  const tabs=ALLOWED&&BRANDS.length<2?BRANDS:['',...BRANDS];
-  document.getElementById('brandSeg').innerHTML=tabs.map(b=>`<button class="${b===BRAND?'active':''}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)">${b?esc(b):ALLOWED?'All my brands':'All brands'}</button>`).join('');
   const pc=document.querySelector('#pageSeg [data-p="check"]');if(pc)pc.style.display=ALLOWED?'none':'';   // Data Check lists every brand's items
-  const a=bar.querySelector('button.active');if(a&&a.scrollIntoView)a.scrollIntoView({block:'nearest',inline:'center'});
 }
-window.addEventListener('hashchange',()=>{const m=location.hash.match(/brand=([^&]*)/),b=m?decodeURIComponent(m[1]):'';if(b!==BRAND&&(!b||BRANDS.includes(b))){BRAND=b;TGL=new Set();render();}});
+window.addEventListener('hashchange',()=>{
+  const h=hashGet('brand'),b=h&&h!=='all'?h:'',home=h==null,v=hashGet('v')||'sum';
+  if(b&&!BRANDS.includes(b))return;
+  if(home&&ALLOWED&&BRANDS.length<2)return;
+  if(b!==BRAND||home!==HOME||v!==VIEW){BRAND=b;HOME=home;VIEW=VIEWS.some(x=>x[0]===v)?v:'sum';TGL=new Set();render();}
+});
 function switchPage(p){
   PAGE=p;document.querySelectorAll('#pageSeg button').forEach(b=>b.classList.toggle('active',b.dataset.p===p));
   if(SUM[FY])build(true);
@@ -924,6 +958,8 @@ function render(){
   drawBrandBar();
   if(!c.hasLY&&!c.closed)ensureLY();
   if(PAGE==='check')return renderCheck(c);
+  if(HOME)return renderHome(c);
+  if(VIEW!=='sum')return renderView(c);
   if(BRAND)return renderBrand(c);
   const R=c.root,from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
   const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
@@ -959,9 +995,6 @@ function render(){
   if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
-  h+=posPerfHtml(c,R,'All brands');
-  h+=catHtml(c,'All brands');
-  h+=styleHtml(c,'All brands');
   document.getElementById('view').innerHTML=h;
 }
 
@@ -1094,10 +1127,39 @@ function renderBrand(c){
   h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand: a POS that sold only another brand last year is New for this brand. The Closed view shows their sale this year next to last year's.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
-  h+=posPerfHtml(c,B,BRAND);
-  h+=catHtml(c,BRAND);
-  h+=styleHtml(c,BRAND);
-  h+=analysisHtml();
+  document.getElementById('view').innerHTML=h;
+}
+
+/* ── REPORT TABS other than Summary: one view at a time, same filters ── */
+function renderView(c){
+  const path=BRAND||'All brands',N=BRAND?(c.root.kids.get(BRAND)||{name:BRAND,qty:0,nsv:0,ly:0,pos:0,kids:new Map()}):c.root;
+  const ly=lyFY(),lyWait=!c.hasLY&&!c.closed&&FILES.some(x=>x.type==='secondary'&&x.fy===ly)&&LYLOAD[ly]!=='failed';
+  const msg=(t,s)=>`<div class="card"><div class="state"${lyWait?'':' style="padding:40px 20px"'}>${lyWait?'<div class="spinner"></div>':''}<div class="t">${t}</div><div>${s}</div></div></div>`;
+  let h='';
+  if(VIEW==='pos'){
+    h=posPerfHtml(c,N,path);
+    if(!h)h=c.hasLY&&!c.closed?msg('No stores for these filters','Nothing sold in '+esc(path)+' for these filters.'):c.closed?msg('Not available for Closed stores','POS performance compares this year with last year, and closed stores have no current sale. Pick Overall, LTL or New in Stores.')
+      :lyWait?msg('Loading last year…','POS performance needs FY '+esc(ly)+' for the comparison.'):msg('No last-year data','POS performance needs the FY '+esc(ly)+' file for the comparison.');
+  }
+  else if(VIEW==='cat')h=catHtml(c,path)||msg('No category data','The Item Master has no Category column, or nothing sold for these filters.');
+  else if(VIEW==='style')h=styleHtml(c,path)||msg('No style data','The Item Master has no Style column, or nothing sold for these filters.');
+  else if(VIEW==='zone')h=msg('Zone view is coming','It needs the POS list with Party, Location and Zone (the POS master). Once that is shared, this tab will show zone-wise performance and key highlights.');
+  else if(VIEW==='ana')h=analysisHtml();
+  document.getElementById('view').innerHTML=h;
+}
+
+/* ── BRAND LIST: the first page of Secondary Sale ── */
+function renderHome(c){
+  const R=c.root,from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
+  const tile=(b,n,cls,lbl)=>`<button class="bcard ${cls}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)"><div class="bn">${esc(lbl)}</div>
+    <div class="bv">${fL(n?n.nsv:0)}<span style="font-size:12px;color:var(--muted);font-weight:500"> ₹L</span></div>
+    <div class="bs">${c.hasLY&&n?`GOLY <span class="${gCls(gOf(n))}">${n.ly>0?fG(gOf(n)):(n.nsv>0?'new':'–')}</span> · `:''}${fQ(n?n.pos:0)} POS</div></button>`;
+  let h=`<div class="home-h"><div class="card-t">Pick a brand</div><div class="card-s">${per}${c.ltl?' · '+c.ltl+' stores':''} · ${c.closed?'LY NSV':'NSV'} in ₹ Lakhs${c.hasLY&&!c.closed?' · GOLY vs last year, same days':''}</div></div><div class="bgrid">`;
+  if(BRANDS.length>1)h+=tile('',R,'all',ALLOWED?'All my brands':'All brands');
+  BRANDS.forEach(b=>{h+=tile(b,R.kids.get(b),'',b);});
+  h+=`</div>`;
+  if(!BRANDS.length)h+=`<div class="state">No brands to show.</div>`;
   document.getElementById('view').innerHTML=h;
 }
 
