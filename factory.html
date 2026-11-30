@@ -8,7 +8,7 @@
 /* Access: only after portal login, and only for users who have the Factory report */
 (function(){
   var u=null;try{u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');}catch(e){}
-  var tools=u&&u.tools?String(u.tools).split(',').filter(Boolean):[];
+  var tools=u&&u.tools?String(u.tools).split(',').filter(function(t){return t&&t.indexOf('brand:')!==0;}):[];
   var ok=!!u&&(u.isAdmin||(tools.length?tools.indexOf('factory')>=0:
     (['Management','Buying'].indexOf(u.dept)>=0&&['L1','L2','L3'].indexOf(u.level)>=0)));
   if(!ok){document.documentElement.style.visibility='hidden';location.replace('index.html');}

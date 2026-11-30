@@ -8,7 +8,8 @@
 /* Access: only after portal login, and only for users who have the Secondary Sale report */
 (function(){
   var u=null;try{u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');}catch(e){}
-  var tools=u&&u.tools?String(u.tools).split(',').filter(Boolean):[];
+  var all=u&&u.tools?String(u.tools).split(',').filter(Boolean):[];
+  var tools=all.filter(function(t){return t.indexOf('brand:')!==0;});
   var ok=!!u&&(u.isAdmin||(tools.length?tools.indexOf('secsale')>=0:
     (['Sales-LFS','Sales-EBO','Management','Buying'].indexOf(u.dept)>=0&&['L1','L2','L3'].indexOf(u.level)>=0)));
   if(!ok){document.documentElement.style.visibility='hidden';location.replace('index.html');}
@@ -565,6 +566,12 @@ const SECONDARY_RELAY='https://script.google.com/macros/s/AKfycbzDV-OoZDV8jyluM9
 // The Item Master comes from the Buying Relay (buying-dropbox.html) when the Secondary relay does not list one.
 const BUYING_RELAY='https://script.google.com/macros/s/AKfycbx8iEh_5d0dB1e6xysjv9WJ9Khw9AiaUayOINTftbgTKEtssoUSTd13iZrCaS_2uBAA/exec';
 
+// Brand access: a user with brands set in the portal Admin panel (stored as "brand:NAME" in their tools) sees only those
+// brands. Admins and users with no brands set see all. This hides other brands on screen; it is not a data lock.
+const ALLOWED=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');if(!u||u.isAdmin)return null;
+  const b=String(u.tools||'').split(',').filter(t=>t.indexOf('brand:')===0).map(t=>t.slice(6).trim().toUpperCase()).filter(Boolean);
+  return b.length?new Set(b):null;}catch(e){return null;}})();
+const brandOK=b=>!ALLOWED||ALLOWED.has(String(b).toUpperCase());
 let BRAND=(()=>{try{const m=location.hash.match(/brand=([^&]*)/);return m?decodeURIComponent(m[1]):'';}catch(e){return'';}})(),BRANDS=[];
 let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
 const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos,day]]
@@ -734,8 +741,11 @@ function build(keep){
   const bN={};
   SUM[FY].forEach(s=>{const m=mp[s[1]],b=m?(m[0]||'—'):ENGINE.UNMAPPED;vals.fParty.add(s[0]);vals.fBrand.add(b);vals.fDept.add(m?(m[1]||'—'):ENGINE.UNMAPPED);bN[b]=(bN[b]||0)+s[4];});
   // one page per brand: tabs in order of the year's NSV (brands come and go with the data)
-  BRANDS=Object.keys(bN).sort((a,b)=>bN[b]-bN[a]||a.localeCompare(b));
+  BRANDS=Object.keys(bN).filter(brandOK).sort((a,b)=>bN[b]-bN[a]||a.localeCompare(b));
+  if(!ALLOWED)try{localStorage.setItem('bcl_secsale_brands',JSON.stringify(Object.keys(bN).filter(b=>b!==ENGINE.UNMAPPED&&b!=='—')));}catch(e){}   // brand list for the Admin panel
+  vals.fBrand=new Set([...vals.fBrand].filter(brandOK));
   if(BRAND&&!BRANDS.includes(BRAND))BRAND='';
+  if(ALLOWED&&!BRAND&&BRANDS.length===1)BRAND=BRANDS[0];   // one brand: open straight on it
   Object.keys(vals).forEach(id=>{
     const v=[...vals[id]].sort((a,b)=>a.localeCompare(b));
     const old=keep&&MS[id];
@@ -784,6 +794,7 @@ let BASE='all';
 function setBase(b){if(b!=='all'&&!SUM[lyFY()])toast(LYLOAD[lyFY()]==='loading'?'Last year is still loading, the store filter will apply when it is ready':'No last-year file, so LTL / New can’t be worked out for FY '+FY);BASE=b;document.getElementById('fBase').value=b;render();}
 function setLevel(v){LEVEL=v;TGL=new Set();document.querySelectorAll('#lvlSeg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===v));render();}
 function pickBrand(b){
+  if(!b&&ALLOWED&&BRANDS.length<2)return;
   BRAND=b;TGL=new Set();
   try{history.replaceState(null,'',b?'#brand='+encodeURIComponent(b):location.pathname+location.search);}catch(e){}
   render();window.scrollTo({top:0});
@@ -796,7 +807,9 @@ function drawBrandBar(){
   const lb=document.querySelectorAll('#lvlSeg button');
   lb[0].style.display=BRAND?'none':'';lb[1].textContent=BRAND?'Party':'+ Party';
   lb.forEach(x=>x.classList.toggle('active',+x.dataset.v===(BRAND&&LEVEL===1?2:LEVEL)));
-  document.getElementById('brandSeg').innerHTML=['',...BRANDS].map(b=>`<button class="${b===BRAND?'active':''}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)">${b?esc(b):'All brands'}</button>`).join('');
+  const tabs=ALLOWED&&BRANDS.length<2?BRANDS:['',...BRANDS];
+  document.getElementById('brandSeg').innerHTML=tabs.map(b=>`<button class="${b===BRAND?'active':''}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)">${b?esc(b):ALLOWED?'All my brands':'All brands'}</button>`).join('');
+  const pc=document.querySelector('#pageSeg [data-p="check"]');if(pc)pc.style.display=ALLOWED?'none':'';   // Data Check lists every brand's items
   const a=bar.querySelector('button.active');if(a&&a.scrollIntoView)a.scrollIntoView({block:'nearest',inline:'center'});
 }
 window.addEventListener('hashchange',()=>{const m=location.hash.match(/brand=([^&]*)/),b=m?decodeURIComponent(m[1]):'';if(b!==BRAND&&(!b||BRANDS.includes(b))){BRAND=b;TGL=new Set();render();}});
@@ -825,7 +838,7 @@ function compute(){
 function keepFn(){
   const act=Object.keys(MS).filter(id=>MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
   const S=id=>MS[id].sel;
-  return act.length||BRAND?(p,b,d)=>(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d)):null;
+  return act.length||BRAND||ALLOWED?(p,b,d)=>brandOK(b)&&(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d)):null;
 }
 
 /* ── GOLY / LTL columns: growth over last year on NSV (same days), and the same for like-to-like POS (sold in both years) ── */
