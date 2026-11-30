@@ -578,6 +578,11 @@ input[type=date]{color-scheme:light}
       <label>Tool Access <span style="color:var(--t3);font-size:11px">(leave all unchecked = dept-based default)</span></label>
       <div id="mTools" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"></div>
     </div>
+    <div class="mf">
+      <label>Brand Access <span style="color:var(--t3);font-size:11px">(Secondary Sale · leave all unchecked = all brands)</span></label>
+      <div id="mBrands" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"></div>
+      <input id="mBrandOther" placeholder="Other brands, separated by ;" style="margin-top:6px">
+    </div>
     <div class="modal-acts">
       <button class="m-cancel" onclick="closeModal()">Cancel</button>
       <button class="m-save" onclick="saveUser()">Confirm</button>
@@ -788,7 +793,7 @@ function showPortal(user){
   document.getElementById('portalState').style.display='block';
   const initials=user.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase();
   document.getElementById('welcomeName').textContent=user.name.split(' ')[0];
-  const userTools=user.tools?user.tools.split(',').filter(Boolean):[];
+  const userTools=user.tools?user.tools.split(',').filter(t=>t&&t.indexOf('brand:')!==0):[];
   const accessCount=user.isAdmin?ALL_REPORTS.length:
     userTools.length?ALL_REPORTS.filter(r=>userTools.includes(r.id)).length:
     ALL_REPORTS.filter(r=>r.dept.includes(user.dept)&&r.level.includes(user.level)).length;
@@ -832,7 +837,7 @@ function buildReports(){
   const grid=document.getElementById('reportsGrid');
   grid.innerHTML='';
   // If user has specific tools assigned, use those; else fall back to dept/level
-  const userTools=currentUser.tools?currentUser.tools.split(',').filter(Boolean):[];
+  const userTools=currentUser.tools?currentUser.tools.split(',').filter(t=>t&&t.indexOf('brand:')!==0):[];
   const show=currentUser.isAdmin?ALL_REPORTS:
     userTools.length?ALL_REPORTS.filter(r=>userTools.includes(r.id)):
     ALL_REPORTS.filter(r=>r.dept.includes(currentUser.dept)&&r.level.includes(currentUser.level));
@@ -866,7 +871,9 @@ function renderUsers(us){
   const tb=document.getElementById('userTableBody');
   if(!us.length){tb.innerHTML='<tr><td colspan="5" style="color:var(--t3);padding:20px;text-align:center">No one\u2019s been added yet — bring your team in.</td></tr>';return;}
   tb.innerHTML=us.map((u,i)=>{
-    const toolNames=u.tools?u.tools.split(',').filter(Boolean).map(id=>{const r=ALL_REPORTS.find(r=>r.id===id);return r?r.icon+' '+r.title:id;}).join(', '):'<span style="color:var(--t3)">Dept default</span>';
+    const tl=u.tools?u.tools.split(',').filter(Boolean):[],tIds=tl.filter(t=>t.indexOf('brand:')!==0),tBr=tl.filter(t=>t.indexOf('brand:')===0).map(t=>t.slice(6));
+    const toolNames=(tIds.length?tIds.map(id=>{const r=ALL_REPORTS.find(r=>r.id===id);return r?r.icon+' '+r.title:id;}).join(', '):'<span style="color:var(--t3)">Dept default</span>')+
+      '<br><span style="color:var(--t3)">Brands: '+(tBr.length?tBr.map(b=>escA(b)).join(', '):'all')+'</span>';
     return`<tr>
     <td><b>${u.name}</b></td>
     <td style="color:var(--t3);font-size:12px">${u.username}</td>
@@ -889,7 +896,20 @@ function buildToolCheckboxes(selectedTools){
     </label>`).join('');
 }
 function getSelectedTools(){
-  return [...document.querySelectorAll('#mTools input:checked')].map(i=>i.value);
+  const t=[...document.querySelectorAll('#mTools input:checked')].map(i=>i.value);
+  const b=[...document.querySelectorAll('#mBrands input:checked')].map(i=>i.value)
+    .concat((document.getElementById('mBrandOther').value||'').split(';').map(x=>x.replace(/,/g,' ').trim().toUpperCase()).filter(Boolean));
+  return t.concat([...new Set(b)].map(x=>'brand:'+x));
+}
+// Brand list: brands the Secondary Sale page has seen (saved on this browser), plus any already given to this user
+function buildBrandCheckboxes(selected){
+  let known=[];try{known=JSON.parse(localStorage.getItem('bcl_secsale_brands')||'[]');}catch(e){}
+  const all=[...new Set([...known,...selected].map(b=>String(b).toUpperCase()))].sort();
+  document.getElementById('mBrands').innerHTML=all.map(b=>`
+    <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:var(--s2);padding:5px 8px;border-radius:5px;border:1px solid var(--bd)">
+      <input type="checkbox" value="${escA(b)}" ${selected.map(x=>x.toUpperCase()).includes(b)?'checked':''} style="accent-color:var(--blue)">${escA(b)}</label>`).join('')||
+    '<div style="font-size:11px;color:var(--t3);grid-column:1/-1">Open the Secondary Sale report once on this browser to list the brands here, or type them below.</div>';
+  document.getElementById('mBrandOther').value='';
 }
 function openAddUser(){
   editingIdx=null;
@@ -897,7 +917,7 @@ function openAddUser(){
   ['mName','mUsername','mPassword'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('mDept').value='';
   document.getElementById('mLevel').value='';
-  buildToolCheckboxes([]);
+  buildToolCheckboxes([]);buildBrandCheckboxes([]);
   document.getElementById('userModal').classList.add('show');
 }
 function editUser(i){
@@ -909,6 +929,7 @@ function editUser(i){
   document.getElementById('mDept').value=u.dept;
   document.getElementById('mLevel').value=u.level;
   buildToolCheckboxes(u.tools?u.tools.split(','):[]);
+  buildBrandCheckboxes(u.tools?u.tools.split(',').filter(t=>t.indexOf('brand:')===0).map(t=>t.slice(6)):[]);
   document.getElementById('userModal').classList.add('show');
 }
 function closeModal(){document.getElementById('userModal').classList.remove('show');}
