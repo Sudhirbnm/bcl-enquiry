@@ -333,7 +333,7 @@ const ENGINE=(function(){
   }
 
   // ---- Item Master: Brand · Department · MRP (the "S." columns are the clean ones) ----
-  const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']]];
+  const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']],['style',['stylecode','style']],['sname',['stylename']]];
   function parseMaster(XLSX,wb){
     const f=findHeader(XLSX,wb,h=>h.indexOf('eancode')>=0,10);
     if(!f)throw new Error('EANCODE header not found in Item Master');
@@ -345,7 +345,7 @@ const ENGINE=(function(){
       const R=r+1,ec=ws[L[eanC]+R];const ean=eanTxt(ec?ec.v:null);
       if(!ean||map[ean])continue;   // first entry of an EAN wins
       const g=i=>{const c=cols[i];if(c<0)return null;const cell=ws[L[c]+R];return cell?cell.v:null;};
-      map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0];
+      map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0,txt(g(3)),txt(g(4))];
       n++;
     }
     return{map,count:n,missing};
@@ -548,12 +548,29 @@ const ENGINE=(function(){
     out.from=new Map([...out].map(k=>[k,startOf(k)]));
     return out;
   }
+  // ---- Style performance: NSV by style (Item Master STYLE CODE) this year vs LY same days, within the filters and store set ----
+  // opt: {from,to,cut,keep,only (Set of store keys),ly}
+  function styles(cy,ly,master,opt){
+    const mp=(master&&master.map)||{},cut=opt.cut||{mi:11,dom:31},only=opt.only||null,S=new Map();
+    const run=(sum,isLY)=>{for(const r of sum){const mi=r[2];
+      if(mi<opt.from||mi>opt.to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+      const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
+      if(opt.keep&&!opt.keep(r[0],brand,dept))continue;
+      const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand:pk))continue;
+      const code=(m&&m[3])||(m?'(no style code)':UNMAPPED);let x=S.get(code);
+      if(!x){x={code,name:(m&&m[4])||'',brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,pos:new Map(),eans:new Set()};S.set(code,x);}
+      if(isLY){x.ly+=r[4];x.lyQ+=r[3];continue;}
+      x.qty+=r[3];x.nsv+=r[4];x.eans.add(r[1]);if(m&&m[2]>0){x.mrp+=m[2]*r[3]/1e5;x.nsvM+=r[4];}x.pos.set(pk,(x.pos.get(pk)||0)+r[3]);}};
+    run(cy,false);if(ly)run(ly,true);
+    const out=[...S.values()].map(x=>{let p=0;x.pos.forEach(q=>{if(q>0)p++;});x.posN=p;x.eanN=x.eans.size;delete x.pos;delete x.eans;return x;});
+    return out.sort((a,b)=>b.nsv-a.nsv||a.code.localeCompare(b.code));
+  }
   function growth(c,l){return l>0?c/l-1:null;}
 
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{isSecondary,parseSecondary,isStock,parseStock,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,
+  return{isSecondary,parseSecondary,isStock,parseStock,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -574,7 +591,7 @@ const UPTO={};         // FY → last sale date
 let MASTER=null,STOCK=null,LAST=null;
 
 /* ── saved copies (IndexedDB) — a file is only downloaded again when it changes in Dropbox ── */
-const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v3:';
+const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v4:';
 function idb(){return new Promise((res,rej)=>{
   if(!window.indexedDB)return rej(new Error('No IndexedDB'));
   const q=indexedDB.open(CACHE_DB,1);
@@ -815,11 +832,13 @@ const fR=x=>x==null?'–':Math.round(x).toLocaleString('en-IN');
 
 // POS status from a POS master (to come): return 'closed' or 'open' for a Party + Location key ("PARTY\tLOCATION"), or null to use the 30-day rule
 let POS_STATUS=null;
+let ONLY=null;
 function compute(){
   const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
   const ly=SUM[lyFY()],cut=ENGINE.cutOf(UPTO[FY]),f=Math.min(from,to),t=Math.max(from,to);
   const only=BASE!=='all'&&ly?ENGINE.ltlStores(SUM[FY],ly,{from:f,to:t,cut,mode:BASE,fy:FY,lastT:UPTO[FY],posStatus:POS_STATUS,master:MASTER,keep:keepFn()}):null;
   if(only)only.byBrand=!!(MASTER&&MASTER.map);
+  ONLY=only;
   // Closed view: this year's sale (until they stopped) next to last year's on the same days, incl. stores that sold only last year
   const c=ENGINE.card(SUM[FY],MASTER,only?null:STOCK,{from:f,to:t,keep:keepFn(),ly,cut,only,lyNodes:BASE==='closed'&&!!only,ltlFrom:BASE==='ltl'&&only?only.from:null});
   c.ltl=only?({ltl:'LTL',new:'New',closed:'Closed'})[BASE]:'';return c;
@@ -928,6 +947,7 @@ function render(){
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
   h+=posPerfHtml(c,R,'All brands');
+  h+=styleHtml(c,'All brands');
   document.getElementById('view').innerHTML=h;
 }
 
@@ -959,6 +979,39 @@ function posPerfHtml(c,N,path){
   h+=line('lb','<b>Not selling now</b> (sold LY, nothing now)',lost,'Not selling now');
   h+=`</tbody></table></div><p class="note" style="margin-top:8px">${growth.pos.toLocaleString("en-IN")} POS in growth and ${de.pos.toLocaleString("en-IN")} in degrowth${growth.pos+de.pos?` (${Math.round(growth.pos/(growth.pos+de.pos)*100)}% of comparable POS growing)`:''}. Stock holding and stock efficiency per POS will be added once a stock file with POS (location) level stock is connected.</p></div>`;
   return h;
+}
+/* ── STYLE PERFORMANCE: top styles carrying the business, and the bottom styles ── */
+let STYLES=null;
+function styleHtml(c,path){
+  if(c.closed||!MASTER||!MASTER.map)return'';
+  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  const st=ENGINE.styles(SUM[FY],c.hasLY?SUM[lyFY()]:null,MASTER,{from:Math.min(from,to),to:Math.max(from,to),cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY});
+  const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,path};
+  if(!sold.length)return'';
+  if(!sold.some(x=>x.code!=='(no style code)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE CODE column, so styles can’t be shown.</p></div>`;
+  let cum=0,n80=0;sold.forEach(x=>{cum+=x.nsv;x.cum=tot?cum/tot:0;if(x.cum-x.nsv/tot<0.8)n80++;});
+  const N=Math.min(20,sold.length),top=sold.slice(0,N),bot=sold.length>N?sold.slice(-Math.min(20,sold.length-N)).reverse():[];
+  const row=(x,i,showCum)=>{const g=x.ly>0?x.nsv/x.ly-1:null,d=x.mrp>0?1-x.nsvM/x.mrp:null;
+    return`<tr><td>${i}</td><td class="lbl">${esc(x.code)}</td><td class="lbl">${esc(x.name)}</td><td class="lbl">${esc(x.dept)}</td><td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${Math.round(x.cum*100)}%</td>`:''}
+      <td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):'new'):'…'}</td><td>${fP(d)}</td><td>${fQ(x.posN)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td></tr>`;};
+  const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style code</th><th class="lbl">Style name</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th><th>NSV ASP</th></tr></thead>`;
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+    <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV · NSV in ₹ Lakhs</div></div>
+    <div><button class="btn btn-sm" onclick="dlStyles()">⬇ Excel (all styles)</button></div></div>
+    <div class="card-s" style="margin:6px 0 4px"><b>Top ${N} styles</b> by NSV</div>
+    <div class="tw"><table class="rep">${th(true)}<tbody>${top.map((x,i)=>row(x,i+1,true)).join('')}</tbody></table></div>`;
+  if(bot.length)h+=`<div class="card-s" style="margin:12px 0 4px"><b>Bottom ${bot.length} styles</b> by NSV (styles with a sale; lowest first)</div>
+    <div class="tw"><table class="rep">${th(false)}<tbody>${bot.map((x,i)=>row(x,sold.length-i,false)).join('')}</tbody></table></div>`;
+  const dead=st.filter(x=>!(x.nsv>0)&&x.ly>0).length;
+  h+=`<p class="note" style="margin-top:8px">${dead?dead.toLocaleString('en-IN')+' styles sold last year (same days) but have no sale now. ':''}Stock position by style will be added once the stock file is connected. The Excel download has every style with LY figures.</p></div>`;
+  return h;
+}
+function dlStyles(){
+  if(!STYLES)return;const tot=STYLES.st.reduce((a,x)=>a+Math.max(0,x.nsv),0);
+  const out=STYLES.st.map((x,i)=>({'#':i+1,'Style code':x.code,'Style name':x.name,Brand:x.brand,Dept:x.dept,'EANs sold':x.eanN,'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'% of NSV':tot?+(x.nsv/tot*100).toFixed(2):'',
+    'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','POS selling':x.posN,'NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):''}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Styles');
+  XLSX.writeFile(wb,'BCL_Style_Performance_'+STYLES.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
 /* ── ONE BRAND'S PAGE: Party > Dept within the brand ── */
@@ -992,6 +1045,7 @@ function renderBrand(c){
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
   h+=posPerfHtml(c,B,BRAND);
+  h+=styleHtml(c,BRAND);
   h+=analysisHtml();
   document.getElementById('view').innerHTML=h;
 }
