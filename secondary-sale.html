@@ -431,6 +431,8 @@ const ENGINE=(function(){
     (function fin(n){const mo=new Map();n.pmQ.forEach((q,k)=>{if(q>0){const pk=k.slice(0,k.lastIndexOf('\t'));mo.set(pk,(mo.get(pk)||0)+1);}});
       const st=[];n.posQ.forEach((q,k)=>{if(q>0)st.push([k,q,n.posN.get(k)||0,n.lyN.get(k)||0,mo.get(k)||0]);});
       if(opt.lyNodes)n.lyN.forEach((v,k)=>{if(!(n.posQ.get(k)>0)&&v)st.push([k,n.posQ.get(k)||0,n.posN.get(k)||0,v,mo.get(k)||0]);});   // Closed view: stores that sold only last year
+      // lost: POS that sold last year (same days) but have no net sale now (for POS performance)
+      n.lost=[];if(!opt.lyNodes)n.lyN.forEach((v,k)=>{if(!(n.posQ.get(k)>0)&&v>0)n.lost.push([k,n.posQ.get(k)||0,n.posN.get(k)||0,v,mo.get(k)||0]);});
       // POS-months: each POS counted once for every month it had a net sale (for Sale per POS)
       let pm=0,lpm=0;n.pmQ.forEach(q=>{if(q>0)pm++;});n.lyPmQ.forEach(q=>{if(q>0)lpm++;});n.pm=pm;n.lyPm=lpm;
       n.pos=st.length;n.stores=st;delete n.posQ;delete n.posN;delete n.lyN;delete n.pmQ;delete n.lyPmQ;n.kids.forEach(fin);})(root);
@@ -925,7 +927,38 @@ function render(){
   if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
+  h+=posPerfHtml(c,R,'All brands');
   document.getElementById('view').innerHTML=h;
+}
+
+/* ── POS PERFORMANCE: how many POS grew or fell vs LY (same days), and what each group sold ── */
+function posPerfHtml(c,N,path){
+  if(!c.hasLY||c.closed||!N.stores)return'';
+  const G=[
+    {k:'g20',t:'Growth above +20%',f:s=>s[3]>0&&s[2]/s[3]-1>0.2,sub:1},
+    {k:'g0',t:'Growth 0 to +20%',f:s=>s[3]>0&&s[2]>=s[3]&&s[2]/s[3]-1<=0.2,sub:1},
+    {k:'d0',t:'Degrowth 0 to −20%',f:s=>s[3]>0&&s[2]<s[3]&&s[2]/s[3]-1>=-0.2,sub:1},
+    {k:'d20',t:'Degrowth below −20%',f:s=>s[3]>0&&s[2]/s[3]-1<-0.2,sub:1}];
+  const all=N.stores,grp=f=>{const st=all.filter(f);return{st,pos:st.length,v:st.reduce((a,s)=>a+s[2],0),l:st.reduce((a,s)=>a+s[3],0),mo:st.reduce((a,s)=>a+s[4],0)};};
+  const growth=grp(s=>s[3]>0&&s[2]>=s[3]),de=grp(s=>s[3]>0&&s[2]<s[3]),nw=grp(s=>!(s[3]>0));
+  const lostSt=N.lost||[],lost={st:lostSt,pos:lostSt.length,v:0,l:lostSt.reduce((a,s)=>a+s[3],0),mo:0};
+  const totV=N.nsv||0,totPos=all.length+lostSt.length;
+  const line=(cls,t,gp,lbl)=>{const g=gp.l>0?gp.v/gp.l-1:null;
+    const id=gp.pos?regNode({stores:gp.st,pos:gp.pos},path+' · '+lbl):null;
+    return`<tr class="${cls}"><td class="pos">${gp.pos?`<a class="poslink" href="javascript:void 0" onclick="showStores(${id})" title="See these ${gp.pos} stores">${fQ(gp.pos)}</a>`:'–'}</td><td class="tree">${t}</td>
+      <td>${totPos?Math.round(gp.pos/totPos*100)+'%':'–'}</td><td>${fL(gp.v)}</td><td>${fL(gp.l)}</td><td class="${gCls(g)}">${gp.l>0?fG(g):(gp.v>0?'new':'–')}</td>
+      <td>${totV>0?Math.round(gp.v/totV*100)+'%':'–'}</td><td>${gp.mo?fL2(gp.v/gp.mo):'–'}</td></tr>`;};
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">POS performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+    <div class="card-s">How many POS grew or fell vs last year (same months and days), and what each group sold. NSV in ₹ Lakhs. Click a POS number for the store list.</div></div></div>
+    <div class="tw"><table class="rep"><thead><tr><th>POS</th><th class="lbl">Group</th><th>% of POS</th><th>NSV</th><th>LY NSV</th><th>GOLY</th><th>% of NSV</th><th>Sale / POS (₹L/month)</th></tr></thead><tbody>`;
+  h+=line('lb','<b>In growth</b>',growth,'Growth');
+  G.slice(0,2).forEach(x=>{h+=line('lp','&nbsp;&nbsp;'+x.t,grp(x.f),x.t);});
+  h+=line('lb','<b>In degrowth</b>',de,'Degrowth');
+  G.slice(2).forEach(x=>{h+=line('lp','&nbsp;&nbsp;'+x.t,grp(x.f),x.t);});
+  h+=line('lb','<b>New</b> (no LY sale)',nw,'New');
+  h+=line('lb','<b>Not selling now</b> (sold LY, nothing now)',lost,'Not selling now');
+  h+=`</tbody></table></div><p class="note" style="margin-top:8px">${growth.pos.toLocaleString("en-IN")} POS in growth and ${de.pos.toLocaleString("en-IN")} in degrowth${growth.pos+de.pos?` (${Math.round(growth.pos/(growth.pos+de.pos)*100)}% of comparable POS growing)`:''}. Stock holding and stock efficiency per POS will be added once a stock file with POS (location) level stock is connected.</p></div>`;
+  return h;
 }
 
 /* ── ONE BRAND'S PAGE: Party > Dept within the brand ── */
@@ -958,6 +991,7 @@ function renderBrand(c){
   h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand: a POS that sold only another brand last year is New for this brand. The Closed view shows their sale this year next to last year's.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
+  h+=posPerfHtml(c,B,BRAND);
   h+=analysisHtml();
   document.getElementById('view').innerHTML=h;
 }
