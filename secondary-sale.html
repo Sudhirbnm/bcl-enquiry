@@ -397,7 +397,7 @@ const ENGINE=(function(){
       if(opt.cutMain&&opt.cut&&(mi>opt.cut.mi||(mi===opt.cut.mi&&(dom||1)>opt.cut.dom)))continue;   // Closed view runs on LY rows
       const m=mp[ean];
       const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED,mrp=m?m[2]:0;
-      const ok=only?(only.byBrand?pk+'\t'+brand:pk):null;   // stores are classed per POS × Brand
+      const ok=only?(only.byBrand?pk+'\t'+brand+'\t'+dept:pk):null;   // stores are classed per POS × Brand × Dept
       if(only&&!only.has(ok))continue;
       if(opt.ltlFrom&&mi<(opt.ltlFrom.get(ok)||0))continue;   // LTL: only months from the store's LTL start
       if(opt.keep&&!opt.keep(party,brand,dept))continue;
@@ -414,7 +414,7 @@ const ENGINE=(function(){
         if(mi<opt.from||mi>opt.to||mi>cut.mi||(mi===cut.mi&&(dom||1)>cut.dom))continue;
         const m=mp[ean];const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
         if(opt.keep&&!opt.keep(party,brand,dept))continue;
-        const pk=party+'\t'+(loc||''),ok=only?(only.byBrand?pk+'\t'+brand:pk):null;
+        const pk=party+'\t'+(loc||''),ok=only?(only.byBrand?pk+'\t'+brand+'\t'+dept:pk):null;
         if(only&&!only.has(ok))continue;
         if(opt.ltlFrom&&mi<(opt.ltlFrom.get(ok)||0))continue;
         let chain=[root];
@@ -506,14 +506,15 @@ const ENGINE=(function(){
   // opt: {from,to,cut,mode,fy:'26-27',lastT:ms of latest sale,posStatus}
   const DAY_MS=864e5,RECENT_DAYS=30;
   function rowDay(fyStart,mi,dom){return Date.UTC(fyStart+(mi>=9?1:0),(mi+3)%12,dom||1);}
-  // Stores are classed per POS × Brand (the brand of the item sold), within the Party / Brand / Dept filters in use:
-  // a POS that sold only UCB last year is New for Tommy Hilfiger even though it is an old store.
+  // Stores are classed per POS × Brand × Dept (of the item sold), within the Party / Brand / Dept filters in use:
+  // a POS that sold only UCB last year is New for Tommy Hilfiger, and one that sold only TH TG last year is New for TH SLG,
+  // so every LTL line (brand, party or dept) has last year's sale in that same brand and dept.
   // opt.master + opt.keep give the brand and the filters; without them a key is just the POS.
   function storeKey(opt){
     const mp=(opt.master&&opt.master.map)||null,keep=opt.keep;
     return r=>{const pk=r[0]+'\t'+(r[5]||'');if(!mp)return pk;
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
-      if(keep&&!keep(r[0],brand,dept))return null;return pk+'\t'+brand;};
+      if(keep&&!keep(r[0],brand,dept))return null;return pk+'\t'+brand+'\t'+dept;};
   }
   function closedStores(cy,ly,opt){
     const cut=opt.cut||{mi:11,dom:31},K=storeKey(opt);
@@ -533,8 +534,10 @@ const ENGINE=(function(){
       scan(cy,y0);if(ly)scan(ly,y0-1);
       m.forEach((q,k)=>{if(q>0)recent.add(k);});
     }
+    // Closed is decided per POS × Brand (no sale of the brand in the last 30 days), then applied to each of its departments
+    const byB=k=>opt.master&&opt.master.map?k.slice(0,k.lastIndexOf('\t')):k,recentB=new Set([...recent].map(byB));
     const st=opt.posStatus||(()=>null),out=new Set();
-    for(const k of earlier){const s=st(k.split('\t').slice(0,2).join('\t'));if(s==='closed'||(s!=='open'&&end!=null&&!recent.has(k)))out.add(k);}
+    for(const k of earlier){const s=st(k.split('\t').slice(0,2).join('\t'));if(s==='closed'||(s!=='open'&&end!=null&&!recentB.has(byB(k))))out.add(k);}
     return{closed:out,act,K};
   }
   function ltlStores(cy,ly,opt){
@@ -569,7 +572,7 @@ const ENGINE=(function(){
       if(mi<opt.from||mi>opt.to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
       if(opt.keep&&!opt.keep(r[0],brand,dept))continue;
-      const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand:pk))continue;
+      const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
       const kn=opt.keyOf?opt.keyOf(m):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
       if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,pos:new Map(),eans:new Set()};S.set(code,x);}
       if(isLY){x.ly+=r[4];x.lyQ+=r[3];continue;}
@@ -991,7 +994,7 @@ function render(){
     });
   });
   h+=`<tr class="tot">${posTd(R,'All brands')}<td class="tree">Grand Total</td>${nums(R)}</tr></tbody></table></div>`;
-  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. Active POS = stores (Party + Location) with a net sale in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand: a POS that sold only another brand last year is New for this brand. The Closed view shows their sale this year next to last year's.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
+  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. Active POS = stores (Party + Location) with a net sale in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand and department: a POS that sold only another brand, or only another department of this brand, last year is New for that line, so every LTL line has last year's sale in the same brand and department. The Closed view shows their sale this year next to last year's.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
@@ -1124,7 +1127,7 @@ function renderBrand(c){
     if(op)byNsv(P).forEach(D=>{h+=`<tr class="lp">${posTd(D,BRAND+' › '+P.name+' › '+D.name)}<td class="tree">${esc(D.name)}</td>${nums(D)}</tr>`;});
   });
   h+=`<tr class="tot">${posTd(B,BRAND)}<td class="tree">${esc(BRAND)} Total</td>${nums(B)}</tr></tbody></table></div>`;
-  h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand: a POS that sold only another brand last year is New for this brand. The Closed view shows their sale this year next to last year's.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
+  h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand and department: a POS that sold only another brand, or only another department of this brand, last year is New for that line, so every LTL line has last year's sale in the same brand and department. The Closed view shows their sale this year next to last year's.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
   document.getElementById('view').innerHTML=h;
