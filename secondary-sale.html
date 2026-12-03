@@ -223,13 +223,11 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 
 <div class="filter-bar" id="filterBar" style="display:none">
   <div class="fl"><label>Financial year</label><select class="plain" id="fFY" onchange="pickFY(this.value)"></select></div>
-  <div class="fl"><label>From month</label><select class="plain" id="fFrom" onchange="render()"></select></div>
-  <div class="fl"><label>To month</label><select class="plain" id="fTo" onchange="render()"></select></div>
+  <div class="fl"><label>Months</label><div class="ms" id="fMonth"></div></div>
   <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
-  <div class="fl"><label>Stores</label><select class="plain" id="fBase" onchange="setBase(this.value)" title="Overall = all POS · Closed = sold earlier (LY YTD or this FY) but no sale in the last 30 days · LTL = sold in LY YTD and not closed · New = no sale in LY YTD (April to the same day) and not closed">
-    <option value="all">Overall</option><option value="ltl" selected>LTL</option><option value="new">New</option><option value="closed">Closed</option></select></div>
+  <div class="fl" title="Pick one or more. All three = Overall (every POS). Closed = sold earlier (LY YTD or this FY) but no sale in the last 30 days · LTL = sold in LY YTD and not closed · New = no sale in LY YTD (April to the same day) and not closed"><label>Stores</label><div class="ms" id="fBase"></div></div>
   <div class="fl" id="flLvl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
   <div class="fl-actions" id="flAct">
@@ -393,7 +391,7 @@ const ENGINE=(function(){
     };
     for(const s of sum){
       const [party,ean,mi,qty,nsv,loc,dom]=s;const pk=party+'\t'+(loc||'');
-      if(mi<opt.from||mi>opt.to)continue;
+      if(!inM(opt,mi))continue;
       if(opt.cutMain&&opt.cut&&(mi>opt.cut.mi||(mi===opt.cut.mi&&(dom||1)>opt.cut.dom)))continue;   // Closed view runs on LY rows
       const m=mp[ean];
       const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED,mrp=m?m[2]:0;
@@ -411,7 +409,7 @@ const ENGINE=(function(){
       const cut=opt.cut||{mi:11,dom:31};
       for(const r of opt.ly){
         const [party,ean,mi,qty,nsv,loc,dom]=r;
-        if(mi<opt.from||mi>opt.to||mi>cut.mi||(mi===cut.mi&&(dom||1)>cut.dom))continue;
+        if(!inM(opt,mi)||mi>cut.mi||(mi===cut.mi&&(dom||1)>cut.dom))continue;
         const m=mp[ean];const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
         if(opt.keep&&!opt.keep(party,brand,dept))continue;
         const pk=party+'\t'+(loc||''),ok=only?(only.byBrand?pk+'\t'+brand+'\t'+dept:pk):null;
@@ -454,6 +452,8 @@ const ENGINE=(function(){
   // ---- Brand analysis: this year vs the same days last year ----
   // opt: {brand, from, to (FY month idx), cut:{mi,dom} = last sale day of this year, keep(party,brand,dept)}
   // Both years use the same window: months from..to, and in the latest month only days up to cut.dom.
+  // months: opt.months (Set of FY month indexes) when months were picked one by one, else the from..to range
+  function inM(o,mi){return o.months?o.months.has(mi):(mi>=o.from&&mi<=o.to);}
   function cutOf(t){return t==null?{mi:11,dom:31}:{mi:fyMonthIdx(t),dom:new Date(t).getUTCDate()};}
   function prevFY(fy){const m=String(fy).match(/^(\d{2})-(\d{2})$/);if(!m)return null;const p=n=>String((+n+99)%100).padStart(2,'0');return p(m[1])+'-'+p(m[2]);}
   function analyse(cy,ly,master,opt){
@@ -466,7 +466,7 @@ const ENGINE=(function(){
     const run=(sum,S)=>{
       for(const r of sum){
         const mi=r[2],dom=r[6]||1;
-        if(mi<from||mi>to)continue;
+        if(mi>to||!inM(opt,mi))continue;
         if(mi===cut.mi&&dom>cut.dom)continue;
         const m=mp[r[1]];const brand=m?(m[0]||'—'):UNMAPPED;if(brand!==opt.brand)continue;
         const dept=m?(m[1]||'—'):UNMAPPED;
@@ -486,7 +486,7 @@ const ENGINE=(function(){
     // like-for-like: POS that sold the brand in both years
     if(ly){
       const both=[...out.cy.tot.posSet].filter(k=>out.ly.tot.posSet.has(k));
-      const sumOf=(sum,set,cyYear)=>{let v=0;for(const r of sum){const mi=r[2],dom=r[6]||1;if(mi<from||mi>to||(mi===cut.mi&&dom>cut.dom))continue;
+      const sumOf=(sum,set,cyYear)=>{let v=0;for(const r of sum){const mi=r[2],dom=r[6]||1;if(mi>to||!inM(opt,mi)||(mi===cut.mi&&dom>cut.dom))continue;
         const m=mp[r[1]];if((m?(m[0]||'—'):UNMAPPED)!==opt.brand)continue;if(opt.keep&&!opt.keep(r[0],opt.brand,m?(m[1]||'—'):UNMAPPED))continue;
         if(set.has(r[0]+'\t'+(r[5]||'')))v+=r[4];}return v;};
       const B=new Set(both);
@@ -518,8 +518,8 @@ const ENGINE=(function(){
   }
   function closedStores(cy,ly,opt){
     const cut=opt.cut||{mi:11,dom:31},K=storeKey(opt);
-    const act=(sum,from,to)=>{const m=new Map();for(const r of sum){const mi=r[2];
-      if(mi<from||mi>to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+    const act=(sum,from,to,ms)=>{const m=new Map();for(const r of sum){const mi=r[2];
+      if(mi<from||mi>to||(ms&&!ms.has(mi))||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
       const k=K(r);if(k==null)continue;m.set(k,(m.get(k)||0)+r[3]);}
       const s=new Set();m.forEach((q,k)=>{if(q>0)s.add(k);});return s;};
     const earlier=new Set([...act(cy,0,cut.mi),...(ly?act(ly,0,cut.mi):[])]);
@@ -544,7 +544,7 @@ const ENGINE=(function(){
     const cut=opt.cut||{mi:11,dom:31};
     const {closed,act,K}=closedStores(cy,ly,opt);
     if(opt.mode==='closed')return closed;
-    const a=act(cy,opt.from,opt.to),b=act(ly,0,cut.mi);
+    const a=act(cy,opt.from,opt.to,opt.months),b=act(ly,0,cut.mi);
     // LTL from month: a POS that started selling partway through last year is compared only from the first full month
     // after its first LY sale (first sale in Oct LY -> LTL from Nov, so Nov+Dec this year vs Nov+Dec last year).
     // A POS already selling in LY April counts from April. Months before the start are left out of both years.
@@ -559,7 +559,7 @@ const ENGINE=(function(){
     // LTL: needs a sale this year in the chosen months on or after its start month
     const from=new Map();for(const k of b)if(eligible(k))from.set(k,Math.max(startOf(k),opt.from));
     const a2=new Map();for(const r of cy){const mi=r[2];const k=K(r);if(k==null)continue;const f=from.get(k);
-      if(f==null||mi<f||mi>opt.to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;a2.set(k,(a2.get(k)||0)+r[3]);}
+      if(f==null||mi<f||!inM(opt,mi)||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;a2.set(k,(a2.get(k)||0)+r[3]);}
     const out=new Set();a2.forEach((q,k)=>{if(q>0&&!closed.has(k))out.add(k);});
     out.from=new Map([...out].map(k=>[k,startOf(k)]));
     return out;
@@ -569,7 +569,7 @@ const ENGINE=(function(){
   function styles(cy,ly,master,opt){
     const mp=(master&&master.map)||{},cut=opt.cut||{mi:11,dom:31},only=opt.only||null,S=new Map();
     const run=(sum,isLY)=>{for(const r of sum){const mi=r[2];
-      if(mi<opt.from||mi>opt.to||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+      if(!inM(opt,mi)||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
       if(opt.keep&&!opt.keep(r[0],brand,dept))continue;
       const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
@@ -783,11 +783,9 @@ function build(keep){
   // FY list: every year the relay knows + any opened from this computer
   const fys=[...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))].sort().reverse();
   document.getElementById('fFY').innerHTML=fys.map(f=>`<option value="${esc(f)}"${f===FY?' selected':''}>FY ${esc(f)}${SUM[f]?'':' (load)'}</option>`).join('');
-  ['fFrom','fTo'].forEach((id,k)=>{
-    const el=document.getElementById(id),old=el.value;
-    el.innerHTML=ENGINE.FY_MONTHS.map((m,i)=>`<option value="${i}">${m}</option>`).join('');
-    el.value=keep&&old!==''?old:String(k?11:0);
-  });
+  if(!MS.fMonth)MS.fMonth={vals:ENGINE.FY_MONTHS.slice(),sel:new Set(ENGINE.FY_MONTHS),labelFn:()=>monthSel().label};
+  if(!MS.fBase)MS.fBase={vals:['LTL','New','Closed'],sel:new Set(['LTL']),allLabel:'Overall'};   // LTL is the default view (Sumit, 2026-11-30)
+  msDraw('fMonth');msDraw('fBase');
   // filter values come from the whole year
   const mp=(MASTER&&MASTER.map)||{};
   const vals={fParty:new Set(),fBrand:new Set(),fDept:new Set()};
@@ -811,9 +809,11 @@ function build(keep){
 /* ── MULTI-SELECT FILTERS (tick boxes + Select all) ── */
 const MS={};
 function msLabel(m){
-  if(m.sel.size===m.vals.length)return'All';
+  if(m.sel.size===m.vals.length)return m.allLabel||'All';
   if(m.sel.size===0)return'None';
+  if(m.labelFn)return m.labelFn();
   if(m.sel.size===1)return[...m.sel][0];
+  if(m.joinLabel||m.vals.length<=3)return[...m.vals].filter(v=>m.sel.has(v)).join(' + ');
   return m.sel.size+' of '+m.vals.length+' selected';
 }
 function msDraw(id){
@@ -843,8 +843,16 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')msClose();});
 let TGL=new Set();
 function isOpen(k,depth){return (LEVEL>depth)!==TGL.has(k);}
 function toggleRow(k){TGL.has(k)?TGL.delete(k):TGL.add(k);render();}
-let BASE='ltl';   // LTL is the default view (Sumit, 2026-11-30)
-function setBase(b){if(b!=='all'&&!SUM[lyFY()])toast(LYLOAD[lyFY()]==='loading'?'Last year is still loading, the store filter will apply when it is ready':'No last-year file, so LTL / New can’t be worked out for FY '+FY);BASE=b;document.getElementById('fBase').value=b;render();}
+// Stores: any mix of LTL / New / Closed; none or all three = Overall
+function baseModes(){const m=MS.fBase;if(!m)return['LTL'];const v=m.vals.filter(x=>m.sel.has(x));return v.length===m.vals.length||!v.length?[]:v;}
+// Months: picked one by one; none or all = the whole year
+function monthSel(){
+  const m=MS.fMonth,M=ENGINE.FY_MONTHS,all=!m||!m.sel.size||m.sel.size===M.length;
+  const idx=all?M.map((x,i)=>i):M.map((x,i)=>m.sel.has(x)?i:-1).filter(i=>i>=0);
+  const run=idx.every((v,i)=>!i||v===idx[i-1]+1);
+  return{months:all?null:new Set(idx),from:idx[0],to:idx[idx.length-1],
+    label:run?M[idx[0]]+(idx.length>1?' to '+M[idx[idx.length-1]]:''):idx.map(i=>M[i]).join(', ')};
+}
 function setLevel(v){LEVEL=v;TGL=new Set();document.querySelectorAll('#lvlSeg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===v));render();}
 function setHash(){
   try{history.replaceState(null,'',HOME?location.pathname+location.search:'#brand='+encodeURIComponent(BRAND||'all')+(VIEW!=='sum'?'&v='+VIEW:''));}catch(e){}
@@ -899,17 +907,23 @@ const fR=x=>x==null?'–':Math.round(x).toLocaleString('en-IN');
 let POS_STATUS=null;
 let ONLY=null;
 function compute(){
-  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
-  const ly=SUM[lyFY()],cut=ENGINE.cutOf(UPTO[FY]),f=Math.min(from,to),t=Math.max(from,to);
-  const only=BASE!=='all'&&ly?ENGINE.ltlStores(SUM[FY],ly,{from:f,to:t,cut,mode:BASE,fy:FY,lastT:UPTO[FY],posStatus:POS_STATUS,master:MASTER,keep:keepFn()}):null;
-  if(only)only.byBrand=!!(MASTER&&MASTER.map);
+  const {from:f,to:t,months}=monthSel();
+  const ly=SUM[lyFY()],cut=ENGINE.cutOf(UPTO[FY]),modes=baseModes();
+  let only=null;
+  if(modes.length&&ly){
+    // several store classes = the stores in any of them (the classes don't overlap)
+    only=new Set();const fr=new Map();
+    modes.forEach(md=>{const s=ENGINE.ltlStores(SUM[FY],ly,{from:f,to:t,months,cut,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:POS_STATUS,master:MASTER,keep:keepFn()});
+      s.forEach(k=>only.add(k));if(s.from)s.from.forEach((v,k)=>fr.set(k,v));});
+    only.from=fr;only.byBrand=!!(MASTER&&MASTER.map);
+  }
   ONLY=only;
   // Closed view: this year's sale (until they stopped) next to last year's on the same days, incl. stores that sold only last year
-  const c=ENGINE.card(SUM[FY],MASTER,only?null:STOCK,{from:f,to:t,keep:keepFn(),ly,cut,only,lyNodes:BASE==='closed'&&!!only,ltlFrom:BASE==='ltl'&&only?only.from:null});
-  c.ltl=only?({ltl:'LTL',new:'New',closed:'Closed'})[BASE]:'';return c;
+  const c=ENGINE.card(SUM[FY],MASTER,only?null:STOCK,{from:f,to:t,months,keep:keepFn(),ly,cut,only,lyNodes:!!only&&modes.includes('Closed'),ltlFrom:only&&modes.includes('LTL')?only.from:null});
+  c.ltl=only?modes.join(' + '):'';return c;
 }
 function keepFn(){
-  const act=Object.keys(MS).filter(id=>MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
+  const act=['fParty','fBrand','fDept'].filter(id=>MS[id]&&MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
   const S=id=>MS[id].sel;
   return act.length||BRAND||ALLOWED?(p,b,d)=>brandOK(b)&&(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d)):null;
 }
@@ -945,8 +959,8 @@ function storeRows(e){
 }
 function showStores(id){
   const e=POSREG[id];if(!e)return;STORELIST=e;
-  const rows=storeRows(e),hasLY=e.c&&e.c.hasLY,from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
-  const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
+  const rows=storeRows(e),hasLY=e.c&&e.c.hasLY,{from,to,months}=monthSel();
+  const per='FY '+FY+' · '+monthSel().label;
   let h=`<div class="md-h"><div><div class="card-t">Active POS · ${esc(e.path)}${e.c&&e.c.ltl?' · '+e.c.ltl+' stores':''}</div>
     <div class="card-s">${rows.length.toLocaleString('en-IN')} stores · ${esc(per)} · NSV in ₹ Lakhs</div></div>
     <div><button class="btn btn-sm" onclick="dlStores()">⬇ Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
@@ -979,8 +993,8 @@ function render(){
   if(HOME)return renderHome(c);
   if(VIEW!=='sum')return renderView(c);
   if(BRAND)return renderBrand(c);
-  const R=c.root,from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
-  const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
+  const R=c.root,{from,to,months}=monthSel();
+  const per='FY '+FY+' · '+monthSel().label;
   let h=`<div class="kpis">
     <div class="kpi"><div class="k">${c.closed?'LY NSV lost (₹ Lakhs)':'NSV (₹ Lakhs)'}</div><div class="v">${fL(R.nsv)}</div><div class="s">${c.hasLY?`GOLY <span class="${gCls(gOf(R))}">${fG(gOf(R))}</span>${c.ltl?' · '+c.ltl+' stores':''}`:c.closed?'FY '+lyFY()+', same months and days':per}</div></div>
     <div class="kpi kclick" onclick="showStores(${regNode(R,'All brands')})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(R.pos)}</div><div class="s">${c.ltl==='LTL'?'LTL stores (sold in LY YTD too)':c.ltl==='New'?'new stores (no sale in LY YTD)':c.ltl==='Closed'?'closed stores (no sale in last 30 days)':'stores with a sale'}</div></div>
@@ -1049,8 +1063,8 @@ function posPerfHtml(c,N,path){
 let STYLES=null;
 function styleHtml(c,path){
   if(c.closed||!MASTER||!MASTER.map)return'';
-  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
-  const st=ENGINE.styles(SUM[FY],c.hasLY?SUM[lyFY()]:null,MASTER,{from:Math.min(from,to),to:Math.max(from,to),cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY});
+  const {from,to,months}=monthSel();
+  const st=ENGINE.styles(SUM[FY],c.hasLY?SUM[lyFY()]:null,MASTER,{from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY});
   const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,path};
   if(!sold.length)return'';
   if(!sold.some(x=>x.code!=='(no style code)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE CODE column, so styles can’t be shown.</p></div>`;
@@ -1083,8 +1097,8 @@ function dlStyles(){
 let CATS=null;
 function catHtml(c,path){
   if(c.closed||!MASTER||!MASTER.map)return'';
-  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
-  const o={from:Math.min(from,to),to:Math.max(from,to),cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY},ly=c.hasLY?SUM[lyFY()]:null;
+  const {from,to,months}=monthSel();
+  const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY},ly=c.hasLY?SUM[lyFY()]:null;
   const NC='(no category)',cat=m=>m?(m[5]||NC):ENGINE.UNMAPPED;
   const cats=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>[cat(m),'']});
   const subs=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>[cat(m)+'\t'+(m?(m[6]||'—'):'—'),'']});
@@ -1119,8 +1133,8 @@ function dlCats(){
 function renderBrand(c){
   const B=c.root.kids.get(BRAND)||{name:BRAND,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,pos:0,kids:new Map()};
   if(STOCK&&!STOCK.hasParty)B.stk=c.root.stk;
-  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
-  const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
+  const {from,to,months}=monthSel();
+  const per='FY '+FY+' · '+monthSel().label;
   let h=`<div class="kpis">
     <div class="kpi"><div class="k">${c.closed?'LY NSV lost (₹ Lakhs)':'NSV (₹ Lakhs)'}</div><div class="v">${fL(B.nsv)}</div><div class="s">${c.hasLY?`GOLY <span class="${gCls(gOf(B))}">${fG(gOf(B))}</span>${c.ltl?' · '+c.ltl+' stores':''}`:c.closed?'FY '+lyFY()+', same months and days':per}</div></div>
     <div class="kpi kclick" onclick="showStores(${regNode(B,BRAND)})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(B.pos)}</div><div class="s">${c.ltl?c.ltl+' stores selling ':'stores selling '}${esc(BRAND)}</div></div>
@@ -1168,8 +1182,8 @@ function renderView(c){
 
 /* ── BRAND LIST: the first page of Secondary Sale ── */
 function renderHome(c){
-  const R=c.root,from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
-  const per='FY '+FY+' · '+ENGINE.FY_MONTHS[Math.min(from,to)]+(from===to?'':' to '+ENGINE.FY_MONTHS[Math.max(from,to)]);
+  const R=c.root,{from,to,months}=monthSel();
+  const per='FY '+FY+' · '+monthSel().label;
   const tile=(b,n,cls,lbl)=>`<button class="bcard ${cls}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)"><div class="bn">${esc(lbl)}</div>
     <div class="bv">${fL(n?n.nsv:0)}<span style="font-size:12px;color:var(--muted);font-weight:500"> ₹L</span></div>
     <div class="bs">${c.hasLY&&n?`GOLY <span class="${gCls(gOf(n))}">${n.ly>0?fG(gOf(n)):(n.nsv>0?'new':'–')}</span> · `:''}${fQ(n?n.pos:0)} POS</div></button>`;
@@ -1203,12 +1217,12 @@ function analysisHtml(){
     if(hasFile&&LYLOAD[ly]!=='failed'){ensureLY();return head+`<div class="card-s">Loading FY ${esc(ly)} for the comparison…</div></div></div><div class="state"><div class="spinner"></div></div></div>`;}
     return head+`<div class="card-s">${LYLOAD[ly]==='failed'?'FY '+esc(ly)+' could not be loaded, so there is no comparison.':'No FY '+esc(ly)+' file, so there is no comparison with last year.'}</div></div></div></div>`;
   }
-  const from=+document.getElementById('fFrom').value,to=+document.getElementById('fTo').value;
+  const {from,to,months}=monthSel();
   const cut=ENGINE.cutOf(UPTO[FY]);
-  const a=ENGINE.analyse(SUM[FY],SUM[ly],MASTER,{brand:BRAND,from:Math.min(from,to),to:Math.max(from,to),cut,keep:keepFn()});
+  const a=ENGINE.analyse(SUM[FY],SUM[ly],MASTER,{brand:BRAND,from,to,months,cut,keep:keepFn()});
   const M=ENGINE.FY_MONTHS,C=a.cy.tot,L=a.ly.tot,g=ENGINE.growth;
   const partial=a.to===cut.mi;
-  const win=M[a.from]+(a.to!==a.from?' to '+M[a.to]:'')+(partial?' (up to '+cut.dom+' '+M[cut.mi]+')':'');
+  const win=(monthSel().months?monthSel().label:M[a.from]+(a.to!==a.from?' to '+M[a.to]:''))+(partial?' (up to '+cut.dom+' '+M[cut.mi]+')':'');
   const dDisc=(ENGINE.disc(C)!=null&&ENGINE.disc(L)!=null)?ENGINE.disc(C)-ENGINE.disc(L):null;
   const gA=(ENGINE.asp(C)&&ENGINE.asp(L))?ENGINE.asp(C)/ENGINE.asp(L)-1:null;
   let h=head+`<div class="card-s">${esc(win)}, FY ${esc(FY)} vs the same days of FY ${esc(ly)}. NSV in ₹ Lakhs.</div></div></div>`;
