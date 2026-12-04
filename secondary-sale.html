@@ -227,6 +227,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
+  <div class="fl"><label>Category</label><div class="ms" id="fCat"></div></div>
   <div class="fl" title="Pick one or more. All three = Overall (every POS). Closed = sold earlier (LY YTD or this FY) but no sale in the last 30 days · LTL = sold in LY YTD and not closed · New = no sale in LY YTD (April to the same day) and not closed"><label>Stores</label><div class="ms" id="fBase"></div></div>
   <div class="fl" id="flLvl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
@@ -462,7 +463,7 @@ const ENGINE=(function(){
       const ok=only?(only.byBrand?pk+'\t'+brand+'\t'+dept:pk):null;   // stores are classed per POS × Brand × Dept
       if(only&&!only.has(ok))continue;
       if(opt.ltlFrom&&mi<(opt.ltlFrom.get(ok)||0))continue;   // LTL: only months from the store's LTL start
-      if(opt.keep&&!opt.keep(party,brand,dept))continue;
+      if(opt.keep&&!opt.keep(party,brand,dept,m))continue;
       const mrpV=mrp*qty/1e5,mg=opt.margin?opt.margin(party,brand,dept):null;
       const rt=opt.cost?opt.cost[ean]:null,cv=rt!=null?qty*rt/1e5:null;   // purchase cost, ₹ Lakhs
       if(opt.cost&&rt==null){const u=noc[ean]||(noc[ean]={EAN:ean,Brand:brand,Dept:dept,Qty:0,NSV:0});u.Qty+=qty;u.NSV+=nsv;}
@@ -478,7 +479,7 @@ const ENGINE=(function(){
         const [party,ean,mi,qty,nsv,loc,dom]=r;
         if(!inM(opt,mi)||mi>cut.mi||(mi===cut.mi&&(dom||1)>cut.dom))continue;
         const m=mp[ean];const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
-        if(opt.keep&&!opt.keep(party,brand,dept))continue;
+        if(opt.keep&&!opt.keep(party,brand,dept,m))continue;
         const pk=party+'\t'+(loc||''),ok=only?(only.byBrand?pk+'\t'+brand+'\t'+dept:pk):null;
         if(only&&!only.has(ok))continue;
         if(opt.ltlFrom&&mi<(opt.ltlFrom.get(ok)||0))continue;
@@ -497,7 +498,7 @@ const ENGINE=(function(){
         for(const ean in stock.byParty[p]){
           const q=stock.byParty[p][ean],m=mp[ean];
           const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
-          if(opt.keep&&!opt.keep(p||null,brand,dept))continue;
+          if(opt.keep&&!opt.keep(p||null,brand,dept,m))continue;
           if(!p){root.stk+=q;stkNoParty+=q;continue;}
           const B=root.kids.get(brand);if(!B||!B.kids.has(p))continue;
           node(p,brand,dept).forEach(n=>{n.stk+=q;});
@@ -538,7 +539,7 @@ const ENGINE=(function(){
         if(mi===cut.mi&&dom>cut.dom)continue;
         const m=mp[r[1]];const brand=m?(m[0]||'—'):UNMAPPED;if(brand!==opt.brand)continue;
         const dept=m?(m[1]||'—'):UNMAPPED;
-        if(opt.keep&&!opt.keep(r[0],brand,dept))continue;
+        if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
         const q=r[3],v=r[4],mrpV=m&&m[2]>0?m[2]*q/1e5:0,pk=r[0]+'\t'+(r[5]||'');
         const gx={};gpAdd(gx,opt,r[0],brand,dept,r[1],q,v);const g=gx.gpNR?[gx.gp,gx.gpNR]:null;
         add(S.tot,q,v,mrpV,pk,g);
@@ -556,7 +557,7 @@ const ENGINE=(function(){
     if(ly){
       const both=[...out.cy.tot.posSet].filter(k=>out.ly.tot.posSet.has(k));
       const sumOf=(sum,set,cyYear)=>{let v=0;for(const r of sum){const mi=r[2],dom=r[6]||1;if(mi>to||!inM(opt,mi)||(mi===cut.mi&&dom>cut.dom))continue;
-        const m=mp[r[1]];if((m?(m[0]||'—'):UNMAPPED)!==opt.brand)continue;if(opt.keep&&!opt.keep(r[0],opt.brand,m?(m[1]||'—'):UNMAPPED))continue;
+        const m=mp[r[1]];if((m?(m[0]||'—'):UNMAPPED)!==opt.brand)continue;if(opt.keep&&!opt.keep(r[0],opt.brand,m?(m[1]||'—'):UNMAPPED,m))continue;
         if(set.has(r[0]+'\t'+(r[5]||'')))v+=r[4];}return v;};
       const B=new Set(both);
       out.lfl={pos:both.length,cy:sumOf(cy,B),ly:sumOf(ly,B),
@@ -583,7 +584,7 @@ const ENGINE=(function(){
     const mp=(opt.master&&opt.master.map)||null,keep=opt.keep;
     return r=>{const pk=r[0]+'\t'+(r[5]||'');if(!mp)return pk;
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
-      if(keep&&!keep(r[0],brand,dept))return null;return pk+'\t'+brand+'\t'+dept;};
+      if(keep&&!keep(r[0],brand,dept,m))return null;return pk+'\t'+brand+'\t'+dept;};
   }
   function closedStores(cy,ly,opt){
     const cut=opt.cut||{mi:11,dom:31},K=storeKey(opt);
@@ -640,7 +641,7 @@ const ENGINE=(function(){
     const run=(sum,isLY)=>{for(const r of sum){const mi=r[2];
       if(!inM(opt,mi)||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
-      if(opt.keep&&!opt.keep(r[0],brand,dept))continue;
+      if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
       const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
       const kn=opt.keyOf?opt.keyOf(m):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
       if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,pos:new Map(),eans:new Set()};S.set(code,x);}
@@ -904,9 +905,9 @@ function build(keep){
   msDraw('fMonth');msDraw('fBase');
   // filter values come from the whole year
   const mp=(MASTER&&MASTER.map)||{};
-  const vals={fParty:new Set(),fBrand:new Set(),fDept:new Set()};
+  const vals={fParty:new Set(),fBrand:new Set(),fDept:new Set(),fCat:new Set()};
   const bN={};
-  SUM[FY].forEach(s=>{const m=mp[s[1]],b=m?(m[0]||'—'):ENGINE.UNMAPPED;vals.fParty.add(s[0]);vals.fBrand.add(b);vals.fDept.add(m?(m[1]||'—'):ENGINE.UNMAPPED);bN[b]=(bN[b]||0)+s[4];});
+  SUM[FY].forEach(s=>{const m=mp[s[1]],b=m?(m[0]||'—'):ENGINE.UNMAPPED;vals.fParty.add(s[0]);vals.fBrand.add(b);vals.fDept.add(m?(m[1]||'—'):ENGINE.UNMAPPED);vals.fCat.add(catOf(m));bN[b]=(bN[b]||0)+s[4];});
   // one page per brand: tabs in order of the year's NSV (brands come and go with the data)
   BRANDS=Object.keys(bN).filter(brandOK).sort((a,b)=>bN[b]-bN[a]||a.localeCompare(b));
   if(!ALLOWED)try{localStorage.setItem('bcl_secsale_brands',JSON.stringify(Object.keys(bN).filter(b=>b!==ENGINE.UNMAPPED&&b!=='—')));}catch(e){}   // brand list for the Admin panel
@@ -1054,10 +1055,12 @@ function compute(){
   const c=ENGINE.card(SUM[FY],MASTER,only?null:STOCK,{from:f,to:t,months,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:!!only&&modes.includes('Closed'),ltlFrom:only&&modes.includes('LTL')?only.from:null});
   c.ltl=only?modes.join(' + '):'';return c;
 }
+// Item Master CATEGORY of an item (for the Category filter)
+const catOf=m=>m?(m[5]||'(no category)'):ENGINE.UNMAPPED;
 function keepFn(){
-  const act=['fParty','fBrand','fDept'].filter(id=>MS[id]&&MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
+  const act=['fParty','fBrand','fDept','fCat'].filter(id=>MS[id]&&MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
   const S=id=>MS[id].sel;
-  return act.length||BRAND||ALLOWED?(p,b,d)=>brandOK(b)&&(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d)):null;
+  return act.length||BRAND||ALLOWED?(p,b,d,m)=>brandOK(b)&&(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d))&&(!act.includes('fCat')||S('fCat').has(catOf(m))):null;
 }
 
 /* ── GOLY / LTL columns: growth over last year on NSV (same days), and the same for like-to-like POS (sold in both years) ── */
