@@ -352,15 +352,17 @@ const ENGINE=(function(){
     const idx=new Map(),byBrand=new Map(),memo=new Map();
     const bKey=t=>{t=norm(t).toUpperCase();return BRAND_CODE[t]||t;};
     const ini=b=>String(b).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).map(w=>w[0]).join('');
+    // other rate: the rate most of the party's lines for that brand have; on a tie, a non-apparel line, then the first in the file
     (mg&&mg.rows||[]).forEach(([p,b,d,cd])=>{const pb=norm(p)+'|'+bKey(b);idx.set(pb+'|'+norm(d),cd);
-      const m=byBrand.get(pb)||new Map();m.set(cd,(m.get(cd)||0)+1);byBrand.set(pb,m);});
+      const m=byBrand.get(pb)||new Map(),w=norm(d)==='apparel'?1:1.001;m.set(cd,(m.get(cd)||0)+w);byBrand.set(pb,m);});
     const other=pb=>{const m=byBrand.get(pb);if(!m)return null;let best=null,n=-1;m.forEach((c,cd)=>{if(c>n){n=c;best=cd;}});return best;};
-    return(p,b,d)=>{const mk=p+'\t'+b+'\t'+d;if(memo.has(mk))return memo.get(mk);
-      let v=null;const np=norm(p);
-      if(/^ebo/.test(np))v=EBO_MARGIN;
-      else for(const bk of [norm(b).toUpperCase(),ini(b)]){const pb=np+'|'+bk;
-        v=idx.get(pb+'|'+norm(d));if(v==null)v=other(pb);if(v!=null)break;}
-      memo.set(mk,v);return v;};
+    const info=(p,b,d)=>{const mk=p+'\t'+b+'\t'+d;if(memo.has(mk))return memo.get(mk);
+      let r={cd:null,src:'none'};const np=norm(p);
+      if(/^ebo/.test(np))r={cd:EBO_MARGIN,src:'ebo'};
+      else for(const bk of [norm(b).toUpperCase(),ini(b)]){const pb=np+'|'+bk,v=idx.get(pb+'|'+norm(d));
+        if(v!=null){r={cd:v,src:'file'};break;}const o=other(pb);if(o!=null){r={cd:o,src:'other'};break;}}
+      memo.set(mk,r);return r;};
+    const f=(p,b,d)=>info(p,b,d).cd;f.info=info;return f;
   }
 
   // ---- Stock (optional): (PARTY) · (Location) · EANCODE · Stock Qty ----
@@ -650,7 +652,7 @@ const brandOK=b=>!ALLOWED||ALLOWED.has(String(b).toUpperCase());
 // HOME = the brand list; BRAND '' = all brands, else one brand; VIEW = the report tab
 const hashGet=k=>{try{const m=location.hash.match(new RegExp('[#&]'+k+'=([^&]*)'));return m?decodeURIComponent(m[1]):null;}catch(e){return null;}};
 let BRAND=(()=>{const b=hashGet('brand');return b&&b!=='all'?b:'';})(),HOME=hashGet('brand')==null,BRANDS=[];
-const VIEWS=[['sum','Summary'],['pos','POS performance'],['cat','Category'],['style','Style'],['zone','Zone'],['ana','vs Last year']];
+const VIEWS=[['sum','Summary'],['pos','POS performance'],['cat','Category'],['style','Style'],['zone','Zone'],['mg','Margin master'],['ana','vs Last year']];
 let VIEW=(()=>{const v=hashGet('v');return VIEWS.some(x=>x[0]===v)?v:'sum';})();
 let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
 const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos,day]]
@@ -1229,8 +1231,40 @@ function renderView(c){
   else if(VIEW==='cat')h=catHtml(c,path)||msg('No category data','The Item Master has no Category column, or nothing sold for these filters.');
   else if(VIEW==='style')h=styleHtml(c,path)||msg('No style data','The Item Master has no Style column, or nothing sold for these filters.');
   else if(VIEW==='zone')h=msg('Zone view is coming','It needs the POS list with Party, Location and Zone (the POS master). Once that is shared, this tab will show zone-wise performance and key highlights.');
+  else if(VIEW==='mg')h=marginMasterHtml(c);
   else if(VIEW==='ana')h=analysisHtml();
   document.getElementById('view').innerHTML=h;
+}
+
+/* ── MARGIN MASTER: the margin used for every Party + Brand + Dept that sold, and where it came from ── */
+const MG_SRC={file:'In the margin file',other:'Not in file: party’s other rate for the brand',ebo:'EBO flat 32%',none:'No margin (not in file)'};
+let MGROWS=[];
+function marginMasterHtml(c){
+  const msg=(t,s)=>`<div class="card"><div class="state" style="padding:40px 20px"><div class="t">${t}</div><div>${s}</div></div></div>`;
+  if(!MARGIN)return msg('No party margin file loaded','Open the party margin file with <b>Open file…</b> (or add it to the relay as type “margin”) to see the margin master.');
+  MGROWS=[];
+  c.root.kids.forEach(B=>{if(BRAND&&B.name!==BRAND)return;B.kids.forEach(P=>P.kids.forEach(D=>{
+    const i=MGFN.info(P.name,B.name,D.name);MGROWS.push({party:P.name,brand:B.name,dept:D.name,nsv:D.nsv,cd:i.cd,src:i.src,nr:i.cd==null?null:D.nsv*(1-i.cd)});}));});
+  const ord={none:0,other:1,ebo:2,file:3};
+  MGROWS.sort((a,b)=>ord[a.src]-ord[b.src]||a.party.localeCompare(b.party)||a.brand.localeCompare(b.brand)||a.dept.localeCompare(b.dept));
+  const cnt=k=>MGROWS.filter(r=>r.src===k).length,nsvOf=k=>MGROWS.filter(r=>r.src===k).reduce((s,r)=>s+r.nsv,0);
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Margin master · ${esc(BRAND||'All brands')}</div>
+    <div class="card-s">${esc('FY '+FY+' · '+monthSel().label)} · every Party + Brand + Dept that sold, with the margin (CD %) used. Net Realisation = NSV × (1 − margin), ₹ Lakhs.</div></div>
+    <button class="btn btn-sm" onclick="dlMarginMaster()">⬇ Excel</button></div>
+    <div class="kpis">${['file','other','ebo','none'].map(k=>`<div class="kpi"><div class="k">${esc(MG_SRC[k])}</div><div class="v${k==='none'&&cnt(k)?' red':''}">${cnt(k)}</div><div class="s">${fL(nsvOf(k))} L NSV</div></div>`).join('')}</div>
+    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Party</th><th class="lbl">Brand</th><th class="lbl">Dept</th><th class="n">NSV</th><th class="n">Margin %</th><th class="n">Net Realisation</th><th class="lbl">Margin from</th></tr></thead><tbody>`;
+  MGROWS.forEach(r=>{h+=`<tr><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.brand)}</td><td class="lbl">${esc(r.dept)}</td><td class="n">${fL(r.nsv)}</td><td class="n">${r.cd==null?'–':(r.cd*100).toFixed(2)+'%'}</td><td class="n">${r.nr==null?'–':fL(r.nr)}</td><td class="lbl${r.src==='none'?' badv':''}">${esc(MG_SRC[r.src])}</td></tr>`;});
+  h+=`</tbody></table></div><p class="note" style="margin-top:8px">Rules: the margin file's BRAND cell is brand + dept (TH-SLG = Tommy Hilfiger SLG; SD = Superdry, JC = Juicy Couture). A dept with no line of its own uses the party's other rate for that brand. EBOs get a flat 32%. Store filter and months apply.</p></div>`;
+  // the file as loaded
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Party margin file</div><div class="card-s">${MARGIN.rows.length} lines as read from the file (CD %)</div></div></div>
+    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Party</th><th class="lbl">Brand</th><th class="lbl">Dept</th><th class="n">CD %</th></tr></thead><tbody>${MARGIN.rows.map(([p,b,d,cd])=>`<tr><td class="lbl">${esc(p)}</td><td class="lbl">${esc(b)}</td><td class="lbl">${esc(d)}</td><td class="n">${(cd*100).toFixed(2)}%</td></tr>`).join('')}</tbody></table></div></div>`;
+  return h;
+}
+function dlMarginMaster(){
+  const out=MGROWS.map(r=>({Party:r.party,Brand:r.brand,Dept:r.dept,'NSV (₹L)':+r.nsv.toFixed(3),'Margin %':r.cd==null?'':+(r.cd*100).toFixed(2),'Net Realisation (₹L)':r.nr==null?'':+r.nr.toFixed(3),'Margin from':MG_SRC[r.src]}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Margin master');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(MARGIN.rows.map(([p,b,d,cd])=>({Party:p,Brand:b,Dept:d,'CD %':+(cd*100).toFixed(2)}))),'Margin file');
+  XLSX.writeFile(wb,'BCL_Margin_Master_'+(BRAND?BRAND.replace(/[^A-Za-z0-9]+/g,'_')+'_':'')+'FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
 /* ── BRAND LIST: the first page of Secondary Sale ── */
