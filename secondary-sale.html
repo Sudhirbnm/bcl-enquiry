@@ -342,14 +342,25 @@ const ENGINE=(function(){
     }
     return{rows};
   }
-  // Lookup (party, Item Master brand, dept) -> CD fraction or null. The file's brand is a short code:
-  // it matches the Item Master brand written in full (UCB) or by its initials (TH = TOMMY HILFIGER, JC = JUICY COUTURE).
+  // Lookup (party, Item Master brand, dept) -> CD fraction or null (Sumit, 2026-12-04):
+  //  - the file's brand is a short code: SD = SUPERDRY, TH = TOMMY HILFIGER, JC = JUICY COUTURE, UCB = UCB (else the brand's initials or full name)
+  //  - a dept with no line of its own takes the party's other rate for that brand (the rate most of its lines have)
+  //  - EBOs (party EBO...) get a flat 32% on every brand
+  const BRAND_CODE={SD:'SUPERDRY',TH:'TOMMYHILFIGER',JC:'JUICYCOUTURE'};
+  const EBO_MARGIN=0.32;
   function marginFn(mg){
-    const K=(p,b,d)=>norm(p)+'|'+norm(b)+'|'+norm(d),idx=new Map(),memo=new Map();
-    (mg&&mg.rows||[]).forEach(([p,b,d,cd])=>idx.set(K(p,b,d),cd));
+    const idx=new Map(),byBrand=new Map(),memo=new Map();
+    const bKey=t=>{t=norm(t).toUpperCase();return BRAND_CODE[t]||t;};
     const ini=b=>String(b).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).map(w=>w[0]).join('');
+    (mg&&mg.rows||[]).forEach(([p,b,d,cd])=>{const pb=norm(p)+'|'+bKey(b);idx.set(pb+'|'+norm(d),cd);
+      const m=byBrand.get(pb)||new Map();m.set(cd,(m.get(cd)||0)+1);byBrand.set(pb,m);});
+    const other=pb=>{const m=byBrand.get(pb);if(!m)return null;let best=null,n=-1;m.forEach((c,cd)=>{if(c>n){n=c;best=cd;}});return best;};
     return(p,b,d)=>{const mk=p+'\t'+b+'\t'+d;if(memo.has(mk))return memo.get(mk);
-      let v=idx.get(K(p,b,d));if(v==null)v=idx.get(K(p,ini(b),d));if(v==null)v=null;memo.set(mk,v);return v;};
+      let v=null;const np=norm(p);
+      if(/^ebo/.test(np))v=EBO_MARGIN;
+      else for(const bk of [norm(b).toUpperCase(),ini(b)]){const pb=np+'|'+bk;
+        v=idx.get(pb+'|'+norm(d));if(v==null)v=other(pb);if(v!=null)break;}
+      memo.set(mk,v);return v;};
   }
 
   // ---- Stock (optional): (PARTY) · (Location) · EANCODE · Stock Qty ----
