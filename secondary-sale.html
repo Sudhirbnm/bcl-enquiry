@@ -322,6 +322,49 @@ const ENGINE=(function(){
     return{rows,maxT};
   }
 
+  // ---- Party margin (optional): PARTY · BRAND ("TH-SLG", "JC W-SLG", "UCB-WSLG") · CD % ----
+  // CD % is the margin the party keeps; net realisation to BCL = NSV × (1 − CD %).
+  const MG_BRAND=['brand','branddept','branddepartment','category'];
+  const isMgHdr=h=>colOf(h,SEC_COLS.party)>=0&&colOf(h,MG_BRAND)>=0&&colOf(h,['cd','cdpercent','cdpct'])>=0&&colOf(h,SEC_COLS.ean)<0;
+  function isMargin(XLSX,wb){return !!findHeader(XLSX,wb,isMgHdr,15);}
+  // returns {rows:[[PARTY, brand token, dept token, cd fraction]]}
+  function parseMargin(XLSX,wb){
+    const f=findHeader(XLSX,wb,isMgHdr,15);
+    if(!f)throw new Error('PARTY / BRAND / CD % header not found in the party margin file');
+    const cP=colOf(f.hdr,SEC_COLS.party),cB=colOf(f.hdr,MG_BRAND),cC=colOf(f.hdr,['cd','cdpercent','cdpct']);
+    const ws=f.ws,L=f.L,rows=[];
+    for(let r=f.hr+1;r<=f.rg.e.r;r++){
+      const R=r+1,g=c=>{const cell=ws[L[c]+R];return cell?cell.v:null;};
+      const party=partyKey(g(cP)),bd=txt(g(cB)).toUpperCase(),cd=num(g(cC));
+      if(!party||!bd||cd==null)continue;
+      const m=bd.match(/^([A-Z0-9&]+)[\s\-]+(.+)$/);if(!m)continue;   // "TH-SLG" -> TH + SLG, "JC W-SLG" -> JC + W-SLG
+      rows.push([party,m[1],m[2],cd>1?cd/100:cd]);
+    }
+    return{rows};
+  }
+  // Lookup (party, Item Master brand, dept) -> CD fraction or null (Sumit, 2026-12-04):
+  //  - the file's brand is a short code: SD = SUPERDRY, TH = TOMMY HILFIGER, JC = JUICY COUTURE, UCB = UCB (else the brand's initials or full name)
+  //  - a dept with no line of its own takes the party's other rate for that brand (the rate most of its lines have)
+  //  - EBOs (party EBO...) get a flat 32% on every brand
+  const BRAND_CODE={SD:'SUPERDRY',TH:'TOMMYHILFIGER',JC:'JUICYCOUTURE'};
+  const EBO_MARGIN=0.32;
+  function marginFn(mg){
+    const idx=new Map(),byBrand=new Map(),memo=new Map();
+    const bKey=t=>{t=norm(t).toUpperCase();return BRAND_CODE[t]||t;};
+    const ini=b=>String(b).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).map(w=>w[0]).join('');
+    // other rate: the rate most of the party's lines for that brand have; on a tie, a non-apparel line, then the first in the file
+    (mg&&mg.rows||[]).forEach(([p,b,d,cd])=>{const pb=norm(p)+'|'+bKey(b);idx.set(pb+'|'+norm(d),cd);
+      const m=byBrand.get(pb)||new Map(),w=norm(d)==='apparel'?1:1.001;m.set(cd,(m.get(cd)||0)+w);byBrand.set(pb,m);});
+    const other=pb=>{const m=byBrand.get(pb);if(!m)return null;let best=null,n=-1;m.forEach((c,cd)=>{if(c>n){n=c;best=cd;}});return best;};
+    const info=(p,b,d)=>{const mk=p+'\t'+b+'\t'+d;if(memo.has(mk))return memo.get(mk);
+      let r={cd:null,src:'none'};const np=norm(p);
+      if(/^ebo/.test(np))r={cd:EBO_MARGIN,src:'ebo'};
+      else for(const bk of [norm(b).toUpperCase(),ini(b)]){const pb=np+'|'+bk,v=idx.get(pb+'|'+norm(d));
+        if(v!=null){r={cd:v,src:'file'};break;}const o=other(pb);if(o!=null){r={cd:o,src:'other'};break;}}
+      memo.set(mk,r);return r;};
+    const f=(p,b,d)=>info(p,b,d).cd;f.info=info;return f;
+  }
+
   // ---- Stock (optional): (PARTY) · (Location) · EANCODE · Stock Qty ----
   const STK_COLS={party:SEC_COLS.party,loc:SEC_COLS.loc,ean:SEC_COLS.ean,
     qty:['stockqty','stock','soh','closingstock','closingqty','stockinhand','qtyinhand','qty']};
@@ -380,7 +423,7 @@ const ENGINE=(function(){
   // opt: {from,to (FY month idx), keep(party,brand,dept)→bool}
   function card(sum,master,stock,opt){
     const mp=(master&&master.map)||{};
-    const mk=name=>({name,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,posQ:new Map(),posN:new Map(),lyN:new Map(),pmQ:new Map(),lyPmQ:new Map(),pos:0,ly:0,pm:0,lyPm:0,kids:new Map()});
+    const mk=name=>({name,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,nr:0,nsvMg:0,posQ:new Map(),posN:new Map(),lyN:new Map(),pmQ:new Map(),lyPmQ:new Map(),pos:0,ly:0,pm:0,lyPm:0,kids:new Map()});
     const only=opt.only||null;   // LTL: only these POS (Party + Location), in both years
     const root=mk('Grand Total');const unm={};
     const node=(p,b,d)=>{
@@ -399,8 +442,8 @@ const ENGINE=(function(){
       if(only&&!only.has(ok))continue;
       if(opt.ltlFrom&&mi<(opt.ltlFrom.get(ok)||0))continue;   // LTL: only months from the store's LTL start
       if(opt.keep&&!opt.keep(party,brand,dept))continue;
-      const mrpV=mrp*qty/1e5;
-      node(party,brand,dept).forEach(n=>{n.qty+=qty;n.nsv+=nsv;if(mrp>0){n.mrp+=mrpV;n.nsvM+=nsv;}n.posQ.set(pk,(n.posQ.get(pk)||0)+qty);n.posN.set(pk,(n.posN.get(pk)||0)+nsv);const pm=pk+'\t'+mi;n.pmQ.set(pm,(n.pmQ.get(pm)||0)+qty);});
+      const mrpV=mrp*qty/1e5,mg=opt.margin?opt.margin(party,brand,dept):null;
+      node(party,brand,dept).forEach(n=>{n.qty+=qty;n.nsv+=nsv;if(mg!=null){n.nr+=nsv*(1-mg);n.nsvMg+=nsv;}if(mrp>0){n.mrp+=mrpV;n.nsvM+=nsv;}n.posQ.set(pk,(n.posQ.get(pk)||0)+qty);n.posN.set(pk,(n.posN.get(pk)||0)+nsv);const pm=pk+'\t'+mi;n.pmQ.set(pm,(n.pmQ.get(pm)||0)+qty);});
       if(!m){const u=unm[ean]||(unm[ean]={EAN:ean,Parties:new Set(),Qty:0,NSV:0});u.Parties.add(party);u.Qty+=qty;u.NSV+=nsv;}
     }
     // last year, same months and (in the latest month) the same days: GOLY.
@@ -586,7 +629,7 @@ const ENGINE=(function(){
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{isSecondary,parseSecondary,isStock,parseStock,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,
+  return{isSecondary,parseSecondary,isStock,parseStock,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -609,12 +652,12 @@ const brandOK=b=>!ALLOWED||ALLOWED.has(String(b).toUpperCase());
 // HOME = the brand list; BRAND '' = all brands, else one brand; VIEW = the report tab
 const hashGet=k=>{try{const m=location.hash.match(new RegExp('[#&]'+k+'=([^&]*)'));return m?decodeURIComponent(m[1]):null;}catch(e){return null;}};
 let BRAND=(()=>{const b=hashGet('brand');return b&&b!=='all'?b:'';})(),HOME=hashGet('brand')==null,BRANDS=[];
-const VIEWS=[['sum','Summary'],['pos','POS performance'],['cat','Category'],['style','Style'],['zone','Zone'],['ana','vs Last year']];
+const VIEWS=[['sum','Summary'],['pos','POS performance'],['cat','Category'],['style','Style'],['zone','Zone'],['mg','Margin master'],['ana','vs Last year']];
 let VIEW=(()=>{const v=hashGet('v');return VIEWS.some(x=>x[0]===v)?v:'sum';})();
 let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
 const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos,day]]
 const UPTO={};         // FY → last sale date
-let MASTER=null,STOCK=null,LAST=null;
+let MASTER=null,STOCK=null,LAST=null,MARGIN=null,MGFN=null;   // MARGIN: party margin file (CD % by Party + Brand + Dept)
 
 /* ── saved copies (IndexedDB) — a file is only downloaded again when it changes in Dropbox ── */
 const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v5:';
@@ -673,7 +716,7 @@ async function loadAll(refresh){
     else{
       USE_SAVED=false;   // no saved file list yet: this first load comes from Dropbox
       const list=await relay({action:'list'});
-      FILES=(list.files||[]).filter(f=>['secondary','master','stock'].includes(f.type)).map(f=>({...f,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
+      FILES=(list.files||[]).filter(f=>['secondary','master','stock','margin'].includes(f.type)).map(f=>({...f,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
       if(!FILES.some(f=>f.type==='master')&&BUYING_RELAY){
         const bl=await relay({action:'list'},BUYING_RELAY);
         const m=(bl.files||[]).find(f=>f.type==='master');
@@ -687,6 +730,7 @@ async function loadAll(refresh){
     if(!FY||!secs.some(f=>f.fy===FY))FY=secs[0].fy;
     const want=FILES.filter(f=>f.type!=='secondary'||f.fy===FY||(refresh&&SUM[f.fy])).sort((a,b)=>(a.type==='secondary'?0:a.type==='stock'?1:2)-(b.type==='secondary'?0:b.type==='stock'?1:2));
     await fetchFiles(want,!had);
+    if(!MARGIN){const m=await cacheGet(CACHE_VER+'margin-local');if(m)setMargin(m.data);}   // opened from this computer earlier
     if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});if(had)toast('✓ Latest data from Dropbox loaded');}
     else{const t=await savedInfo();toast(t?'Saved data from '+fmtWhen(t)+'. Press Refresh for the latest from Dropbox.':'Showing saved data. Press Refresh for the latest from Dropbox.');}
     SRC='Dropbox';
@@ -702,12 +746,17 @@ async function fetchFiles(files,showRows){
   if(showRows)ldRows(files);
   const checks=files.map((f,i)=>checkFile(f,i));checks.forEach(p=>p.catch(()=>{}));
   const stale=[];
-  for(let i=0;i<files.length;i++){const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
+  for(let i=0;i<files.length;i++){
+    // the margin file is optional: if it can't be read, the report still opens without Net Realisation
+    if(files[i].type==='margin'){try{const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
+      catch(e){console.error(e);ldRow(i,'Couldn’t read: '+e.message,'warn');toast('⚠ Party margin file not read: '+e.message);}continue;}
+    const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
   if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
 }
 function store(g){
   if(g.type==='master')MASTER=g.data;
   else if(g.type==='stock')STOCK=g.data;
+  else if(g.type==='margin')setMargin(g.data);
   else{SUM[g.fy]=g.data.sum;UPTO[g.fy]=g.data.maxT;}
 }
 async function checkFile(f,i){
@@ -734,6 +783,7 @@ async function readFile(f,i,res){
 function parseAny(wb,type){
   if(type==='master'){const m=ENGINE.parseMaster(XLSX,wb);if(m.missing.length)console.warn('Item Master columns not found:',m.missing);return m;}
   if(type==='stock')return ENGINE.parseStock(XLSX,wb);
+  if(type==='margin')return ENGINE.parseMargin(XLSX,wb);
   const s=ENGINE.parseSecondary(XLSX,wb);
   return{sum:ENGINE.summarise(s.rows),maxT:s.maxT};
 }
@@ -762,10 +812,12 @@ async function openFiles(ev){
         SUM[fy]=ENGINE.summarise(s.rows);UPTO[fy]=s.maxT;FY=fy;
         if(!FILES.some(x=>x.type==='secondary'&&x.fy===fy))FILES.push({name:f.name,type:'secondary',fy});
       }else if(ENGINE.isStock(XLSX,wb)){STOCK=ENGINE.parseStock(XLSX,wb);}
+      else if(ENGINE.isMargin(XLSX,wb)){setMargin(ENGINE.parseMargin(XLSX,wb));await cachePut(CACHE_VER+'margin-local',{version:'local',data:MARGIN,savedAt:Date.now()});toast('✓ Party margin read: '+MARGIN.rows.length+' Party + Brand lines');}
       else{MASTER=ENGINE.parseMaster(XLSX,wb);await cachePut(CACHE_VER+'master',{version:'local',data:MASTER,savedAt:Date.now()});}
       SRC=f.name;
     }
     if(!MASTER){const m=await cacheGet(CACHE_VER+'master');if(m)MASTER=m.data;}
+    if(!MARGIN){const m=await cacheGet(CACHE_VER+'margin-local');if(m)setMargin(m.data);}
     if(!Object.keys(SUM).length){stateMsg('Now open a Secondary Billing file','Item Master'+(STOCK?' and stock':'')+' read ✓. Open a Secondary Billing file next.',false);return;}
     if(!MASTER)toast('⚠ No Item Master yet: Brand and Dept show as Unmapped. Open the Item Master too.');
     build(!!LAST);
@@ -905,6 +957,11 @@ const fR=x=>x==null?'–':Math.round(x).toLocaleString('en-IN');
 
 // POS status from a POS master (to come): return 'closed' or 'open' for a Party + Location key ("PARTY\tLOCATION"), or null to use the 30-day rule
 let POS_STATUS=null;
+function setMargin(m){MARGIN=m;MGFN=m?ENGINE.marginFn(m):null;}
+// Net realisation to BCL = NSV × (1 − party margin); margin % shown is NSV-weighted over the lines that have a margin
+const mgOf=n=>n.nsvMg>0?1-n.nr/n.nsvMg:null;
+const NR_TH='<th title="Party margin (CD %) from the party margin file, by Party + Brand + Dept, weighted by NSV">Margin%</th><th title="Net realisation to BCL = NSV × (1 − margin). Lines with no margin in the file are left out (see Data Check).">Net Realisation</th>';
+const nrCells=n=>`<td>${fP(mgOf(n))}</td><td>${n.nsvMg>0?fL(n.nr)+(n.nsvMg<n.nsv-1e-9?'<span class="sg" title="Part of this NSV has no margin in the file">*</span>':''):'–'}</td>`;
 let ONLY=null;
 function compute(){
   const {from:f,to:t,months}=monthSel();
@@ -919,7 +976,7 @@ function compute(){
   }
   ONLY=only;
   // Closed view: this year's sale (until they stopped) next to last year's on the same days, incl. stores that sold only last year
-  const c=ENGINE.card(SUM[FY],MASTER,only?null:STOCK,{from:f,to:t,months,keep:keepFn(),ly,cut,only,lyNodes:!!only&&modes.includes('Closed'),ltlFrom:only&&modes.includes('LTL')?only.from:null});
+  const c=ENGINE.card(SUM[FY],MASTER,only?null:STOCK,{from:f,to:t,months,margin:MGFN,keep:keepFn(),ly,cut,only,lyNodes:!!only&&modes.includes('Closed'),ltlFrom:only&&modes.includes('LTL')?only.from:null});
   c.ltl=only?modes.join(' + '):'';return c;
 }
 function keepFn(){
@@ -1002,13 +1059,14 @@ function render(){
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
     <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale / POS (₹L/month)</div><div class="v">${fL2(spp(R))}</div><div class="s">${c.hasLY&&sppLY(R)?`GOLY <span class="${gCls(spp(R)/sppLY(R)-1)}">${fG(spp(R)/sppLY(R)-1)}</span> · `:''}${fQ(R.pm)} POS-months</div></div>
+    ${MARGIN?`<div class="kpi"><div class="k">Net Realisation (₹ Lakhs)</div><div class="v">${fL(R.nr)}</div><div class="s">margin ${fP(mgOf(R))}${R.nsvMg<R.nsv-1e-9&&R.nsv>0?' · on '+fP(R.nsvMg/R.nsv)+' of NSV':''}</div></div>`:''}
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(R.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
     <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="pos">Active POS</th><th class="tree">Brand / Party / Dept</th>
-    ${c.closed?'<th>LY Sale Qty.</th><th>LY NSV</th>':'<th>Sale Qty.</th><th>NSV</th>'+LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${SPP_TH(c)}</tr></thead><tbody>`;
-  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>${sppCell(c,n)}`;
+    ${c.closed?'<th>LY Sale Qty.</th><th>LY NSV</th>':'<th>Sale Qty.</th><th>NSV</th>'+LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${SPP_TH(c)}${MARGIN?NR_TH:''}</tr></thead><tbody>`;
+  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>${sppCell(c,n)}${MARGIN?nrCells(n):''}`;
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
   const row=(cls,key,open,n,lbl,path)=>`<tr class="${cls}"${key!=null?` data-k="${esc(key)}" onclick="toggleRow(this.dataset.k)"`:''}>${posTd(n,path||lbl)}<td class="tree">${key!=null?`<span class="xp">${open?'▾':'▸'}</span>`:''}${esc(lbl)}</td>${nums(n)}</tr>`;
   byNsv(R).forEach(B=>{
@@ -1142,13 +1200,14 @@ function renderBrand(c){
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(B))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(B))}</div><div class="s">NSV per piece</div></div>
     <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale / POS (₹L/month)</div><div class="v">${fL2(spp(B))}</div><div class="s">${c.hasLY&&sppLY(B)?`GOLY <span class="${gCls(spp(B)/sppLY(B)-1)}">${fG(spp(B)/sppLY(B)-1)}</span> · `:''}${fQ(B.pm)} POS-months</div></div>
+    ${MARGIN?`<div class="kpi"><div class="k">Net Realisation (₹ Lakhs)</div><div class="v">${fL(B.nr)}</div><div class="s">margin ${fP(mgOf(B))}${B.nsvMg<B.nsv-1e-9&&B.nsv>0?' · on '+fP(B.nsvMg/B.nsv)+' of NSV':''}</div></div>`:''}
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(B.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale · ${esc(BRAND)}${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
     <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="pos">Active POS</th><th class="tree">Party / Dept</th>
-    ${c.closed?'<th>LY Sale Qty.</th><th>LY NSV</th>':'<th>Sale Qty.</th><th>NSV</th>'+LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${SPP_TH(c)}</tr></thead><tbody>`;
-  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>${sppCell(c,n)}`;
+    ${c.closed?'<th>LY Sale Qty.</th><th>LY NSV</th>':'<th>Sale Qty.</th><th>NSV</th>'+LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${SPP_TH(c)}${MARGIN?NR_TH:''}</tr></thead><tbody>`;
+  const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>${sppCell(c,n)}${MARGIN?nrCells(n):''}`;
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv||String(a.name).localeCompare(String(b.name)));
   byNsv(B).forEach(P=>{
     const kp='p\t'+BRAND+'\t'+P.name,op=isOpen(kp,2);
@@ -1176,8 +1235,40 @@ function renderView(c){
   else if(VIEW==='cat')h=catHtml(c,path)||msg('No category data','The Item Master has no Category column, or nothing sold for these filters.');
   else if(VIEW==='style')h=styleHtml(c,path)||msg('No style data','The Item Master has no Style column, or nothing sold for these filters.');
   else if(VIEW==='zone')h=msg('Zone view is coming','It needs the POS list with Party, Location and Zone (the POS master). Once that is shared, this tab will show zone-wise performance and key highlights.');
+  else if(VIEW==='mg')h=marginMasterHtml(c);
   else if(VIEW==='ana')h=analysisHtml();
   document.getElementById('view').innerHTML=h;
+}
+
+/* ── MARGIN MASTER: the margin used for every Party + Brand + Dept that sold, and where it came from ── */
+const MG_SRC={file:'In the margin file',other:'Not in file: party’s other rate for the brand',ebo:'EBO flat 32%',none:'No margin (not in file)'};
+let MGROWS=[];
+function marginMasterHtml(c){
+  const msg=(t,s)=>`<div class="card"><div class="state" style="padding:40px 20px"><div class="t">${t}</div><div>${s}</div></div></div>`;
+  if(!MARGIN)return msg('No party margin file loaded','Open the party margin file with <b>Open file…</b> (or add it to the relay as type “margin”) to see the margin master.');
+  MGROWS=[];
+  c.root.kids.forEach(B=>{if(BRAND&&B.name!==BRAND)return;B.kids.forEach(P=>P.kids.forEach(D=>{
+    const i=MGFN.info(P.name,B.name,D.name);MGROWS.push({party:P.name,brand:B.name,dept:D.name,nsv:D.nsv,cd:i.cd,src:i.src,nr:i.cd==null?null:D.nsv*(1-i.cd)});}));});
+  const ord={none:0,other:1,ebo:2,file:3};
+  MGROWS.sort((a,b)=>ord[a.src]-ord[b.src]||a.party.localeCompare(b.party)||a.brand.localeCompare(b.brand)||a.dept.localeCompare(b.dept));
+  const cnt=k=>MGROWS.filter(r=>r.src===k).length,nsvOf=k=>MGROWS.filter(r=>r.src===k).reduce((s,r)=>s+r.nsv,0);
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Margin master · ${esc(BRAND||'All brands')}</div>
+    <div class="card-s">${esc('FY '+FY+' · '+monthSel().label)} · every Party + Brand + Dept that sold, with the margin (CD %) used. Net Realisation = NSV × (1 − margin), ₹ Lakhs.</div></div>
+    <button class="btn btn-sm" onclick="dlMarginMaster()">⬇ Excel</button></div>
+    <div class="kpis">${['file','other','ebo','none'].map(k=>`<div class="kpi"><div class="k">${esc(MG_SRC[k])}</div><div class="v${k==='none'&&cnt(k)?' red':''}">${cnt(k)}</div><div class="s">${fL(nsvOf(k))} L NSV</div></div>`).join('')}</div>
+    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Party</th><th class="lbl">Brand</th><th class="lbl">Dept</th><th class="n">NSV</th><th class="n">Margin %</th><th class="n">Net Realisation</th><th class="lbl">Margin from</th></tr></thead><tbody>`;
+  MGROWS.forEach(r=>{h+=`<tr><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.brand)}</td><td class="lbl">${esc(r.dept)}</td><td class="n">${fL(r.nsv)}</td><td class="n">${r.cd==null?'–':(r.cd*100).toFixed(2)+'%'}</td><td class="n">${r.nr==null?'–':fL(r.nr)}</td><td class="lbl${r.src==='none'?' badv':''}">${esc(MG_SRC[r.src])}</td></tr>`;});
+  h+=`</tbody></table></div><p class="note" style="margin-top:8px">Rules: the margin file's BRAND cell is brand + dept (TH-SLG = Tommy Hilfiger SLG; SD = Superdry, JC = Juicy Couture). A dept with no line of its own uses the party's other rate for that brand. EBOs get a flat 32%. Store filter and months apply.</p></div>`;
+  // the file as loaded
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Party margin file</div><div class="card-s">${MARGIN.rows.length} lines as read from the file (CD %)</div></div></div>
+    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Party</th><th class="lbl">Brand</th><th class="lbl">Dept</th><th class="n">CD %</th></tr></thead><tbody>${MARGIN.rows.map(([p,b,d,cd])=>`<tr><td class="lbl">${esc(p)}</td><td class="lbl">${esc(b)}</td><td class="lbl">${esc(d)}</td><td class="n">${(cd*100).toFixed(2)}%</td></tr>`).join('')}</tbody></table></div></div>`;
+  return h;
+}
+function dlMarginMaster(){
+  const out=MGROWS.map(r=>({Party:r.party,Brand:r.brand,Dept:r.dept,'NSV (₹L)':+r.nsv.toFixed(3),'Margin %':r.cd==null?'':+(r.cd*100).toFixed(2),'Net Realisation (₹L)':r.nr==null?'':+r.nr.toFixed(3),'Margin from':MG_SRC[r.src]}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Margin master');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(MARGIN.rows.map(([p,b,d,cd])=>({Party:p,Brand:b,Dept:d,'CD %':+(cd*100).toFixed(2)}))),'Margin file');
+  XLSX.writeFile(wb,'BCL_Margin_Master_'+(BRAND?BRAND.replace(/[^A-Za-z0-9]+/g,'_')+'_':'')+'FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
 /* ── BRAND LIST: the first page of Secondary Sale ── */
@@ -1320,8 +1411,27 @@ function renderCheck(c){
     if(U.length>500)h+=`<p class="note">Showing the top 500 by NSV. The Excel has all ${U.length}.</p>`;
   }
   h+=`</div>`;
+  h+=marginCheckHtml(c);
   document.getElementById('view').innerHTML=h;
 }
+// Party + Brand + Dept lines that sold in the period but have no margin in the party margin file
+let MGMISS=[];
+function marginCheckHtml(c){
+  MGMISS=[];
+  c.root.kids.forEach(B=>B.kids.forEach(P=>P.kids.forEach(D=>{const v=D.nsv-D.nsvMg;if(Math.abs(v)>1e-9)MGMISS.push({Party:P.name,Brand:B.name,Dept:D.name,NSV:v});})));
+  MGMISS.sort((a,b)=>b.NSV-a.NSV);
+  const tot=c.root.nsv,miss=MGMISS.reduce((s,x)=>s+x.NSV,0);
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Party margin — lines not in the margin file</div>
+    <div class="card-s">${!MARGIN?'No party margin file loaded yet. Open it with <b>Open file…</b> (or add it to the relay as type “margin”) to see Net Realisation.':MGMISS.length?MGMISS.length+' Party + Brand + Dept line(s), '+fL(miss)+' L NSV ('+fP(tot?miss/tot:0)+' of NSV), have no margin, so they are left out of Net Realisation.':'Every Party + Brand + Dept line has a margin ✓'}</div></div>
+    ${MARGIN&&MGMISS.length?'<button class="btn btn-sm" onclick="dlMgMiss()">⬇ Excel</button>':''}</div>`;
+  if(MARGIN&&MGMISS.length){
+    h+=`<div class="tw"><table class="rep dt"><thead><tr><th>Party</th><th>Brand</th><th>Dept</th><th class="n">NSV ₹L</th></tr></thead><tbody>`;
+    MGMISS.slice(0,300).forEach(x=>{h+=`<tr><td>${esc(x.Party)}</td><td>${esc(x.Brand)}</td><td>${esc(x.Dept)}</td><td class="n">${fL(x.NSV)}</td></tr>`;});
+    h+=`</tbody></table></div>`;
+  }
+  return h+`</div>`;
+}
+function dlMgMiss(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(MGMISS.map(x=>({...x,NSV:+x.NSV.toFixed(3)}))),'No margin');XLSX.writeFile(wb,'BCL_No_Party_Margin_FY'+FY+'.xlsx');}
 
 /* ── DOWNLOADS ── */
 function downloadCard(){
@@ -1332,6 +1442,7 @@ function downloadCard(){
     Object.assign(o,{[cl+'Sale Qty.']:Math.round(n.qty),[cl+'NSV (₹L)']:+n.nsv.toFixed(2),
       ...(LAST.hasLY?{'LY NSV (₹L)':+n.ly.toFixed(2),'GOLY %':gOf(n)==null?'':+(gOf(n)*100).toFixed(1)}:{}),...(STOCK?{'Stock Qty.':Math.round(n.stk)}:{}),
       'Disc%':ENGINE.disc(n)==null?'':+(ENGINE.disc(n)*100).toFixed(1),'NSV ASP (₹)':ENGINE.asp(n)==null?'':Math.round(ENGINE.asp(n)),
+      ...(MARGIN?{'Margin %':mgOf(n)==null?'':+(mgOf(n)*100).toFixed(2),'Net Realisation (₹L)':n.nsvMg>0?+n.nr.toFixed(3):'','NSV with no margin (₹L)':+(n.nsv-n.nsvMg).toFixed(3)}:{}),
       'POS-months':n.pm,[cl+'Sale / POS (₹L/month)']:spp(n)==null?'':+spp(n).toFixed(3),
       ...(LAST.hasLY?{'LY Sale / POS (₹L/month)':sppLY(n)==null?'':+sppLY(n).toFixed(3),'Sale / POS GOLY %':spp(n)!=null&&sppLY(n)?+((spp(n)/sppLY(n)-1)*100).toFixed(1):''}:{})});out.push(o);};
   const byNsv=n=>[...n.kids.values()].sort((a,b)=>b.nsv-a.nsv);
