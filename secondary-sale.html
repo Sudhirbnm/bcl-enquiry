@@ -444,7 +444,7 @@ const ENGINE=(function(){
   // opt: {from,to (FY month idx), keep(party,brand,dept)→bool}
   function card(sum,master,stock,opt){
     const mp=(master&&master.map)||{};
-    const mk=name=>({name,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,nr:0,nsvMg:0,cost:0,nsvC:0,gp:0,gpNR:0,posQ:new Map(),posN:new Map(),lyN:new Map(),pmQ:new Map(),lyPmQ:new Map(),pos:0,ly:0,pm:0,lyPm:0,kids:new Map()});
+    const mk=name=>({name,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,nr:0,nsvMg:0,cost:0,nsvC:0,gp:0,gpNR:0,posQ:new Map(),posN:new Map(),posG:new Map(),lyN:new Map(),pmQ:new Map(),lyPmQ:new Map(),pos:0,ly:0,pm:0,lyPm:0,kids:new Map()});
     const only=opt.only||null;   // LTL: only these POS (Party + Location), in both years
     const root=mk('Grand Total');const unm={},noc={};
     const node=(p,b,d)=>{
@@ -467,7 +467,7 @@ const ENGINE=(function(){
       const rt=opt.cost?opt.cost[ean]:null,cv=rt!=null?qty*rt/1e5:null;   // purchase cost, ₹ Lakhs
       if(opt.cost&&rt==null){const u=noc[ean]||(noc[ean]={EAN:ean,Brand:brand,Dept:dept,Qty:0,NSV:0});u.Qty+=qty;u.NSV+=nsv;}
       node(party,brand,dept).forEach(n=>{n.qty+=qty;n.nsv+=nsv;if(mg!=null){n.nr+=nsv*(1-mg);n.nsvMg+=nsv;}
-        if(cv!=null){n.cost+=cv;n.nsvC+=nsv;if(mg!=null){const r=nsv*(1-mg);n.gp+=r-cv;n.gpNR+=r;}}if(mrp>0){n.mrp+=mrpV;n.nsvM+=nsv;}n.posQ.set(pk,(n.posQ.get(pk)||0)+qty);n.posN.set(pk,(n.posN.get(pk)||0)+nsv);const pm=pk+'\t'+mi;n.pmQ.set(pm,(n.pmQ.get(pm)||0)+qty);});
+        if(cv!=null){n.cost+=cv;n.nsvC+=nsv;if(mg!=null){const r=nsv*(1-mg);n.gp+=r-cv;n.gpNR+=r;const g=n.posG.get(pk)||[0,0];g[0]+=r-cv;g[1]+=r;n.posG.set(pk,g);}}if(mrp>0){n.mrp+=mrpV;n.nsvM+=nsv;}n.posQ.set(pk,(n.posQ.get(pk)||0)+qty);n.posN.set(pk,(n.posN.get(pk)||0)+nsv);const pm=pk+'\t'+mi;n.pmQ.set(pm,(n.pmQ.get(pm)||0)+qty);});
       if(!m){const u=unm[ean]||(unm[ean]={EAN:ean,Parties:new Set(),Qty:0,NSV:0});u.Parties.add(party);u.Qty+=qty;u.NSV+=nsv;}
     }
     // last year, same months and (in the latest month) the same days: GOLY.
@@ -507,13 +507,14 @@ const ENGINE=(function(){
     // count the active POS, then drop the per-POS maps
     // active POS (net qty above 0) with their own Sale Qty, NSV and LY NSV, for the store list
     (function fin(n){const mo=new Map();n.pmQ.forEach((q,k)=>{if(q>0){const pk=k.slice(0,k.lastIndexOf('\t'));mo.set(pk,(mo.get(pk)||0)+1);}});
-      const st=[];n.posQ.forEach((q,k)=>{if(q>0)st.push([k,q,n.posN.get(k)||0,n.lyN.get(k)||0,mo.get(k)||0]);});
-      if(opt.lyNodes)n.lyN.forEach((v,k)=>{if(!(n.posQ.get(k)>0)&&v)st.push([k,n.posQ.get(k)||0,n.posN.get(k)||0,v,mo.get(k)||0]);});   // Closed view: stores that sold only last year
+      const G=k=>n.posG.get(k)||[0,0];   // [GP, net realisation] per POS
+      const st=[];n.posQ.forEach((q,k)=>{if(q>0)st.push([k,q,n.posN.get(k)||0,n.lyN.get(k)||0,mo.get(k)||0,...G(k)]);});
+      if(opt.lyNodes)n.lyN.forEach((v,k)=>{if(!(n.posQ.get(k)>0)&&v)st.push([k,n.posQ.get(k)||0,n.posN.get(k)||0,v,mo.get(k)||0,...G(k)]);});   // Closed view: stores that sold only last year
       // lost: POS that sold last year (same days) but have no net sale now (for POS performance)
-      n.lost=[];if(!opt.lyNodes)n.lyN.forEach((v,k)=>{if(!(n.posQ.get(k)>0)&&v>0)n.lost.push([k,n.posQ.get(k)||0,n.posN.get(k)||0,v,mo.get(k)||0]);});
+      n.lost=[];if(!opt.lyNodes)n.lyN.forEach((v,k)=>{if(!(n.posQ.get(k)>0)&&v>0)n.lost.push([k,n.posQ.get(k)||0,n.posN.get(k)||0,v,mo.get(k)||0,...G(k)]);});
       // POS-months: each POS counted once for every month it had a net sale (for Sale per POS)
       let pm=0,lpm=0;n.pmQ.forEach(q=>{if(q>0)pm++;});n.lyPmQ.forEach(q=>{if(q>0)lpm++;});n.pm=pm;n.lyPm=lpm;
-      n.pos=st.length;n.stores=st;delete n.posQ;delete n.posN;delete n.lyN;delete n.pmQ;delete n.lyPmQ;n.kids.forEach(fin);})(root);
+      n.pos=st.length;n.stores=st;delete n.posQ;delete n.posN;delete n.posG;delete n.lyN;delete n.pmQ;delete n.lyPmQ;n.kids.forEach(fin);})(root);
     return{root,hasLY:!!opt.ly,noCost:Object.values(noc).filter(u=>u.Qty||u.NSV).sort((a,b)=>b.NSV-a.NSV),unmapped:Object.values(unm).map(u=>({...u,Parties:[...u.Parties].join(', ')})).sort((a,b)=>b.NSV-a.NSV),stkNoParty};
   }
   // ---- Brand analysis: this year vs the same days last year ----
@@ -529,7 +530,7 @@ const ENGINE=(function(){
     const mk=()=>({qty:0,nsv:0,mrp:0,nsvM:0,posQ:new Map()});
     const side=()=>({tot:mk(),mtd:mk(),party:new Map(),dept:new Map(),month:new Array(12).fill(0)});
     const out={cy:side(),ly:ly?side():null,from,to,cut,hasLY:!!ly};
-    const add=(n,q,v,mrpV,pk)=>{n.qty+=q;n.nsv+=v;if(mrpV>0){n.mrp+=mrpV;n.nsvM+=v;}n.posQ.set(pk,(n.posQ.get(pk)||0)+q);};
+    const add=(n,q,v,mrpV,pk,g)=>{n.qty+=q;n.nsv+=v;if(mrpV>0){n.mrp+=mrpV;n.nsvM+=v;}n.posQ.set(pk,(n.posQ.get(pk)||0)+q);if(g){n.gp=(n.gp||0)+g[0];n.gpNR=(n.gpNR||0)+g[1];}};
     const run=(sum,S)=>{
       for(const r of sum){
         const mi=r[2],dom=r[6]||1;
@@ -539,10 +540,11 @@ const ENGINE=(function(){
         const dept=m?(m[1]||'—'):UNMAPPED;
         if(opt.keep&&!opt.keep(r[0],brand,dept))continue;
         const q=r[3],v=r[4],mrpV=m&&m[2]>0?m[2]*q/1e5:0,pk=r[0]+'\t'+(r[5]||'');
-        add(S.tot,q,v,mrpV,pk);
-        if(mi===cut.mi)add(S.mtd,q,v,mrpV,pk);
-        let P=S.party.get(r[0]);if(!P){P=mk();S.party.set(r[0],P);}add(P,q,v,mrpV,pk);
-        let D=S.dept.get(dept);if(!D){D=mk();S.dept.set(dept,D);}add(D,q,v,mrpV,pk);
+        const gx={};gpAdd(gx,opt,r[0],brand,dept,r[1],q,v);const g=gx.gpNR?[gx.gp,gx.gpNR]:null;
+        add(S.tot,q,v,mrpV,pk,g);
+        if(mi===cut.mi)add(S.mtd,q,v,mrpV,pk,g);
+        let P=S.party.get(r[0]);if(!P){P=mk();S.party.set(r[0],P);}add(P,q,v,mrpV,pk,g);
+        let D=S.dept.get(dept);if(!D){D=mk();S.dept.set(dept,D);}add(D,q,v,mrpV,pk,g);
         S.month[mi]+=v;
       }
     };
@@ -641,19 +643,23 @@ const ENGINE=(function(){
       if(opt.keep&&!opt.keep(r[0],brand,dept))continue;
       const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
       const kn=opt.keyOf?opt.keyOf(m):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
-      if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,pos:new Map(),eans:new Set()};S.set(code,x);}
+      if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,pos:new Map(),eans:new Set()};S.set(code,x);}
       if(isLY){x.ly+=r[4];x.lyQ+=r[3];continue;}
-      x.qty+=r[3];x.nsv+=r[4];x.eans.add(r[1]);if(m&&m[2]>0){x.mrp+=m[2]*r[3]/1e5;x.nsvM+=r[4];}x.pos.set(pk,(x.pos.get(pk)||0)+r[3]);}};
+      x.qty+=r[3];x.nsv+=r[4];x.eans.add(r[1]);gpAdd(x,opt,r[0],brand,dept,r[1],r[3],r[4]);if(m&&m[2]>0){x.mrp+=m[2]*r[3]/1e5;x.nsvM+=r[4];}x.pos.set(pk,(x.pos.get(pk)||0)+r[3]);}};
     run(cy,false);if(ly)run(ly,true);
     const out=[...S.values()].map(x=>{let p=0;x.pos.forEach(q=>{if(q>0)p++;});x.posN=p;x.eanN=x.eans.size;delete x.pos;delete x.eans;return x;});
     return out.sort((a,b)=>b.nsv-a.nsv||a.code.localeCompare(b.code));
   }
+  // GP of one sale line: net realisation (NSV × (1 − party margin)) − Sale Qty × purchase rate; only when both are known
+  function gpAdd(x,opt,party,brand,dept,ean,qty,nsv){
+    if(!opt.margin||!opt.cost)return;const rt=opt.cost[ean];if(rt==null)return;x.nsvC=(x.nsvC||0)+nsv;
+    const mg=opt.margin(party,brand,dept);if(mg==null)return;const r=nsv*(1-mg);x.gp=(x.gp||0)+r-qty*rt/1e5;x.gpNR=(x.gpNR||0)+r;}
   function growth(c,l){return l>0?c/l-1:null;}
 
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,
+  return{gpAdd,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -1023,6 +1029,11 @@ const nrCells=n=>`<td>${fP(mgOf(n))}</td><td>${n.nsvMg>0?fL(n.nr)+(n.nsvMg<n.nsv
 const costSrc=()=>{const n=Object.keys(COSTS);return n.length===1?n[0]:n.length?n.length+' purchase files ('+n.join(', ')+')':'the Purchase report';};
 // GP = Net Realisation − purchase cost (GRN-qty-weighted average rate per EAN × Sale Qty); royalty not deducted yet
 const gpPct=n=>n.gpNR>0?n.gp/n.gpNR:null;
+const HAS_GP=()=>!!(COST&&MARGIN);
+const GP2_TH=()=>HAS_GP()?'<th title="GP = Net Realisation − COGS (purchase rate × Sale Qty); no royalty yet">GP</th><th title="GP% = GP ÷ Net Realisation">GP%</th>':'';
+const gp2=(gp,nr,cls)=>HAS_GP()?`<td${cls?` class="${cls}"`:''}><span class="${gp<0?'down':''}">${nr?fL(gp):'–'}</span></td><td${cls?` class="${cls}"`:''}><span class="${gp<0?'down':''}">${nr>0?fP(gp/nr):'–'}</span></td>`:'';
+const gpXl=(gp,nr)=>HAS_GP()?{'GP (₹L)':nr?+gp.toFixed(3):'','GP %':nr>0?+(gp/nr*100).toFixed(1):''}:{};
+const gpOpt=()=>HAS_GP()?{margin:MGFN,cost:COST}:{};
 // COGS (Sale Qty × purchase rate from the Purchase report) is used inside GP only; it is not shown as a column
 const GP_TH=()=>'<th title="GP = Net Realisation − COGS, COGS = Sale Qty × GRN-qty-weighted average purchase rate of the EAN in the Purchase report (no royalty yet). Lines missing a margin or a cost are left out.">GP</th><th title="GP% = (Net Realisation − COGS) ÷ Net Realisation">GP%</th>';
 const gpCells=n=>`<td class="${n.gp<0?'down':''}">${n.gpNR?fL(n.gp)+(n.nsvC<n.nsv-1e-9?'<span class="sg" title="Part of this NSV has no purchase cost">*</span>':''):'–'}</td><td class="${n.gp<0?'down':''}">${fP(gpPct(n))}</td>`;
@@ -1075,7 +1086,7 @@ function regNode(n,path){POSREG.push({n,path,c:LAST});return POSREG.length-1;}
 function posTd(n,path){return n.pos?`<td class="pos"><a class="poslink" href="javascript:void 0" onclick="event.stopPropagation();showStores(${regNode(n,path)})" title="See these ${n.pos} stores">${fQ(n.pos)}</a></td>`:`<td class="pos">–</td>`;}
 let STORELIST=null;
 function storeRows(e){
-  return e.n.stores.map(([k,q,v,l,mo])=>{const i=k.indexOf('\t');return{party:k.slice(0,i),loc:k.slice(i+1)||'—',q,v,l,mo};})
+  return e.n.stores.map(([k,q,v,l,mo,gp,nr])=>{const i=k.indexOf('\t');return{party:k.slice(0,i),loc:k.slice(i+1)||'—',q,v,l,mo,gp:gp||0,nr:nr||0};})
     .sort((a,b)=>b.v-a.v||a.party.localeCompare(b.party)||a.loc.localeCompare(b.loc));
 }
 function showStores(id){
@@ -1085,9 +1096,9 @@ function showStores(id){
   let h=`<div class="md-h"><div><div class="card-t">Active POS · ${esc(e.path)}${e.c&&e.c.ltl?' · '+e.c.ltl+' stores':''}</div>
     <div class="card-s">${rows.length.toLocaleString('en-IN')} stores · ${esc(per)} · NSV in ₹ Lakhs</div></div>
     <div><button class="btn btn-sm" onclick="dlStores()">⬇ Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
-    <div class="tw md-b"><table class="rep dt"><thead><tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${e.c&&e.c.closed?'<th class="n">LY Sale Qty.</th><th class="n">LY NSV</th>':'<th class="n">Sale Qty.</th><th class="n">NSV</th>'}<th class="n">Months sold</th><th class="n">Sale / POS (₹L/month)</th>${hasLY?'<th class="n">LY NSV</th><th class="n">GOLY</th>':''}</tr></thead><tbody>`;
+    <div class="tw md-b"><table class="rep dt"><thead><tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${e.c&&e.c.closed?'<th class="n">LY Sale Qty.</th><th class="n">LY NSV</th>':'<th class="n">Sale Qty.</th><th class="n">NSV</th>'}<th class="n">Months sold</th><th class="n">Sale / POS (₹L/month)</th>${hasLY?'<th class="n">LY NSV</th><th class="n">GOLY</th>':''}${GP2_TH().replace(/<th/g,'<th class="n"')}</tr></thead><tbody>`;
   rows.forEach((r,i)=>{const g=r.l>0?r.v/r.l-1:null;
-    h+=`<tr><td class="lbl">${i+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n">${fQ(r.q)}</td><td class="n">${fL(r.v)}</td><td class="n">${r.mo}</td><td class="n">${r.mo?fL2(r.v/r.mo):'–'}</td>${hasLY?`<td class="n">${fL(r.l)}</td><td class="n ${gCls(g)}">${r.l>0?fG(g):'new'}</td>`:''}</tr>`;});
+    h+=`<tr><td class="lbl">${i+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n">${fQ(r.q)}</td><td class="n">${fL(r.v)}</td><td class="n">${r.mo}</td><td class="n">${r.mo?fL2(r.v/r.mo):'–'}</td>${hasLY?`<td class="n">${fL(r.l)}</td><td class="n ${gCls(g)}">${r.l>0?fG(g):'new'}</td>`:''}${gp2(r.gp,r.nr,'n')}</tr>`;});
   h+=`</tbody></table></div>`;
   document.getElementById('mdBox').innerHTML=h;document.getElementById('md').classList.add('on');
 }
@@ -1097,7 +1108,7 @@ function dlStores(){
   const e=STORELIST;if(!e)return;const hasLY=e.c&&e.c.hasLY;
   const cl=e.c&&e.c.closed?'LY ':'';
   const out=storeRows(e).map(r=>({Party:r.party,'Location (POS)':r.loc,[cl+'Sale Qty.']:Math.round(r.q),[cl+'NSV (₹L)']:+r.v.toFixed(3),'Months sold':r.mo,'Sale / POS (₹L/month)':r.mo?+(r.v/r.mo).toFixed(3):'',
-    ...(hasLY?{'LY NSV (₹L)':+r.l.toFixed(3),'GOLY %':r.l>0?+((r.v/r.l-1)*100).toFixed(1):'new'}:{})}));
+    ...(hasLY?{'LY NSV (₹L)':+r.l.toFixed(3),'GOLY %':r.l>0?+((r.v/r.l-1)*100).toFixed(1):'new'}:{}),...gpXl(r.gp,r.nr)}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Active POS');
   XLSX.writeFile(wb,'BCL_Active_POS_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+(e.c&&e.c.ltl?'_'+e.c.ltl:'')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
@@ -1161,18 +1172,18 @@ function posPerfHtml(c,N,path){
     {k:'g0',t:'Growth 0 to +20%',f:s=>s[3]>0&&s[2]>=s[3]&&s[2]/s[3]-1<=0.2,sub:1},
     {k:'d0',t:'Degrowth 0 to −20%',f:s=>s[3]>0&&s[2]<s[3]&&s[2]/s[3]-1>=-0.2,sub:1},
     {k:'d20',t:'Degrowth below −20%',f:s=>s[3]>0&&s[2]/s[3]-1<-0.2,sub:1}];
-  const all=N.stores,grp=f=>{const st=all.filter(f);return{st,pos:st.length,v:st.reduce((a,s)=>a+s[2],0),l:st.reduce((a,s)=>a+s[3],0),mo:st.reduce((a,s)=>a+s[4],0)};};
+  const all=N.stores,grp=f=>{const st=all.filter(f);return{st,pos:st.length,v:st.reduce((a,s)=>a+s[2],0),l:st.reduce((a,s)=>a+s[3],0),mo:st.reduce((a,s)=>a+s[4],0),gp:st.reduce((a,s)=>a+(s[5]||0),0),nr:st.reduce((a,s)=>a+(s[6]||0),0)};};
   const growth=grp(s=>s[3]>0&&s[2]>=s[3]),de=grp(s=>s[3]>0&&s[2]<s[3]),nw=grp(s=>!(s[3]>0));
-  const lostSt=N.lost||[],lost={st:lostSt,pos:lostSt.length,v:0,l:lostSt.reduce((a,s)=>a+s[3],0),mo:0};
+  const lostSt=N.lost||[],lost={st:lostSt,pos:lostSt.length,v:0,l:lostSt.reduce((a,s)=>a+s[3],0),mo:0,gp:0,nr:0};
   const totV=N.nsv||0,totPos=all.length+lostSt.length;
   const line=(cls,t,gp,lbl)=>{const g=gp.l>0?gp.v/gp.l-1:null;
     const id=gp.pos?regNode({stores:gp.st,pos:gp.pos},path+' · '+lbl):null;
     return`<tr class="${cls}"><td class="pos">${gp.pos?`<a class="poslink" href="javascript:void 0" onclick="showStores(${id})" title="See these ${gp.pos} stores">${fQ(gp.pos)}</a>`:'–'}</td><td class="tree">${t}</td>
       <td>${totPos?Math.round(gp.pos/totPos*100)+'%':'–'}</td><td>${fL(gp.v)}</td><td>${fL(gp.l)}</td><td class="${gCls(g)}">${gp.l>0?fG(g):(gp.v>0?'new':'–')}</td>
-      <td>${totV>0?Math.round(gp.v/totV*100)+'%':'–'}</td><td>${gp.mo?fL2(gp.v/gp.mo):'–'}</td></tr>`;};
+      <td>${totV>0?Math.round(gp.v/totV*100)+'%':'–'}</td><td>${gp.mo?fL2(gp.v/gp.mo):'–'}</td>${gp2(gp.gp,gp.nr)}</tr>`;};
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">POS performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">How many POS grew or fell vs last year (same months and days), and what each group sold. NSV in ₹ Lakhs. Click a POS number for the store list.</div></div></div>
-    <div class="tw"><table class="rep"><thead><tr><th>POS</th><th class="lbl">Group</th><th>% of POS</th><th>NSV</th><th>LY NSV</th><th>GOLY</th><th>% of NSV</th><th>Sale / POS (₹L/month)</th></tr></thead><tbody>`;
+    <div class="tw"><table class="rep"><thead><tr><th>POS</th><th class="lbl">Group</th><th>% of POS</th><th>NSV</th><th>LY NSV</th><th>GOLY</th><th>% of NSV</th><th>Sale / POS (₹L/month)</th>${GP2_TH()}</tr></thead><tbody>`;
   h+=line('lb','<b>In growth</b>',growth,'Growth');
   G.slice(0,2).forEach(x=>{h+=line('lp','&nbsp;&nbsp;'+x.t,grp(x.f),x.t);});
   h+=line('lb','<b>In degrowth</b>',de,'Degrowth');
@@ -1190,7 +1201,7 @@ function styleHtml(c,path){
   if(c.closed||!MASTER||!MASTER.map)return'';
   const {from,to,months}=monthSel(),ly=c.hasLY?SUM[lyFY()]:null;
   const hasColor=Object.values(MASTER.map).some(m=>m[7]);
-  const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY};
+  const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY,...gpOpt()};
   const sty=m=>m?((m[4]||m[3]||'(no style)').trim().toUpperCase()):ENGINE.UNMAPPED;
   const st=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m);return[k,k];}});
   const sub=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m),v=m?(hasColor?(m[7]||'(no colour)'):(m[3]||'(no style code)')):'';return[k+'\t'+v,v];}});
@@ -1202,12 +1213,12 @@ function styleHtml(c,path){
   const N=Math.min(20,sold.length),top=sold.slice(0,N),bot=sold.length>N?sold.slice(-Math.min(20,sold.length-N)).reverse():[];
   const cells=(x,showCum,cumV)=>{const g=x.ly>0?x.nsv/x.ly-1:null,d=x.mrp>0?1-x.nsvM/x.mrp:null;
     return`<td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${cumV==null?'':Math.round(cumV*100)+'%'}</td>`:''}
-      <td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td><td>${fP(d)}</td><td>${fQ(x.posN)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>`;};
+      <td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td><td>${fP(d)}</td><td>${fQ(x.posN)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}`;};
   const row=(x,i,showCum)=>{const k='sty\t'+x.code,op=TGL.has(k),ks=(kids.get(x.code)||[]).filter(y=>y.nsv||y.ly);
     let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cum)}</tr>`;
     if(op)ks.forEach(y=>{h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px">${esc(y.name)}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
     return h;};
-  const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th><th>NSV ASP</th></tr></thead>`;
+  const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th><th>NSV ASP</th>${GP2_TH()}</tr></thead>`;
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV · NSV in ₹ Lakhs · click a style for its ${hasColor?'colours':'style codes (the Item Master has no colour column)'}</div></div>
     <div><button class="btn btn-sm" onclick="dlStyles()">⬇ Excel (all styles)</button></div></div>
@@ -1222,7 +1233,7 @@ function styleHtml(c,path){
 function dlStyles(){
   if(!STYLES)return;const tot=STYLES.st.reduce((a,x)=>a+Math.max(0,x.nsv),0);
   const line=x=>({'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'% of NSV':tot?+(x.nsv/tot*100).toFixed(2):'',
-    'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','POS selling':x.posN,'NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):'','EANs sold':x.eanN});
+    'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','POS selling':x.posN,'NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):'',...gpXl(x.gp,x.gpNR),'EANs sold':x.eanN});
   const lv=STYLES.hasColor?'Colour':'Style code';
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.st.map((x,i)=>({'#':i+1,Style:x.name,Brand:x.brand,Dept:x.dept,...line(x)}))),'Styles');
@@ -1235,7 +1246,7 @@ let CATS=null;
 function catHtml(c,path){
   if(c.closed||!MASTER||!MASTER.map)return'';
   const {from,to,months}=monthSel();
-  const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY},ly=c.hasLY?SUM[lyFY()]:null;
+  const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY,...gpOpt()},ly=c.hasLY?SUM[lyFY()]:null;
   const NC='(no category)',cat=m=>m?(m[5]||NC):ENGINE.UNMAPPED;
   const cats=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>[cat(m),'']});
   const subs=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>[cat(m)+'\t'+(m?(m[6]||'—'):'—'),'']});
@@ -1244,15 +1255,15 @@ function catHtml(c,path){
   const tot=shown.reduce((a,x)=>a+Math.max(0,x.nsv),0),lyTot=shown.reduce((a,x)=>a+x.ly,0);CATS={cats:shown,subs,path};
   const row=(x,label,cls,click)=>{const g=x.ly>0?x.nsv/x.ly-1:null,d=x.mrp>0?1-x.nsvM/x.mrp:null;
     return`<tr class="${cls}"${click?` data-k="${esc(click)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(x.posN)}</td><td class="tree">${label}</td><td>${fQ(x.qty)}</td><td>${fL(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>
-      <td>${c.hasLY?fL(x.ly):'…'}</td><td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td><td>${fP(d)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td></tr>`;};
+      <td>${c.hasLY?fL(x.ly):'…'}</td><td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td><td>${fP(d)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}</tr>`;};
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Category performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${shown.length} categories · click a category for its sub-categories · NSV in ₹ Lakhs</div></div>
     <div><button class="btn btn-sm" onclick="dlCats()">⬇ Excel</button></div></div>
-    <div class="tw"><table class="rep"><thead><tr><th>Active POS</th><th class="lbl">Category / Sub-category</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th><th>GOLY</th><th>Disc%</th><th>NSV ASP</th></tr></thead><tbody>`;
+    <div class="tw"><table class="rep"><thead><tr><th>Active POS</th><th class="lbl">Category / Sub-category</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th><th>GOLY</th><th>Disc%</th><th>NSV ASP</th>${GP2_TH()}</tr></thead><tbody>`;
   shown.forEach(x=>{const k='cat\t'+x.code,op=TGL.has(k);
     h+=row(x,`<span class="xp">${op?'▾':'▸'}</span>${esc(x.code)}`,'lb',k);
     if(op)subs.filter(y=>y.code.split('\t')[0]===x.code&&(y.nsv||y.ly)).forEach(y=>{h+=row(y,esc(y.code.split('\t')[1]),'lp',null);});});
-  const T={posN:null,qty:shown.reduce((a,x)=>a+x.qty,0),nsv:shown.reduce((a,x)=>a+x.nsv,0),ly:lyTot,mrp:shown.reduce((a,x)=>a+x.mrp,0),nsvM:shown.reduce((a,x)=>a+x.nsvM,0)};
+  const T={posN:null,qty:shown.reduce((a,x)=>a+x.qty,0),nsv:shown.reduce((a,x)=>a+x.nsv,0),ly:lyTot,mrp:shown.reduce((a,x)=>a+x.mrp,0),nsvM:shown.reduce((a,x)=>a+x.nsvM,0),gp:shown.reduce((a,x)=>a+(x.gp||0),0),gpNR:shown.reduce((a,x)=>a+(x.gpNR||0),0)};
   h+=row(T,'Total','tot',null).replace('<td class="pos">–</td>','<td class="pos"></td>');
   h+=`</tbody></table></div><p class="note" style="margin-top:8px">Category and Sub-category come from the Item Master. Active POS = stores with a net sale of that category. GOLY = NSV vs last year on the same days.</p></div>`;
   return h;
@@ -1260,7 +1271,7 @@ function catHtml(c,path){
 function dlCats(){
   if(!CATS)return;const out=[];
   const line=(x,c,sc)=>({Category:c,'Sub-category':sc,'Active POS':x.posN,'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),
-    'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):''});
+    'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):'',...gpXl(x.gp,x.gpNR)});
   CATS.cats.forEach(x=>{out.push(line(x,x.code,''));CATS.subs.filter(y=>y.code.split('\t')[0]===x.code&&(y.nsv||y.ly)).forEach(y=>out.push(line(y,x.code,y.code.split('\t')[1])));});
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Category');
   XLSX.writeFile(wb,'BCL_Category_Performance_'+CATS.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
@@ -1357,7 +1368,7 @@ function renderHome(c){
   const per='FY '+FY+' · '+monthSel().label;
   const tile=(b,n,cls,lbl)=>`<button class="bcard ${cls}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)"><div class="bn">${esc(lbl)}</div>
     <div class="bv">${fL(n?n.nsv:0)}<span style="font-size:12px;color:var(--muted);font-weight:500"> ₹L</span></div>
-    <div class="bs">${c.hasLY&&n?`GOLY <span class="${gCls(gOf(n))}">${n.ly>0?fG(gOf(n)):(n.nsv>0?'new':'–')}</span> · `:''}${fQ(n?n.pos:0)} POS</div></button>`;
+    <div class="bs">${c.hasLY&&n?`GOLY <span class="${gCls(gOf(n))}">${n.ly>0?fG(gOf(n)):(n.nsv>0?'new':'–')}</span> · `:''}${fQ(n?n.pos:0)} POS${HAS_GP()&&n&&n.gpNR>0?` · GP% <span class="${n.gp<0?'down':''}">${fP(gpPct(n))}</span>`:''}</div></button>`;
   let h=`<div class="home-h"><div class="card-t">Pick a brand</div><div class="card-s">${per}${c.ltl?' · '+c.ltl+' stores':''} · ${c.closed?'LY NSV':'NSV'} in ₹ Lakhs${c.hasLY&&!c.closed?' · GOLY vs last year, same days':''}</div></div><div class="bgrid">`;
   if(BRANDS.length>1)h+=tile('',R,'all',ALLOWED?'All my brands':'All brands');
   BRANDS.forEach(b=>{h+=tile(b,R.kids.get(b),'',b);});
@@ -1390,7 +1401,7 @@ function analysisHtml(){
   }
   const {from,to,months}=monthSel();
   const cut=ENGINE.cutOf(UPTO[FY]);
-  const a=ENGINE.analyse(SUM[FY],SUM[ly],MASTER,{brand:BRAND,from,to,months,cut,keep:keepFn()});
+  const a=ENGINE.analyse(SUM[FY],SUM[ly],MASTER,{brand:BRAND,from,to,months,cut,keep:keepFn(),...gpOpt()});
   const M=ENGINE.FY_MONTHS,C=a.cy.tot,L=a.ly.tot,g=ENGINE.growth;
   const partial=a.to===cut.mi;
   const win=(monthSel().months?monthSel().label:M[a.from]+(a.to!==a.from?' to '+M[a.to]:''))+(partial?' (up to '+cut.dom+' '+M[cut.mi]+')':'');
@@ -1407,6 +1418,9 @@ function analysisHtml(){
   h+=tile('Sale Qty',fQ(C.qty),fG(g(C.qty,L.qty))+' vs LY',g(C.qty,L.qty));
   h+=tile('Disc%',fP(ENGINE.disc(C)),fPP(dDisc)+' vs LY '+fP(ENGINE.disc(L)),dDisc==null?null:-dDisc);
   h+=tile('NSV ASP (₹)',fR(ENGINE.asp(C)),fG(gA)+' vs LY '+fR(ENGINE.asp(L)),gA);
+  if(HAS_GP()){const gc=gpPct(C),gl=gpPct(L),dg=gc!=null&&gl!=null?gc-gl:null;
+    h+=tile('GP (₹ Lakhs)',C.gpNR?fL(C.gp):'–',fG(g(C.gp,L.gp))+' vs LY '+(L.gpNR?fL(L.gp):'–'),g(C.gp,L.gp));
+    h+=tile('GP%',fP(gc),fPP(dg)+' vs LY '+fP(gl),dg);}
   h+=`</div>`;
   // takeaways
   h+=`<div class="ana-sec"><div class="ana-t">Key takeaways</div><ul class="take">${takeaways(a).map(t=>`<li>${t}</li>`).join('')}</ul></div>`;
@@ -1426,8 +1440,8 @@ function rowsOf(a,key){
 }
 function growthTable(a,key,lbl){
   const rows=rowsOf(a,key).sort((x,y)=>y.c.nsv-x.c.nsv||y.l.nsv-x.l.nsv);
-  let h=`<div class="tw"><table class="rep gt"><thead><tr><th class="lbl">${lbl}</th><th>POS</th><th>NSV</th><th>LY NSV</th><th>Growth</th><th>Disc%</th><th>Δ Disc</th></tr></thead><tbody>`;
-  rows.forEach(r=>{h+=`<tr><td class="lbl">${esc(r.k)}</td><td>${fQ(r.c.pos)}</td><td>${fL(r.c.nsv)}</td><td>${fL(r.l.nsv)}</td><td class="${gCls(r.g)}">${r.l.nsv>0?fG(r.g):(r.c.nsv>0?'new':'–')}</td><td>${fP(ENGINE.disc(r.c))}</td><td>${fPP(r.dDisc)}</td></tr>`;});
+  let h=`<div class="tw"><table class="rep gt"><thead><tr><th class="lbl">${lbl}</th><th>POS</th><th>NSV</th><th>LY NSV</th><th>Growth</th><th>Disc%</th><th>Δ Disc</th>${GP2_TH()}</tr></thead><tbody>`;
+  rows.forEach(r=>{h+=`<tr><td class="lbl">${esc(r.k)}</td><td>${fQ(r.c.pos)}</td><td>${fL(r.c.nsv)}</td><td>${fL(r.l.nsv)}</td><td class="${gCls(r.g)}">${r.l.nsv>0?fG(r.g):(r.c.nsv>0?'new':'–')}</td><td>${fP(ENGINE.disc(r.c))}</td><td>${fPP(r.dDisc)}</td>${gp2(r.c.gp||0,r.c.gpNR||0)}</tr>`;});
   return h+`</tbody></table></div>`;
 }
 function monthChart(a){
