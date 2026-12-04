@@ -914,20 +914,37 @@ function build(keep){
   vals.fBrand=new Set([...vals.fBrand].filter(brandOK));
   if(BRAND&&!BRANDS.includes(BRAND)){BRAND='';HOME=true;}
   if(ALLOWED&&BRANDS.length===1){BRAND=BRANDS[0];HOME=false;}   // one brand: open straight on it
-  Object.keys(vals).forEach(id=>{
-    const v=[...vals[id]].sort((a,b)=>a.localeCompare(b));
-    const old=keep&&MS[id];
-    const sel=!old||old.sel.size===old.vals.length?new Set(v):new Set(v.filter(x=>old.sel.has(x)));
-    MS[id]={vals:v,sel};msDraw(id);
-  });
+  setMS('fBrand',vals.fBrand,keep);
+  if(!keep)['fParty','fDept','fCat'].forEach(id=>{delete MS[id];});
+  SCOPE_KEY=null;
   render();
+}
+// one filter's values: keeps what was ticked (a filter on "all" stays on all; nothing left ticked = all)
+function setMS(id,vals,keep){
+  const v=[...vals].sort((a,b)=>a.localeCompare(b));
+  const old=keep&&MS[id];
+  let sel=!old||old.sel.size===0||old.sel.size===old.vals.length?new Set(v):new Set(v.filter(x=>old.sel.has(x)));
+  if(!sel.size)sel=new Set(v);
+  MS[id]={vals:v,sel,emptyAll:true};msDraw(id);
+}
+// Party, Dept and Category list only what the brand on screen sold this year; Category also follows the Dept ticks
+let SCOPE_KEY=null;
+function scopeFilters(){
+  const dSel=MS.fDept&&MS.fDept.sel.size&&MS.fDept.sel.size<MS.fDept.vals.length?[...MS.fDept.sel].sort().join('|'):'';
+  const key=FY+'\t'+BRAND+'\t'+dSel+'\t'+(MASTER?Object.keys(MASTER.map||{}).length:0)+'\t'+SUM[FY].length;
+  if(key===SCOPE_KEY)return;SCOPE_KEY=key;
+  const mp=(MASTER&&MASTER.map)||{},P=new Set(),D=new Set(),C=new Set(),dk=dSel?new Set(dSel.split('|')):null;
+  for(const s of SUM[FY]){const m=mp[s[1]],b=m?(m[0]||'—'):ENGINE.UNMAPPED;
+    if(!brandOK(b)||(BRAND&&b!==BRAND))continue;
+    const d=m?(m[1]||'—'):ENGINE.UNMAPPED;P.add(s[0]);D.add(d);if(!dk||dk.has(d))C.add(catOf(m));}
+  setMS('fParty',P,true);setMS('fDept',D,true);setMS('fCat',C,true);
 }
 
 /* ── MULTI-SELECT FILTERS (tick boxes + Select all) ── */
 const MS={};
 function msLabel(m){
   if(m.sel.size===m.vals.length)return m.allLabel||'All';
-  if(m.sel.size===0)return'None';
+  if(m.sel.size===0)return m.emptyAll?(m.allLabel||'All'):'None';
   if(m.labelFn)return m.labelFn();
   if(m.sel.size===1)return[...m.sel][0];
   if(m.joinLabel||m.vals.length<=3)return[...m.vals].filter(v=>m.sel.has(v)).join(' + ');
@@ -1058,7 +1075,7 @@ function compute(){
 // Item Master CATEGORY of an item (for the Category filter)
 const catOf=m=>m?(m[5]||'(no category)'):ENGINE.UNMAPPED;
 function keepFn(){
-  const act=['fParty','fBrand','fDept','fCat'].filter(id=>MS[id]&&MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
+  const act=['fParty','fBrand','fDept','fCat'].filter(id=>MS[id]&&MS[id].sel.size&&MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
   const S=id=>MS[id].sel;
   return act.length||BRAND||ALLOWED?(p,b,d,m)=>brandOK(b)&&(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d))&&(!act.includes('fCat')||S('fCat').has(catOf(m))):null;
 }
@@ -1119,6 +1136,7 @@ function dlStores(){
 /* ── RENDER ── */
 function render(){
   if(!SUM[FY])return;
+  scopeFilters();
   const c=compute();LAST=c;POSREG=[];
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
