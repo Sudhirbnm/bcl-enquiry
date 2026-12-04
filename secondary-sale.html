@@ -408,7 +408,7 @@ const ENGINE=(function(){
   }
 
   // ---- Item Master: Brand · Department · MRP (the "S." columns are the clean ones) ----
-  const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']],['style',['stylecode','style']],['sname',['stylename']],['cat',['category','revisedcategory']],['subcat',['subcategory']]];
+  const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']],['style',['stylecode','style']],['sname',['stylename']],['cat',['category','revisedcategory']],['subcat',['subcategory']],['color',['scolor','scolour','color','colour','colorname','colourname','shade']]];
   function parseMaster(XLSX,wb){
     const f=findHeader(XLSX,wb,h=>h.indexOf('eancode')>=0,10);
     if(!f)throw new Error('EANCODE header not found in Item Master');
@@ -420,7 +420,7 @@ const ENGINE=(function(){
       const R=r+1,ec=ws[L[eanC]+R];const ean=eanTxt(ec?ec.v:null);
       if(!ean||map[ean])continue;   // first entry of an EAN wins
       const g=i=>{const c=cols[i];if(c<0)return null;const cell=ws[L[c]+R];return cell?cell.v:null;};
-      map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0,txt(g(3)),txt(g(4)),txt(g(5)),txt(g(6))];
+      map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0,txt(g(3)),txt(g(4)),txt(g(5)),txt(g(6)),txt(g(7))];
       n++;
     }
     return{map,count:n,missing};
@@ -684,7 +684,7 @@ const UPTO={};         // FY → last sale date
 let MASTER=null,STOCK=null,LAST=null,MARGIN=null,MGFN=null,COSTS={},COST=null;   // COSTS: GRN file → {e}; COST: ean → ₹ rate   // MARGIN: party margin file (CD % by Party + Brand + Dept)
 
 /* ── saved copies (IndexedDB) — a file is only downloaded again when it changes in Dropbox ── */
-const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v5:';
+const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v6:';
 function idb(){return new Promise((res,rej)=>{
   if(!window.indexedDB)return rej(new Error('No IndexedDB'));
   const q=indexedDB.open(CACHE_DB,1);
@@ -1153,35 +1153,49 @@ function posPerfHtml(c,N,path){
 }
 /* ── STYLE PERFORMANCE: top styles carrying the business, and the bottom styles ── */
 let STYLES=null;
+// Style view: one row per style (Item Master STYLE NAME); click a style for its colours
+// (Item Master COLOR; without a colour column, the style codes under that style)
 function styleHtml(c,path){
   if(c.closed||!MASTER||!MASTER.map)return'';
-  const {from,to,months}=monthSel();
-  const st=ENGINE.styles(SUM[FY],c.hasLY?SUM[lyFY()]:null,MASTER,{from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY});
-  const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,path};
+  const {from,to,months}=monthSel(),ly=c.hasLY?SUM[lyFY()]:null;
+  const hasColor=Object.values(MASTER.map).some(m=>m[7]);
+  const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY};
+  const sty=m=>m?((m[4]||m[3]||'(no style)').trim().toUpperCase()):ENGINE.UNMAPPED;
+  const st=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m);return[k,k];}});
+  const sub=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m),v=m?(hasColor?(m[7]||'(no colour)'):(m[3]||'(no style code)')):'';return[k+'\t'+v,v];}});
+  const kids=new Map();sub.forEach(x=>{const k=x.code.split('\t')[0];if(!kids.has(k))kids.set(k,[]);kids.get(k).push(x);});
+  const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,sub,path,hasColor};
   if(!sold.length)return'';
-  if(!sold.some(x=>x.code!=='(no style code)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE CODE column, so styles can’t be shown.</p></div>`;
+  if(!sold.some(x=>x.code!=='(NO STYLE)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE NAME / STYLE CODE column, so styles can’t be shown.</p></div>`;
   let cum=0,n80=0;sold.forEach(x=>{cum+=x.nsv;x.cum=tot?cum/tot:0;if(x.cum-x.nsv/tot<0.8)n80++;});
   const N=Math.min(20,sold.length),top=sold.slice(0,N),bot=sold.length>N?sold.slice(-Math.min(20,sold.length-N)).reverse():[];
-  const row=(x,i,showCum)=>{const g=x.ly>0?x.nsv/x.ly-1:null,d=x.mrp>0?1-x.nsvM/x.mrp:null;
-    return`<tr><td>${i}</td><td class="lbl">${esc(x.code)}</td><td class="lbl">${esc(x.name)}</td><td class="lbl">${esc(x.dept)}</td><td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${Math.round(x.cum*100)}%</td>`:''}
-      <td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):'new'):'…'}</td><td>${fP(d)}</td><td>${fQ(x.posN)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td></tr>`;};
-  const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style code</th><th class="lbl">Style name</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th><th>NSV ASP</th></tr></thead>`;
+  const cells=(x,showCum,cumV)=>{const g=x.ly>0?x.nsv/x.ly-1:null,d=x.mrp>0?1-x.nsvM/x.mrp:null;
+    return`<td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${cumV==null?'':Math.round(cumV*100)+'%'}</td>`:''}
+      <td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td><td>${fP(d)}</td><td>${fQ(x.posN)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>`;};
+  const row=(x,i,showCum)=>{const k='sty\t'+x.code,op=TGL.has(k),ks=(kids.get(x.code)||[]).filter(y=>y.nsv||y.ly);
+    let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cum)}</tr>`;
+    if(op)ks.forEach(y=>{h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px">${esc(y.name)}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
+    return h;};
+  const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th><th>NSV ASP</th></tr></thead>`;
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV · NSV in ₹ Lakhs</div></div>
+    <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV · NSV in ₹ Lakhs · click a style for its ${hasColor?'colours':'style codes (the Item Master has no colour column)'}</div></div>
     <div><button class="btn btn-sm" onclick="dlStyles()">⬇ Excel (all styles)</button></div></div>
     <div class="card-s" style="margin:6px 0 4px"><b>Top ${N} styles</b> by NSV</div>
-    <div class="tw"><table class="rep">${th(true)}<tbody>${top.map((x,i)=>row(x,i+1,true)).join('')}</tbody></table></div>`;
+    <div class="tw" data-nosort><table class="rep">${th(true)}<tbody>${top.map((x,i)=>row(x,i+1,true)).join('')}</tbody></table></div>`;
   if(bot.length)h+=`<div class="card-s" style="margin:12px 0 4px"><b>Bottom ${bot.length} styles</b> by NSV (styles with a sale; lowest first)</div>
-    <div class="tw"><table class="rep">${th(false)}<tbody>${bot.map((x,i)=>row(x,sold.length-i,false)).join('')}</tbody></table></div>`;
+    <div class="tw" data-nosort><table class="rep">${th(false)}<tbody>${bot.map((x,i)=>row(x,sold.length-i,false)).join('')}</tbody></table></div>`;
   const dead=st.filter(x=>!(x.nsv>0)&&x.ly>0).length;
-  h+=`<p class="note" style="margin-top:8px">${dead?dead.toLocaleString('en-IN')+' styles sold last year (same days) but have no sale now. ':''}Stock position by style will be added once the stock file is connected. The Excel download has every style with LY figures.</p></div>`;
+  h+=`<p class="note" style="margin-top:8px">${dead?dead.toLocaleString('en-IN')+' styles sold last year (same days) but have no sale now. ':''}Stock position by style will be added once the stock file is connected. The Excel download has every style and every ${hasColor?'colour':'style code'} with LY figures.</p></div>`;
   return h;
 }
 function dlStyles(){
   if(!STYLES)return;const tot=STYLES.st.reduce((a,x)=>a+Math.max(0,x.nsv),0);
-  const out=STYLES.st.map((x,i)=>({'#':i+1,'Style code':x.code,'Style name':x.name,Brand:x.brand,Dept:x.dept,'EANs sold':x.eanN,'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'% of NSV':tot?+(x.nsv/tot*100).toFixed(2):'',
-    'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','POS selling':x.posN,'NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):''}));
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Styles');
+  const line=x=>({'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'% of NSV':tot?+(x.nsv/tot*100).toFixed(2):'',
+    'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','POS selling':x.posN,'NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):'','EANs sold':x.eanN});
+  const lv=STYLES.hasColor?'Colour':'Style code';
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.st.map((x,i)=>({'#':i+1,Style:x.name,Brand:x.brand,Dept:x.dept,...line(x)}))),'Styles');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.sub.map(x=>({Style:x.code.split('\t')[0],[lv]:x.name,Brand:x.brand,Dept:x.dept,...line(x)}))),'Style by '+lv.toLowerCase());
   XLSX.writeFile(wb,'BCL_Style_Performance_'+STYLES.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
