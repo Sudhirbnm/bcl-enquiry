@@ -739,15 +739,7 @@ async function loadAll(refresh){
     if(sv&&sv.files&&sv.files.length)FILES=sv.files;
     else{
       USE_SAVED=false;   // no saved file list yet: this first load comes from Dropbox
-      const list=await relay({action:'list'});
-      FILES=(list.files||[]).filter(f=>['secondary','master','stock','margin','purchase'].includes(f.type)).map(f=>({...f,type:f.type==='purchase'?'cost':f.type,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
-      if(BUYING_RELAY){
-        const bl=await relay({action:'list'},BUYING_RELAY);
-        const m=(bl.files||[]).find(f=>f.type==='master');
-        if(m&&!FILES.some(f=>f.type==='master'))FILES.push({...m,fy:'',base:BUYING_RELAY});
-        // cost for GP comes from the Purchase report (relay type "purchase"); the Buying relay's FY GRN files are used only until it is added
-        if(!FILES.some(f=>f.type==='cost'))(bl.files||[]).filter(f=>f.type==='grn').forEach(f=>FILES.push({...f,type:'cost',fy:'',base:BUYING_RELAY}));
-      }
+      FILES=await listFiles();
       await cachePut(CACHE_VER+'list2',{files:FILES,savedAt:Date.now()});
     }
     const secs=FILES.filter(f=>f.type==='secondary'&&f.fy).sort((a,b)=>b.fy.localeCompare(a.fy));
@@ -760,13 +752,50 @@ async function loadAll(refresh){
     if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});if(had)toast('✓ Latest data from Dropbox loaded');}
     else{const t=await savedInfo();toast(t?'Saved data from '+fmtWhen(t)+'. Press Refresh for the latest from Dropbox.':'Showing saved data. Press Refresh for the latest from Dropbox.');}
     SRC='Dropbox';
+    pruneCosts();
     build(had);
+    if(USE_SAVED)setTimeout(checkNewFiles,0);   // opened from saved data: still pick up files newly added to the relay (e.g. margin, purchase)
   }catch(e){
     console.error(e);
     if(had)toast('⚠ Refresh failed: '+e.message);
     else{stateMsg('Couldn’t load the secondary sale data',esc(e.message)+'<br><br><button class="btn btn-primary" onclick="loadAll(true)">Try again</button>',false);document.getElementById('ldRows').innerHTML='';}
   }
   _loading=false;USE_SAVED=true;
+}
+// the relays' file lists → FILES (types: secondary, master, stock, margin, cost)
+async function listFiles(){
+  const list=await relay({action:'list'});
+  const out=(list.files||[]).filter(f=>['secondary','master','stock','margin','purchase'].includes(f.type)).map(f=>({...f,type:f.type==='purchase'?'cost':f.type,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
+  if(BUYING_RELAY){
+    const bl=await relay({action:'list'},BUYING_RELAY);
+    const m=(bl.files||[]).find(f=>f.type==='master');
+    if(m&&!out.some(f=>f.type==='master'))out.push({...m,fy:'',base:BUYING_RELAY});
+    // cost for GP comes from the Purchase report (relay type "purchase"); the Buying relay's FY GRN files are used only until it is added
+    if(!out.some(f=>f.type==='cost'))(bl.files||[]).filter(f=>f.type==='grn').forEach(f=>out.push({...f,type:'cost',fy:'',base:BUYING_RELAY}));
+  }
+  return out;
+}
+// only the cost files in the current list count (e.g. the FY GRN files drop out once the Purchase report is added)
+function pruneCosts(){
+  const keep=new Set(FILES.filter(f=>f.type==='cost').map(f=>f.name));let ch=false;
+  for(const n of Object.keys(COSTS))if(!keep.has(n)){delete COSTS[n];ch=true;}
+  if(ch)COST=Object.keys(COSTS).length?ENGINE.costRates(Object.values(COSTS)):null;
+}
+// saved-data opening: one quick list call; files newly added to the relay are fetched now, without a full Refresh
+async function checkNewFiles(){
+  if(_loading)return;
+  try{
+    const now=await listFiles(),key=f=>f.type+'\t'+f.name;
+    const old=new Set(FILES.map(key)),added=now.filter(f=>!old.has(key(f))),gone=FILES.some(f=>!now.some(n=>key(n)===key(f)));
+    if(!added.length&&!gone)return;
+    _loading=true;
+    FILES=now;await cachePut(CACHE_VER+'list2',{files:FILES,savedAt:Date.now()});
+    const get=added.filter(f=>f.type!=='secondary'||f.fy===FY);
+    if(get.length){toast('New file(s) in Dropbox: '+get.map(f=>f.name).join(', ')+' — loading…');await fetchFiles(get,false);}
+    pruneCosts();build(true);
+    if(get.length)toast('✓ Loaded '+get.map(f=>f.name).join(', '));
+  }catch(e){console.error(e);}
+  finally{_loading=false;}
 }
 async function fetchFiles(files,showRows){
   if(showRows)ldRows(files);
