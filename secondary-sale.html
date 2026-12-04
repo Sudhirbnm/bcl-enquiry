@@ -746,7 +746,11 @@ async function fetchFiles(files,showRows){
   if(showRows)ldRows(files);
   const checks=files.map((f,i)=>checkFile(f,i));checks.forEach(p=>p.catch(()=>{}));
   const stale=[];
-  for(let i=0;i<files.length;i++){const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
+  for(let i=0;i<files.length;i++){
+    // the margin file is optional: if it can't be read, the report still opens without Net Realisation
+    if(files[i].type==='margin'){try{const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
+      catch(e){console.error(e);ldRow(i,'Couldn’t read: '+e.message,'warn');toast('⚠ Party margin file not read: '+e.message);}continue;}
+    const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
   if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
 }
 function store(g){
