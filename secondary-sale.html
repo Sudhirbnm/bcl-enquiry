@@ -1428,15 +1428,23 @@ async function ensureYears(list){
 }
 function yoyHtml(c,path){
   if(!MASTER||!MASTER.map)return'';
-  const fys=yoyYears(),wait=fys.filter(fy=>!SUM[fy]&&LYLOAD[fy]!=='failed');
+  const modes=baseModes(),all=allFYs();
+  // with a store filter, each year's stores are classed against the year before it, so that year's file is needed too
+  const fys=yoyYears(),need=[...new Set(fys.concat(modes.length?fys.map(ENGINE.prevFY).filter(f=>all.includes(f)):[]))],wait=need.filter(fy=>!SUM[fy]&&LYLOAD[fy]!=='failed');
   if(wait.length){ensureYears(wait);return`<div class="card"><div class="state"><div class="spinner"></div><div class="t">Loading FY ${wait.map(esc).join(', ')}…</div><div>Year on year needs every year's billing file. This happens once; after that it opens from saved data.</div></div></div>`;}
   const failed=fys.filter(fy=>!SUM[fy]);let ys=fys.filter(fy=>SUM[fy]);if(!ys.length)return'';
   // the same window in every year, up to the latest day of the newest year shown (a year still running sets the days for all)
   const {from,to,months,label}=monthSel(),cutFY=ys[ys.length-1],cut={...ENGINE.cutOf(UPTO[cutFY]),monthOnly:true};
   // only the month still running is trimmed to the same days; later months count in full in past years (the running year has no sale there yet)
   // the same window in every year: the months picked, and in the latest month only the same days as this year
-  const o={from,to,months,cut,keep:keepFn(),only:ONLY,margin:MGFN||null,...gpOpt()};
-  const by={};ys.forEach(fy=>{by[fy]=new Map();ENGINE.styles(SUM[fy],null,MASTER,{...o,keyOf:m=>[catOf(m),'']}).forEach(x=>by[fy].set(x.code,x));});
+  const o={from,to,months,cut,keep:keepFn(),only:null,margin:MGFN||null,...gpOpt()};
+  // Stores filter (LTL / New / Closed): worked out for each year on its own, against the year before it, with the same rules
+  // as the other tabs (LTL from the first full month after the first sale; Closed = no sale in the last 30 days of that year)
+  const noPrev=modes.length?ys.filter(fy=>!SUM[ENGINE.prevFY(fy)]):[];ys=ys.filter(fy=>!noPrev.includes(fy));if(!ys.length)return'';
+  const onlyOf=fy=>{if(!modes.length)return null;const ly=SUM[ENGINE.prevFY(fy)],cf=fy===cutFY?ENGINE.cutOf(UPTO[fy]):{mi:11,dom:31},s=new Set();
+    modes.forEach(md=>ENGINE.ltlStores(SUM[fy],ly,{from,to,months,cut:cf,mode:md.toLowerCase(),fy,lastT:UPTO[fy],posStatus:POS_STATUS,master:MASTER,keep:o.keep}).forEach(k=>s.add(k)));
+    s.byBrand=!!(MASTER&&MASTER.map);return s;};
+  const by={};ys.forEach(fy=>{by[fy]=new Map();ENGINE.styles(SUM[fy],null,MASTER,{...o,only:onlyOf(fy),keyOf:m=>[catOf(m),'']}).forEach(x=>by[fy].set(x.code,x));});
   // years with no sale for these filters (e.g. before a brand started) are left out
   const empty=ys.filter(fy=>![...by[fy].values()].some(x=>x.qty||x.nsv));ys=ys.filter(fy=>!empty.includes(fy));if(!ys.length)return'';
   const cats=[...new Set(ys.flatMap(fy=>[...by[fy].keys()]))].filter(k=>ys.some(fy=>{const x=by[fy].get(k);return x&&(x.nsv||x.qty);}));
@@ -1475,7 +1483,8 @@ function yoyHtml(c,path){
   const notes=[];
   if(empty.length)notes.push('No sale for these filters in FY '+empty.map(esc).join(', FY ')+', so '+(empty.length>1?'those years are':'that year is')+' not shown.');
   if(failed.length)notes.push('FY '+failed.map(esc).join(', FY ')+' could not be loaded.');
-  if(c.ltl)notes.push('Stores: the '+esc(c.ltl)+' stores of FY '+esc(FY)+', shown in every year.');
+  if(c.ltl)notes.push('Stores: '+esc(c.ltl)+' is worked out for each year against the year before it (for example FY 25-26 LTL = stores that also sold in FY 24-25).');
+  if(noPrev.length)notes.push('FY '+noPrev.map(esc).join(', FY ')+' has no year before it in the files, so '+esc(c.ltl)+' cannot be worked out there and it is not shown.');
   if(hasNR)notes.push('WSV = NSV × (1 − party margin), using today’s margin file for every year.');
   if(hasGP)notes.push('GP = WSV − Sale Qty × purchase rate (Purchase report, weighted average), GP % = GP ÷ WSV; no royalty yet.');
   if(!hasNR)notes.push('WSV and GP need the party margin file'+(hasGP?'':' and the Purchase report')+'.');
