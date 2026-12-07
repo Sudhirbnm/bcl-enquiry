@@ -1430,12 +1430,14 @@ function yoyHtml(c,path){
   if(!MASTER||!MASTER.map)return'';
   const fys=yoyYears(),wait=fys.filter(fy=>!SUM[fy]&&LYLOAD[fy]!=='failed');
   if(wait.length){ensureYears(wait);return`<div class="card"><div class="state"><div class="spinner"></div><div class="t">Loading FY ${wait.map(esc).join(', ')}…</div><div>Year on year needs every year's billing file. This happens once; after that it opens from saved data.</div></div></div>`;}
-  const ys=fys.filter(fy=>SUM[fy]);if(!ys.length)return'';
+  const failed=fys.filter(fy=>!SUM[fy]);let ys=fys.filter(fy=>SUM[fy]);if(!ys.length)return'';
   // the same window in every year, up to the latest day of the newest year shown (a year still running sets the days for all)
   const {from,to,months,label}=monthSel(),cut=ENGINE.cutOf(UPTO[ys[ys.length-1]]);
   // the same window in every year: the months picked, and in the latest month only the same days as this year
   const o={from,to,months,cut,keep:keepFn(),only:ONLY,margin:MGFN||null,...gpOpt()};
   const by={};ys.forEach(fy=>{by[fy]=new Map();ENGINE.styles(SUM[fy],null,MASTER,{...o,keyOf:m=>[catOf(m),'']}).forEach(x=>by[fy].set(x.code,x));});
+  // years with no sale for these filters (e.g. before a brand started) are left out
+  const empty=ys.filter(fy=>![...by[fy].values()].some(x=>x.qty||x.nsv));ys=ys.filter(fy=>!empty.includes(fy));if(!ys.length)return'';
   const cats=[...new Set(ys.flatMap(fy=>[...by[fy].keys()]))].filter(k=>ys.some(fy=>{const x=by[fy].get(k);return x&&(x.nsv||x.qty);}));
   if(!cats.length)return'';
   const cur=by[FY]||new Map(),last=by[ys[ys.length-1]];
@@ -1470,6 +1472,8 @@ function yoyHtml(c,path){
     <div style="display:flex;gap:8px;align-items:center"><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
   blocks.forEach((b,i)=>{h+=(i?'<div style="height:14px"></div>':'')+table(b);});
   const notes=[];
+  if(empty.length)notes.push('No sale for these filters in FY '+empty.map(esc).join(', FY ')+', so '+(empty.length>1?'those years are':'that year is')+' not shown.');
+  if(failed.length)notes.push('FY '+failed.map(esc).join(', FY ')+' could not be loaded.');
   if(c.ltl)notes.push('Stores: the '+esc(c.ltl)+' stores of FY '+esc(FY)+', shown in every year.');
   if(hasNR)notes.push('WSV = NSV × (1 − party margin), using today’s margin file for every year.');
   if(hasGP)notes.push('GP = WSV − Sale Qty × purchase rate (Purchase report, weighted average), GP % = GP ÷ WSV; no royalty yet.');
