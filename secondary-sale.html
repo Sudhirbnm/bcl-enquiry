@@ -223,7 +223,8 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 <div class="viewbar" id="viewBar" style="display:none"><div class="seg" id="viewSeg"></div></div>
 
 <div class="filter-bar" id="filterBar" style="display:none">
-  <div class="fl"><label>Financial year</label><select class="plain" id="fFY" onchange="pickFY(this.value)"></select></div>
+  <div class="fl" id="flFY"><label>Financial year</label><select class="plain" id="fFY" onchange="pickFY(this.value)"></select></div>
+  <div class="fl" id="flYears" style="display:none" title="Year on year: tick the years to show as columns"><label>Financial years</label><div class="ms" id="fYears"></div></div>
   <div class="fl"><label>Months</label><div class="ms" id="fMonth"></div></div>
   <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
@@ -1141,7 +1142,7 @@ function render(){
   const c=compute();LAST=c;POSREG=[];
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
-  drawBrandBar();
+  drawBrandBar();yoyBar();
   if(!c.hasLY&&!c.closed)ensureLY();
   if(PAGE==='check')return renderCheck(c);
   if(HOME)return renderHome(c);
@@ -1406,9 +1407,19 @@ const LYLOAD={};   // FY → 'loading' | 'failed'
 /* ── YEAR ON YEAR: category rows × every financial year (Qty, NSV, Disc%, WSV, GP%, GP), as values or growth over the year before ── */
 let YOY=null,YOY_MODE='val';
 function setYoyMode(m){YOY_MODE=m;render();}
-function allFYs(){return [...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))].filter(f=>f<=FY).sort();}
-async function ensureYears(){
-  const need=allFYs().filter(fy=>!SUM[fy]&&!LYLOAD[fy]);if(!need.length)return;
+function allFYs(){return [...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))].sort();}
+// Year on year picks its own years (tick any, all by default); the other tabs keep the single Financial year
+function yoyYears(){
+  const all=allFYs(),old=MS.fYears;
+  if(!old||old.vals.join()!==all.join()){const sel=!old||old.sel.size===0||old.sel.size===old.vals.length?new Set(all):new Set(all.filter(f=>old.sel.has(f)||!old.vals.includes(f)));
+    MS.fYears={vals:all,sel:sel.size?sel:new Set(all),emptyAll:true,allLabel:'All years',labelFn:()=>{const t=all.filter(f=>MS.fYears.sel.has(f));return t.length<=3?t.map(f=>'FY '+f).join(', '):t.length+' years';}};}
+  msDraw('fYears');
+  const t=all.filter(f=>MS.fYears.sel.has(f));return t.length?t:all;
+}
+function yoyBar(){const on=VIEW==='yoy'&&!HOME&&PAGE==='card';
+  document.getElementById('flFY').style.display=on?'none':'';document.getElementById('flYears').style.display=on?'':'none';if(on)yoyYears();}
+async function ensureYears(list){
+  const need=(list||allFYs()).filter(fy=>!SUM[fy]&&!LYLOAD[fy]);if(!need.length)return;
   need.forEach(fy=>{LYLOAD[fy]='loading';});
   for(const fy of need){const f=FILES.find(x=>x.type==='secondary'&&x.fy===fy);
     if(!f){LYLOAD[fy]='failed';continue;}
@@ -1417,10 +1428,11 @@ async function ensureYears(){
 }
 function yoyHtml(c,path){
   if(!MASTER||!MASTER.map)return'';
-  const fys=allFYs(),wait=fys.filter(fy=>!SUM[fy]&&LYLOAD[fy]!=='failed');
-  if(wait.length){ensureYears();return`<div class="card"><div class="state"><div class="spinner"></div><div class="t">Loading FY ${wait.map(esc).join(', ')}…</div><div>Year on year needs every year's billing file. This happens once; after that it opens from saved data.</div></div></div>`;}
-  const ys=fys.filter(fy=>SUM[fy]);
-  const {from,to,months,label}=monthSel(),cut=ENGINE.cutOf(UPTO[FY]);
+  const fys=yoyYears(),wait=fys.filter(fy=>!SUM[fy]&&LYLOAD[fy]!=='failed');
+  if(wait.length){ensureYears(wait);return`<div class="card"><div class="state"><div class="spinner"></div><div class="t">Loading FY ${wait.map(esc).join(', ')}…</div><div>Year on year needs every year's billing file. This happens once; after that it opens from saved data.</div></div></div>`;}
+  const ys=fys.filter(fy=>SUM[fy]);if(!ys.length)return'';
+  // the same window in every year, up to the latest day of the newest year shown (a year still running sets the days for all)
+  const {from,to,months,label}=monthSel(),cut=ENGINE.cutOf(UPTO[ys[ys.length-1]]);
   // the same window in every year: the months picked, and in the latest month only the same days as this year
   const o={from,to,months,cut,keep:keepFn(),only:ONLY,margin:MGFN||null,...gpOpt()};
   const by={};ys.forEach(fy=>{by[fy]=new Map();ENGINE.styles(SUM[fy],null,MASTER,{...o,keyOf:m=>[catOf(m),'']}).forEach(x=>by[fy].set(x.code,x));});
@@ -1454,7 +1466,7 @@ function yoyHtml(c,path){
     return h+`</tbody></table></div>`;};
   YOY={ys,by,cats,tot,M,keys:blocks.flat(),path};
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Year on year · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">Category by financial year · ${esc(label)}${cut&&(!months||months.has(cut.mi))&&to>=cut.mi?' (each year up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+', same days as this year)':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs'}</div></div>
+    <div class="card-s">Category by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi?' (each year up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+', the same days as FY '+esc(ys[ys.length-1])+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs'}</div></div>
     <div style="display:flex;gap:8px;align-items:center"><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
   blocks.forEach((b,i)=>{h+=(i?'<div style="height:14px"></div>':'')+table(b);});
   const notes=[];
