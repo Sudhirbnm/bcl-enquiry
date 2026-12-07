@@ -641,7 +641,7 @@ const ENGINE=(function(){
   function styles(cy,ly,master,opt){
     const mp=(master&&master.map)||{},cut=opt.cut||{mi:11,dom:31},only=opt.only||null,S=new Map();
     const run=(sum,isLY)=>{for(const r of sum){const mi=r[2];
-      if(!inM(opt,mi)||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+      if(!inM(opt,mi)||(!cut.monthOnly&&mi>cut.mi)||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
       if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
       const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
@@ -1432,7 +1432,8 @@ function yoyHtml(c,path){
   if(wait.length){ensureYears(wait);return`<div class="card"><div class="state"><div class="spinner"></div><div class="t">Loading FY ${wait.map(esc).join(', ')}…</div><div>Year on year needs every year's billing file. This happens once; after that it opens from saved data.</div></div></div>`;}
   const failed=fys.filter(fy=>!SUM[fy]);let ys=fys.filter(fy=>SUM[fy]);if(!ys.length)return'';
   // the same window in every year, up to the latest day of the newest year shown (a year still running sets the days for all)
-  const {from,to,months,label}=monthSel(),cut=ENGINE.cutOf(UPTO[ys[ys.length-1]]);
+  const {from,to,months,label}=monthSel(),cutFY=ys[ys.length-1],cut={...ENGINE.cutOf(UPTO[cutFY]),monthOnly:true};
+  // only the month still running is trimmed to the same days; later months count in full in past years (the running year has no sale there yet)
   // the same window in every year: the months picked, and in the latest month only the same days as this year
   const o={from,to,months,cut,keep:keepFn(),only:ONLY,margin:MGFN||null,...gpOpt()};
   const by={};ys.forEach(fy=>{by[fy]=new Map();ENGINE.styles(SUM[fy],null,MASTER,{...o,keyOf:m=>[catOf(m),'']}).forEach(x=>by[fy].set(x.code,x));});
@@ -1468,7 +1469,7 @@ function yoyHtml(c,path){
     return h+`</tbody></table></div>`;};
   YOY={ys,by,cats,tot,M,keys:blocks.flat(),path};
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Year on year · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">Category by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi?' (each year up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+', the same days as FY '+esc(ys[ys.length-1])+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs'}</div></div>
+    <div class="card-s">Category by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi&&from<=cut.mi?' ('+ENGINE.FY_MONTHS[cut.mi]+' up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+' in every year, the same days as FY '+esc(cutFY)+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs'}</div></div>
     <div style="display:flex;gap:8px;align-items:center"><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
   blocks.forEach((b,i)=>{h+=(i?'<div style="height:14px"></div>':'')+table(b);});
   const notes=[];
