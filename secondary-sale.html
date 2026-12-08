@@ -1201,7 +1201,7 @@ function dlStores(){
 /* ── RENDER ── */
 function render(){
   if(!SUM[FY])return;
-  scopeFilters();
+  scopeFilters();yoyStores();
   const c=compute();LAST=c;POSREG=[];
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
@@ -1509,7 +1509,9 @@ function yoyColSel(){const m=MS.fYoyCols;if(!m||!m.sel.size||m.sel.size===m.vals
 function yoyFilterBar(){
   const dims=yoyDims().filter(([d])=>hasDim(d)).map(([,t])=>t),old=MS.fYoyDim;
   if(!old||old.vals.join('\t')!==dims.join('\t')){
-    const sel=old?new Set([...old.sel].filter(t=>dims.includes(t))):new Set();if(!sel.size)sel.add(dims[0]);
+    const sel=old?new Set([...old.sel].filter(t=>dims.includes(t))):new Set();
+    // default View by = Department (Sumit, 2026-12-08): the Item Master's department column, else Category
+    if(!sel.size){const at=(MASTER&&MASTER.attrs)||[],i=at.findIndex(a=>a.f===1),t=i>=0?(at[i].t||'Column '+(at[i].c+1)):null;sel.add(t&&dims.includes(t)?t:dims[0]);}
     MS.fYoyDim={vals:dims,sel,ordered:true};msDraw('fYoyDim');}
   const M=yoyMetrics(),cols=['qty','nsv','asp','disc',...(MGFN?['wsv']:[]),...(HAS_GP()?['gpp','gpv']:[]),...(COST?['fac']:[])].map(k=>M[k].t),oc=MS.fYoyCols;
   if(!oc||oc.vals.join('\t')!==cols.join('\t')){
@@ -1550,6 +1552,11 @@ function yoyYears(){
   msDraw('fYears');
   const t=all.filter(f=>MS.fYears.sel.has(f));return t.length?t:all;
 }
+// Stores on Year on year: its own pick, Overall by default (Sumit, 2026-12-08); the other tabs keep theirs (LTL by default)
+let YOY_IN=false,BASE_OTHER=null,BASE_YOY=null;
+function yoyStores(){const on=VIEW==='yoy'&&!HOME&&PAGE==='card',m=MS.fBase;if(!m||on===YOY_IN)return;
+  if(on){BASE_OTHER=new Set(m.sel);m.sel=BASE_YOY?new Set(BASE_YOY):new Set(m.vals);}else{BASE_YOY=new Set(m.sel);m.sel=BASE_OTHER?new Set(BASE_OTHER):new Set(['LTL']);}
+  YOY_IN=on;msDraw('fBase');}
 function yoyBar(){const on=VIEW==='yoy'&&!HOME&&PAGE==='card';
   document.getElementById('flFY').style.display=on?'none':'';['flYears','flYoyDim','flYoyCols'].forEach(id=>{document.getElementById(id).style.display=on?'':'none';});if(on){yoyYears();if(MASTER&&MASTER.map)yoyFilterBar();}}
 async function ensureYears(list){
