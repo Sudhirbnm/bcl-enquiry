@@ -1198,8 +1198,8 @@ function showStores(id){
   const rows=storeRows(e),hasLY=e.c&&e.c.hasLY,{from,to,months}=monthSel();
   const per='FY '+FY+' · '+monthSel().label;
   let h=`<div class="md-h"><div><div class="card-t">Active POS · ${esc(e.path)}${e.c&&e.c.ltl?' · '+e.c.ltl+' stores':''}</div>
-    <div class="card-s">${rows.length.toLocaleString('en-IN')} stores · ${esc(per)} · NSV in ₹ Lakhs · tick the columns you want in the Excel / message</div><div class="card-s" id="stNote" style="color:var(--red)"></div></div>
-    <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Open WhatsApp with the store list as text (ticked columns, first ${ST_TXT_MAX} stores)">WhatsApp</button> <button class="btn btn-sm" onclick="mailStores()" title="Open your email app with the store list in the message (email links cannot attach the Excel)">Email</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
+    <div class="card-s">${rows.length.toLocaleString('en-IN')} stores · ${esc(per)} · NSV in ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div></div>
+    <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
     <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${e.c&&e.c.closed?'<th class="n">LY Sale Qty.</th><th class="n">LY NSV</th>':'<th class="n">Sale Qty.</th><th class="n">NSV</th>'}<th class="n">Months sold</th><th class="n">Sale / POS (₹L/month)</th>${hasLY?'<th class="n">LY NSV</th><th class="n">GOLY</th>':''}${GP2_TH().replace(/<th/g,'<th class="n"')}</tr></thead><tbody>`;
   rows.forEach((r,i)=>{const g=r.l>0?r.v/r.l-1:null;
     h+=`<tr><td class="lbl">${i+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n">${fQ(r.q)}</td><td class="n">${fL(r.v)}</td><td class="n">${r.mo}</td><td class="n">${r.mo?fL2(r.v/r.mo):'–'}</td>${hasLY?`<td class="n">${fL(r.l)}</td><td class="n ${gCls(g)}">${r.l>0?fG(g):'new'}</td>`:''}${gp2(r.gp,r.nr,'n')}</tr>`;});
@@ -1236,19 +1236,31 @@ function stBook(){
 }
 function dlStores(){const x=stBook();if(x)XLSX.writeFile(x.wb,x.name);}
 // Share: the Excel itself where the device can share files (Windows Chrome/Edge, phones); otherwise WhatsApp / Email with the list as text
-const ST_TXT_MAX=30;
-function stText(x){
-  const fmt=(k,v)=>v===''||v==null?'–':/GOLY|GP %/.test(k)&&typeof v==='number'?(v>0&&k!=='GP %'?'+':'')+v+'%':String(v);
-  const lines=x.rows.slice(0,ST_TXT_MAX).map((r,i)=>(i+1)+'. '+x.keep.map(k=>(/^(Party|Location)/.test(k)?'':(k==='GP %'?'GP%':k.replace(/ \(₹L(\/month)?\)| %$/,''))+' ')+fmt(k,r[k])).join(' · '));
-  return x.title+' (NSV in ₹ Lakhs)\n\n'+lines.join('\n')+(x.rows.length>ST_TXT_MAX?'\n… and '+(x.rows.length-ST_TXT_MAX)+' more stores (see the Excel)':'');
-}
 function stFile(x){return new File([XLSX.write(x.wb,{bookType:'xlsx',type:'array'})],x.name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});}
 const stCanFile=()=>{try{return!!(navigator.canShare&&window.File&&navigator.canShare({files:[new File([''],'t.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})]}));}catch(e){return false;}};
 async function shareStores(){const x=stBook();if(!x)return;
   try{await navigator.share({files:[stFile(x)],title:x.title,text:x.title});}catch(e){if(e&&e.name!=='AbortError')stMsg('This device could not share the file. Use WhatsApp or Email below, or ⬇ Excel.');}}
-function waStores(){const x=stBook();if(x)window.open('https://wa.me/?text='+encodeURIComponent(stText(x)),'_blank','noopener');}
-function mailStores(){const x=stBook();if(x)location.href='mailto:?subject='+encodeURIComponent(x.title)+'&body='+encodeURIComponent(stText(x)+'\n\n(Sent from the BCL portal. Email links cannot attach files: use ⬇ Excel and attach it for the full list.)');}
-function stMsg(t){const n=document.getElementById('stNote');if(n)n.textContent=t;}
+// WhatsApp: share the Excel file itself (WhatsApp shows in the share list where the device can share files);
+// otherwise download the Excel and open WhatsApp so it can be attached there
+async function waStores(){const x=stBook();if(!x)return;
+  if(stCanFile()){try{await navigator.share({files:[stFile(x)],title:x.title,text:x.title});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+  XLSX.writeFile(x.wb,x.name);window.open('https://web.whatsapp.com/','_blank','noopener');
+  const n=document.getElementById('stNote');if(n){n.style.color='var(--muted)';n.textContent='This browser cannot hand files to WhatsApp, so the Excel was downloaded and WhatsApp opened: pick the chat, click 📎 and attach '+x.name+'.';}
+}
+// Email: a ready-to-send Outlook draft (.eml) with the Excel (ticked columns) attached. Opening it shows a new mail from your own Outlook account; add To and press Send.
+function mailStores(){const x=stBook();if(!x)return;
+  const u8=new Uint8Array(XLSX.write(x.wb,{bookType:'xlsx',type:'array'}));let bin='';for(let i=0;i<u8.length;i+=8192)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));
+  const b64=btoa(bin).replace(/.{76}/g,'$&\r\n'),bd='----=_BCL_'+Date.now().toString(36),enc=t=>'=?UTF-8?B?'+btoa(unescape(encodeURIComponent(t)))+'?=';
+  const body='Hi,\r\n\r\nPlease find attached '+x.title+' ('+x.rows.length+' stores, NSV in Rs Lakhs).\r\n\r\nRegards';
+  const eml=['X-Unsent: 1','Subject: '+enc(x.title),'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+bd+'"','',
+    '--'+bd,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',btoa(unescape(encodeURIComponent(body))).replace(/.{76}/g,'$&\r\n'),'',
+    '--'+bd,'Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; name="'+x.name+'"','Content-Transfer-Encoding: base64','Content-Disposition: attachment; filename="'+x.name+'"','',b64,'',
+    '--'+bd+'--',''].join('\r\n');
+  const url=URL.createObjectURL(new Blob([eml],{type:'message/rfc822'})),el=document.createElement('a');
+  el.href=url;el.download=x.name.replace(/\.xlsx$/,'')+'.eml';document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  stMsg('');const n=document.getElementById('stNote');if(n){n.style.color='var(--muted)';n.textContent='Email draft downloaded: open it (from the browser\'s downloads) and Outlook shows a new mail with the Excel attached. Add To and press Send.';}
+}
+function stMsg(t){const n=document.getElementById('stNote');if(n){n.style.color='var(--red)';n.textContent=t;}}
 
 /* ── RENDER ── */
 function render(){
