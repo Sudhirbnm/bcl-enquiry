@@ -1568,7 +1568,9 @@ function yoyHtml(c,path){
   if(wait.length){ensureYears(wait);return`<div class="card"><div class="state"><div class="spinner"></div><div class="t">Loading FY ${wait.map(esc).join(', ')}…</div><div>Year on year needs every year's billing file. This happens once; after that it opens from saved data.</div></div></div>`;}
   const failed=fys.filter(fy=>!SUM[fy]);let ys=fys.filter(fy=>SUM[fy]);if(!ys.length)return'';
   // the same window in every year, up to the latest day of the newest year shown (a year still running sets the days for all)
-  const {from,to,months,label}=monthSel(),cutFY=ys[ys.length-1],cut={...ENGINE.cutOf(UPTO[cutFY]),monthOnly:true};
+  const {from,to,months,label}=monthSel(),cutFY=ys[ys.length-1];
+  // past years are cut to the same days of the running month only with the LTL store filter (Sumit, 2026-12-08); otherwise they show the full month
+  const sameDays=modes.includes('LTL'),cut=sameDays?{...ENGINE.cutOf(UPTO[cutFY]),monthOnly:true}:{mi:11,dom:31,monthOnly:true};
   // only the month still running is trimmed to the same days; later months count in full in past years (the running year has no sale there yet)
   // the same window in every year: the months picked, and in the latest month only the same days as this year
   // View by (one or more, in the order picked): the first is the main row, the next ones open under it
@@ -1637,10 +1639,12 @@ function yoyHtml(c,path){
   YOY={ys,by,kids,names,lvl,tops,allTop,live,cmp,tot,M,keys,path,dimT,dimTs,SEP,shownVals:[...new Set(allTop.map(k=>names.get(k)))].sort((a,b)=>a.localeCompare(b))};
   const clubBar=`<div id="clubBar" class="clubbar" style="display:${YOY_PICK.size>=2?'flex':'none'}"><span><b id="clubN">${YOY_PICK.size}</b> rows ticked · show them as one row named</span><input id="clubName" class="plain" value="Others" maxlength="40"><button class="btn btn-sm" onclick="yoyClub()">Club</button><span class="note" style="margin:0">Display only; the data files are not changed.</span></div>`;
   const anyF=F.lbl||Object.keys(F.num).length;
+  const rc=ENGINE.cutOf(UPTO[cutFY]),inSel=rc&&!(rc.mi===11&&rc.dom>=31)&&(!months||months.has(rc.mi))&&to>=rc.mi&&from<=rc.mi,RM=ENGINE.FY_MONTHS[rc.mi];
+  const cutNote=!inSel?'':sameDays?' ('+RM+' up to '+rc.dom+' '+RM+' in every year, the same days as FY '+esc(cutFY)+', because Stores = LTL)':' (FY '+esc(cutFY)+' has '+RM+' up to '+rc.dom+' '+RM+'; past years show the full month. Pick Stores = LTL to compare the same days)';
   const tools=[dims.length>1?`<a href="#" onclick="yoyTogAll(true);return false">Expand all</a> · <a href="#" onclick="yoyTogAll(false);return false">Collapse all</a>`:'',
     anyF?`${allTop.length-tops.length} of ${allTop.length} rows hidden by header filters · <a href="#" onclick="yoyClearF();return false">Clear filters</a>`:''].filter(Boolean).join(' &nbsp;|&nbsp; ');
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Year on year · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${esc(dimTs.join(' › '))} by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi&&from<=cut.mi?' ('+ENGINE.FY_MONTHS[cut.mi]+' up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+' in every year, the same days as FY '+esc(cutFY)+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs · small figure under FY '+esc(ys[L])+' = change on the year before'}</div></div>
+    <div class="card-s">${esc(dimTs.join(' › '))} by financial year · ${esc(label)}${cutNote} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs · small figure under FY '+esc(ys[L])+' = change on the year before'}</div></div>
     <div style="display:flex;gap:8px;align-items:center"><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
   if(tools)h+=`<div class="note" style="margin:0 0 8px">${tools}</div>`;
   h+=clubBar+table();
