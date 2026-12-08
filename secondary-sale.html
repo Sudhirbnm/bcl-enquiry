@@ -1432,7 +1432,7 @@ function marginMasterHtml(c){
   const cnt=k=>MGROWS.filter(r=>r.src===k).length,nsvOf=k=>MGROWS.filter(r=>r.src===k).reduce((s,r)=>s+r.nsv,0);
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Margin master · ${esc(BRAND||'All brands')}</div>
     <div class="card-s">${esc('FY '+FY+' · '+monthSel().label)} · every Party + Brand + Dept that sold, with the margin (CD %) used. Net Realisation = NSV × (1 − margin), ₹ Lakhs.</div></div>
-    <button class="btn btn-sm" onclick="dlMarginMaster()">⬇ Excel</button></div>
+    <div style="display:flex;gap:8px"><button class="btn btn-sm" onclick="dlMarginAll(this)" title="Every Party + Brand + Dept in the sales files of all years, as spelled in the sales data, with the margin used now">⬇ Full margin sheet (all years)</button><button class="btn btn-sm" onclick="dlMarginMaster()">⬇ Excel</button></div></div>
     <div class="kpis">${['file','other','ebo','none'].map(k=>`<div class="kpi"><div class="k">${esc(MG_SRC[k])}</div><div class="v${k==='none'&&cnt(k)?' red':''}">${cnt(k)}</div><div class="s">${fL(nsvOf(k))} L NSV</div></div>`).join('')}</div>
     <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Party</th><th class="lbl">Brand</th><th class="lbl">Dept</th><th class="n">NSV</th><th class="n">Margin %</th><th class="n">Net Realisation</th><th class="lbl">Margin from</th></tr></thead><tbody>`;
   MGROWS.forEach(r=>{h+=`<tr><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.brand)}</td><td class="lbl">${esc(r.dept)}</td><td class="n">${fL(r.nsv)}</td><td class="n">${r.cd==null?'–':(r.cd*100).toFixed(2)+'%'}</td><td class="n">${r.nr==null?'–':fL(r.nr)}</td><td class="lbl${r.src==='none'?' badv':''}">${esc(MG_SRC[r.src])}</td></tr>`;});
@@ -1837,6 +1837,24 @@ function costCheckHtml(c){
   return h+`</div>`;
 }
 function dlNoCost(){const U=(LAST&&LAST.noCost)||[];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(U.map(u=>({...u,NSV:+u.NSV.toFixed(3)}))),'No purchase cost');XLSX.writeFile(wb,'BCL_No_Purchase_Cost_FY'+FY+'.xlsx');}
+// Full margin sheet (Sumit): every Party + Brand + Dept in the sales files of all years, spelled as in the sales data / Item Master,
+// with the margin used today and where it comes from; a blank column to write corrections in
+async function dlMarginAll(btn){
+  const fys=allFYs();if(btn){btn.disabled=true;btn.textContent='Loading all years…';}
+  try{await ensureYears(fys);}catch(e){console.error(e);}
+  const mp=(MASTER&&MASTER.map)||{},lines=new Map(),last=fys.filter(fy=>SUM[fy]).slice(-1)[0];
+  fys.filter(fy=>SUM[fy]).forEach(fy=>{for(const r of SUM[fy]){const m=mp[r[1]],b=m?(m[0]||'—'):ENGINE.UNMAPPED,d=m?(m[1]||'—'):ENGINE.UNMAPPED;if(!brandOK(b))continue;
+    const k=r[0]+'\t'+b+'\t'+d;let x=lines.get(k);if(!x){x={party:r[0],brand:b,dept:d,first:fy,last:fy,nsv:0,all:0};lines.set(k,x);}
+    x.last=fy;x.all+=r[4];if(fy===last)x.nsv+=r[4];}});
+  const ord={none:0,other:1,ebo:2,file:3},rows=[...lines.values()].map(x=>({...x,...(MGFN?MGFN.info(x.party,x.brand,x.dept):{cd:null,src:'none'})}));
+  rows.sort((a,b)=>ord[a.src]-ord[b.src]||a.party.localeCompare(b.party)||a.brand.localeCompare(b.brand)||a.dept.localeCompare(b.dept));
+  const out=rows.map(r=>({PARTY:r.party,BRAND:r.brand,DEPARTMENT:r.dept,'Margin % used':r.cd==null?'':+(r.cd*100).toFixed(2),'Margin from':MG_SRC[r.src],
+    'Correct margin % (fill in)':'','First FY sold':r.first,'Last FY sold':r.last,['NSV FY '+last+' (₹L)']:+r.nsv.toFixed(3),'NSV all years (₹L)':+r.all.toFixed(3)}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Margin sheet');
+  if(MARGIN)XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(MARGIN.rows.map(([p,b,d,cd])=>({Party:p,Brand:b,Dept:d,'CD %':+(cd*100).toFixed(2)}))),'Margin file now');
+  XLSX.writeFile(wb,'BCL_Margin_Sheet_all_parties_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  if(btn){btn.disabled=false;btn.textContent='⬇ Full margin sheet (all years)';}
+}
 function dlMgMiss(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(MGMISS.map(x=>({...x,NSV:+x.NSV.toFixed(3)}))),'No margin');XLSX.writeFile(wb,'BCL_No_Party_Margin_FY'+FY+'.xlsx');}
 
 /* ── DOWNLOADS ── */
