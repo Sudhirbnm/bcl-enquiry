@@ -165,6 +165,8 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .md-box{width:min(900px,100%);max-height:85vh;display:flex;flex-direction:column;margin:0}
 .md-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-bottom:10px}
 .md-b{overflow:auto;flex:1}
+.md-b tr.pk th{padding:4px 10px;height:26px;box-sizing:border-box;border-bottom:0}.md-b tr.pk label{font-weight:500;cursor:pointer;white-space:nowrap}.md-b tr.pk input{cursor:pointer;margin:0;vertical-align:middle}
+.md-b tr.pk+tr th{top:26px}.md-b .off{opacity:.35}
 .rep .sg{font-size:11px;font-weight:500}
 .poslink{color:var(--accent);text-decoration:none;font-weight:600}.poslink:hover{text-decoration:underline}
 .kclick{cursor:pointer}.kclick:hover{box-shadow:0 0 0 2px var(--accent)}
@@ -1196,24 +1198,57 @@ function showStores(id){
   const rows=storeRows(e),hasLY=e.c&&e.c.hasLY,{from,to,months}=monthSel();
   const per='FY '+FY+' · '+monthSel().label;
   let h=`<div class="md-h"><div><div class="card-t">Active POS · ${esc(e.path)}${e.c&&e.c.ltl?' · '+e.c.ltl+' stores':''}</div>
-    <div class="card-s">${rows.length.toLocaleString('en-IN')} stores · ${esc(per)} · NSV in ₹ Lakhs</div></div>
-    <div><button class="btn btn-sm" onclick="dlStores()">⬇ Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
-    <div class="tw md-b"><table class="rep dt"><thead><tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${e.c&&e.c.closed?'<th class="n">LY Sale Qty.</th><th class="n">LY NSV</th>':'<th class="n">Sale Qty.</th><th class="n">NSV</th>'}<th class="n">Months sold</th><th class="n">Sale / POS (₹L/month)</th>${hasLY?'<th class="n">LY NSV</th><th class="n">GOLY</th>':''}${GP2_TH().replace(/<th/g,'<th class="n"')}</tr></thead><tbody>`;
+    <div class="card-s">${rows.length.toLocaleString('en-IN')} stores · ${esc(per)} · NSV in ₹ Lakhs · tick the columns you want in the Excel / message</div><div class="card-s" id="stNote" style="color:var(--red)"></div></div>
+    <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Open WhatsApp with the store list as text (ticked columns, first ${ST_TXT_MAX} stores)">WhatsApp</button> <button class="btn btn-sm" onclick="mailStores()" title="Open your email app with the store list in the message (email links cannot attach the Excel)">Email</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
+    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${e.c&&e.c.closed?'<th class="n">LY Sale Qty.</th><th class="n">LY NSV</th>':'<th class="n">Sale Qty.</th><th class="n">NSV</th>'}<th class="n">Months sold</th><th class="n">Sale / POS (₹L/month)</th>${hasLY?'<th class="n">LY NSV</th><th class="n">GOLY</th>':''}${GP2_TH().replace(/<th/g,'<th class="n"')}</tr></thead><tbody>`;
   rows.forEach((r,i)=>{const g=r.l>0?r.v/r.l-1:null;
     h+=`<tr><td class="lbl">${i+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n">${fQ(r.q)}</td><td class="n">${fL(r.v)}</td><td class="n">${r.mo}</td><td class="n">${r.mo?fL2(r.v/r.mo):'–'}</td>${hasLY?`<td class="n">${fL(r.l)}</td><td class="n ${gCls(g)}">${r.l>0?fG(g):'new'}</td>`:''}${gp2(r.gp,r.nr,'n')}</tr>`;});
   h+=`</tbody></table></div>`;
-  document.getElementById('mdBox').innerHTML=h;document.getElementById('md').classList.add('on');
+  document.getElementById('mdBox').innerHTML=h;document.getElementById('md').classList.add('on');stSync();
 }
 function closeStores(){document.getElementById('md').classList.remove('on');}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeStores();});
-function dlStores(){
-  const e=STORELIST;if(!e)return;const hasLY=e.c&&e.c.hasLY;
+// Store list: a tick box above each column picks which columns go into the Excel (remembered while the page is open)
+const ST_OFF=new Set();
+const stBase=k=>k.replace(/^LY (?=Sale Qty\.|NSV \(₹L\)$)/,'');
+function stCols(e){const cl=e.c&&e.c.closed?'LY ':'',hasLY=e.c&&e.c.hasLY;
+  return['Party','Location (POS)',cl+'Sale Qty.',cl+'NSV (₹L)','Months sold','Sale / POS (₹L/month)',...(hasLY?['LY NSV (₹L)','GOLY %']:[]),...Object.keys(gpXl(0,1))];}
+function stPickRow(e){const cols=stCols(e),on=cols.filter(k=>!ST_OFF.has(stBase(k))).length;
+  return`<tr class="pk"><th class="lbl"><label title="Tick or untick every column"><input type="checkbox" ${on===cols.length?'checked':''} onchange="stPickAll(this.checked)"> All</label></th>${cols.map((k,i)=>`<th class="${i<2?'lbl':'n'}"><input type="checkbox" title="Include “${esc(k)}” in the Excel" data-k="${esc(stBase(k))}" ${ST_OFF.has(stBase(k))?'':'checked'} onchange="stPick(this)"></th>`).join('')}</tr>`;}
+function stDlLabel(e){const cols=stCols(e),on=cols.filter(k=>!ST_OFF.has(stBase(k))).length;return'⬇ Excel'+(on<cols.length?' ('+on+' of '+cols.length+' columns)':'');}
+function stSync(){const e=STORELIST;if(!e)return;const all=document.querySelector('#mdBox tr.pk th:first-child input'),b=document.getElementById('stDl');
+  if(all)all.checked=stCols(e).every(k=>!ST_OFF.has(stBase(k)));if(b)b.textContent=stDlLabel(e);
+  const idx=new Map();document.querySelectorAll('#mdBox tr.pk input[data-k]').forEach((i,n)=>idx.set(n+1,i.checked));
+  document.querySelectorAll('#mdBox table tr').forEach(tr=>{if(tr.classList.contains('pk'))return;[...tr.cells].forEach((c,n)=>c.classList.toggle('off',idx.get(n)===false));});}
+function stPick(i){i.checked?ST_OFF.delete(i.dataset.k):ST_OFF.add(i.dataset.k);stSync();}
+function stPickAll(on){document.querySelectorAll('#mdBox tr.pk input[data-k]').forEach(i=>{i.checked=on;on?ST_OFF.delete(i.dataset.k):ST_OFF.add(i.dataset.k);});stSync();}
+function stBook(){
+  const e=STORELIST;if(!e)return null;const hasLY=e.c&&e.c.hasLY;
   const cl=e.c&&e.c.closed?'LY ':'';
   const out=storeRows(e).map(r=>({Party:r.party,'Location (POS)':r.loc,[cl+'Sale Qty.']:Math.round(r.q),[cl+'NSV (₹L)']:+r.v.toFixed(3),'Months sold':r.mo,'Sale / POS (₹L/month)':r.mo?+(r.v/r.mo).toFixed(3):'',
     ...(hasLY?{'LY NSV (₹L)':+r.l.toFixed(3),'GOLY %':r.l>0?+((r.v/r.l-1)*100).toFixed(1):'new'}:{}),...gpXl(r.gp,r.nr)}));
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Active POS');
-  XLSX.writeFile(wb,'BCL_Active_POS_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+(e.c&&e.c.ltl?'_'+e.c.ltl:'')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  const keep=stCols(e).filter(k=>!ST_OFF.has(stBase(k)));if(!keep.length){const b=document.getElementById('stDl');if(b)b.textContent='Tick a column first';return null;}
+  const rows=out.map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;});
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:keep}),'Active POS');
+  const name='BCL_Active_POS_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+(e.c&&e.c.ltl?'_'+e.c.ltl:'')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx';
+  const title='Active POS · '+e.path+(e.c&&e.c.ltl?' · '+e.c.ltl+' stores':'')+' · FY '+FY+' · '+monthSel().label;
+  return{wb,name,keep,rows,title};
 }
+function dlStores(){const x=stBook();if(x)XLSX.writeFile(x.wb,x.name);}
+// Share: the Excel itself where the device can share files (Windows Chrome/Edge, phones); otherwise WhatsApp / Email with the list as text
+const ST_TXT_MAX=30;
+function stText(x){
+  const fmt=(k,v)=>v===''||v==null?'–':/GOLY|GP %/.test(k)&&typeof v==='number'?(v>0&&k!=='GP %'?'+':'')+v+'%':String(v);
+  const lines=x.rows.slice(0,ST_TXT_MAX).map((r,i)=>(i+1)+'. '+x.keep.map(k=>(/^(Party|Location)/.test(k)?'':(k==='GP %'?'GP%':k.replace(/ \(₹L(\/month)?\)| %$/,''))+' ')+fmt(k,r[k])).join(' · '));
+  return x.title+' (NSV in ₹ Lakhs)\n\n'+lines.join('\n')+(x.rows.length>ST_TXT_MAX?'\n… and '+(x.rows.length-ST_TXT_MAX)+' more stores (see the Excel)':'');
+}
+function stFile(x){return new File([XLSX.write(x.wb,{bookType:'xlsx',type:'array'})],x.name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});}
+const stCanFile=()=>{try{return!!(navigator.canShare&&window.File&&navigator.canShare({files:[new File([''],'t.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})]}));}catch(e){return false;}};
+async function shareStores(){const x=stBook();if(!x)return;
+  try{await navigator.share({files:[stFile(x)],title:x.title,text:x.title});}catch(e){if(e&&e.name!=='AbortError')stMsg('This device could not share the file. Use WhatsApp or Email below, or ⬇ Excel.');}}
+function waStores(){const x=stBook();if(x)window.open('https://wa.me/?text='+encodeURIComponent(stText(x)),'_blank','noopener');}
+function mailStores(){const x=stBook();if(x)location.href='mailto:?subject='+encodeURIComponent(x.title)+'&body='+encodeURIComponent(stText(x)+'\n\n(Sent from the BCL portal. Email links cannot attach files: use ⬇ Excel and attach it for the full list.)');}
+function stMsg(t){const n=document.getElementById('stNote');if(n)n.textContent=t;}
 
 /* ── RENDER ── */
 function render(){
