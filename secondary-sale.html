@@ -151,7 +151,6 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .dt tr.bad td{background:#fff4f4}
 .dt td.badv{color:var(--red);font-weight:600}
 .note{font-size:12px;color:var(--muted);line-height:1.5}
-.note.cmt{margin-top:10px}
 
 .state{display:flex;flex-direction:column;align-items:center;gap:12px;padding:70px 20px;color:var(--muted);text-align:center}
 .state .t{font-size:16px;font-weight:600;color:var(--text)}
@@ -1328,7 +1327,7 @@ function render(){
   if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`;
-  document.getElementById('view').innerHTML=h;notesDown();
+  document.getElementById('view').innerHTML=h;
 }
 
 /* ── POS PERFORMANCE: how many POS grew or fell vs LY (same days), and what each group sold ── */
@@ -1445,13 +1444,6 @@ function dlCats(){
 }
 
 /* ── ONE BRAND'S PAGE: Party > Dept within the brand ── */
-// report tabs: only the date range stays under a title; the explanation moves to the foot of that report (Sumit)
-function notesDown(){
-  document.querySelectorAll('#view .card').forEach(card=>{
-    const subs=[...card.querySelectorAll(':scope > .card-h .card-s:not(.rng)')].filter(e=>e.id!=='stNote'&&!/^Loading/.test(e.textContent.trim())&&e.textContent.trim());
-    if(!subs.length)return;const p=document.createElement('p');p.className='note cmt';p.innerHTML=subs.map(e=>e.innerHTML).join(' · ');
-    subs.forEach(e=>e.remove());card.appendChild(p);});
-}
 function renderBrand(c){
   const B=c.root.kids.get(BRAND)||{name:BRAND,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,pos:0,kids:new Map()};
   if(STOCK&&!STOCK.hasParty)B.stk=c.root.stk;
@@ -1482,7 +1474,7 @@ function renderBrand(c){
   h+=`<p class="note" style="margin-top:8px">Click a party to see its departments. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand and department: a POS that sold only another brand, or only another department of this brand, last year is New for that line, so every LTL line has last year's sale in the same brand and department. The Closed view shows their sale this year next to last year's.${c.ltl?' Stock is not shown in the '+c.ltl+' view.':''}</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
-  document.getElementById('view').innerHTML=h;notesDown();
+  document.getElementById('view').innerHTML=h;
 }
 
 /* ── REPORT TABS other than Summary: one view at a time, same filters ── */
@@ -1502,7 +1494,7 @@ function renderView(c){
   else if(VIEW==='mg')h=marginMasterHtml(c);
   else if(VIEW==='ana')h=analysisHtml();
   else if(VIEW==='yoy')h=yoyHtml(c,path)||msg('No sale for these filters','Nothing sold in '+esc(path)+' for these filters in any year.');
-  document.getElementById('view').innerHTML=h;notesDown();
+  document.getElementById('view').innerHTML=h;
 }
 
 /* ── MARGIN MASTER: the margin used for every Party + Brand + Dept that sold, and where it came from ── */
