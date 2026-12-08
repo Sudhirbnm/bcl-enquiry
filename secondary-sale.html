@@ -216,14 +216,17 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .rb-back{flex:none}
 .rb-asof{font-size:12px;color:var(--muted);background:#ececf0;border-radius:999px;padding:3px 10px;white-space:nowrap}
 .rb-asof b{color:var(--text)}
+.rb-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rb-right .topbar-right{gap:6px}
+body.inbrand .topbar,body.inbrand #asOf{display:none!important}
 .viewbar{display:flex;justify-content:center;margin:0 auto 12px;max-width:100%;padding:0 16px}
 /* brand report: compact header so the report gets the room (Sumit) */
 @media(min-width:761px){
   body.inbrand .tabs{display:none}
-  body.inbrand .brandbar{position:relative;width:85vw;max-width:1700px;margin:10px auto 6px;padding:0;justify-content:center;min-height:34px}
-  body.inbrand .rb-back{position:absolute;left:0;top:50%;transform:translateY(-50%)}
-  body.inbrand #pageSeg{position:absolute;right:0;top:50%;transform:translateY(-50%)}
-  body.inbrand #pageSeg button{padding:4px 12px;font-size:12.5px}
+  body.inbrand .brandbar{display:grid!important;grid-template-columns:minmax(70px,1fr) auto auto minmax(max-content,1fr);align-items:center;gap:10px;width:85vw;max-width:1700px;margin:10px auto 6px;padding:0;min-height:34px}
+  body.inbrand .rb-back{justify-self:start}
+  body.inbrand .rb-right,body.inbrand .rb-right .topbar-right{justify-self:end;flex-wrap:nowrap}
+  body.inbrand #pageSeg button,body.inbrand .rb-right .btn{padding:4px 12px;font-size:12.5px}
   body.inbrand .rb-title{font-size:20px;font-weight:700;color:var(--accent);background:rgba(0,113,227,.08);padding:4px 18px;border-radius:999px;letter-spacing:.01em}
   body.inbrand .viewbar{margin:0 auto 6px}
   body.inbrand .viewbar .seg button{padding:4px 13px;font-size:12.5px}
@@ -271,7 +274,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <button data-p="check" onclick="switchPage('check')">Data Check</button>
 </div></div>
 
-<div class="brandbar" id="brandBar" style="display:none"><button class="btn btn-sm rb-back" id="rbBack" onclick="goHome()">‹ Brands</button><span class="rb-title" id="rbTitle"></span><span class="rb-asof" id="rbAsOf" title="Latest sale day in the billing files loaded"></span></div>
+<div class="brandbar" id="brandBar" style="display:none"><button class="btn btn-sm rb-back" id="rbBack" onclick="goHome()">‹ Brands</button><span class="rb-title" id="rbTitle"></span><span class="rb-asof" id="rbAsOf" title="Latest sale day in the billing files loaded"></span><div class="rb-right" id="rbRight"></div></div>
 <div class="viewbar" id="viewBar" style="display:none"><div class="seg" id="viewSeg"></div></div>
 
 <div class="filter-bar" id="filterBar" style="display:none">
@@ -1073,7 +1076,9 @@ function drawBrandBar(){
   document.body.classList.toggle('inbrand',!!rep);
   const av=document.getElementById('asOfVal'),ao=document.getElementById('asOf'),rb=document.getElementById('rbAsOf');
   if(rb){const t=av&&ao&&ao.style.display!=='none'?av.textContent:'';rb.innerHTML=t&&t!=='—'?'Sales up to <b>'+esc(t)+'</b>':'';rb.style.display=rb.innerHTML?'':'none';}
-  const ps=document.getElementById('pageSeg'),dst=rep?document.getElementById('brandBar'):document.querySelector('.tabs');if(ps&&dst&&ps.parentNode!==dst)dst.appendChild(ps);
+  const ps=document.getElementById('pageSeg'),tr=document.querySelector('.topbar-right'),rr=document.getElementById('rbRight'),dst=rep?rr:document.querySelector('.tabs'),tdst=rep?rr:document.querySelector('.topbar');
+  // inside a brand the page title block goes and Refresh / Open file / Portal join the brand row (Sumit)
+  if(tr&&tdst&&tr.parentNode!==tdst)tdst.insertBefore(tr,tdst===rr?rr.firstChild:null);if(ps&&dst&&ps.parentNode!==dst)dst.appendChild(ps);
   document.getElementById('rbBack').style.display=ALLOWED&&BRANDS.length<2?'none':'';
   document.getElementById('rbTitle').textContent=BRAND||(ALLOWED?'All my brands':'All brands');
   if(rep&&!viewList().some(x=>x[0]===VIEW))VIEW='sum';
