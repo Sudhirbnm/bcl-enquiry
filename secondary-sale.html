@@ -663,7 +663,7 @@ const ENGINE=(function(){
   }
   // GP of one sale line: net realisation (NSV × (1 − party margin)) − Sale Qty × purchase rate; only when both are known
   function gpAdd(x,opt,party,brand,dept,ean,qty,nsv){
-    if(!opt.margin||!opt.cost)return;const rt=opt.cost[ean];if(rt==null)return;x.nsvC=(x.nsvC||0)+nsv;
+    if(!opt.margin||!opt.cost)return;const rt=opt.cost[ean];if(rt==null)return;x.nsvC=(x.nsvC||0)+nsv;x.cost=(x.cost||0)+qty*rt/1e5;
     const mg=opt.margin(party,brand,dept);if(mg==null)return;const r=nsv*(1-mg);x.gp=(x.gp||0)+r-qty*rt/1e5;x.gpNR=(x.gpNR||0)+r;}
   function growth(c,l){return l>0?c/l-1:null;}
 
@@ -1459,16 +1459,19 @@ function yoyHtml(c,path){
   if(!cats.length)return'';
   const cur=by[FY]||new Map(),last=by[ys[ys.length-1]];
   cats.sort((a,b)=>((last.get(b)||{}).nsv||0)-((last.get(a)||{}).nsv||0)||a.localeCompare(b));
-  const tot={};ys.forEach(fy=>{const t={qty:0,nsv:0,mrp:0,nsvM:0,nr:0,nsvMg:0,gp:0,gpNR:0};by[fy].forEach(x=>{for(const k in t)t[k]+=x[k]||0;});tot[fy]=t;});
+  const tot={};ys.forEach(fy=>{const t={qty:0,nsv:0,mrp:0,nsvM:0,nr:0,nsvMg:0,gp:0,gpNR:0,nsvC:0,cost:0};by[fy].forEach(x=>{for(const k in t)t[k]+=x[k]||0;});tot[fy]=t;});
   const hasNR=!!MGFN,hasGP=HAS_GP();
   const M={
     qty:{t:'Qty',v:x=>x.qty,f:fQ,kind:'g'},
     nsv:{t:'NSV (₹L)',v:x=>x.nsv,f:fL,kind:'g'},
+    asp:{t:'ASP (₹, NSV)',v:x=>x.qty>0?x.nsv*1e5/x.qty:null,f:fQ,kind:'g'},
     disc:{t:'Discount %',v:x=>x.mrp>0?1-x.nsvM/x.mrp:null,f:fP,kind:'p'},
     wsv:{t:'WSV (₹L)',v:x=>x.nsvMg?x.nr:null,f:fL,kind:'g'},
     gpp:{t:'GP %',v:x=>x.gpNR>0?x.gp/x.gpNR:null,f:fP,kind:'p'},
-    gpv:{t:'GP Value (₹L)',v:x=>x.gpNR?x.gp:null,f:fL,kind:'g'}};
-  const keys=['qty','nsv','disc',...(hasNR?['wsv']:[]),...(hasGP?['gpp','gpv']:[])];
+    gpv:{t:'GP Value (₹L)',v:x=>x.gpNR?x.gp:null,f:fL,kind:'g'},
+    fac:{t:'Cost factor (NSV ÷ cost)',v:x=>x.cost>0?x.nsvC/x.cost:null,f:v=>v.toFixed(2)+'x',kind:'g'}};
+  const hasCost=ys.some(fy=>tot[fy]&&tot[fy].cost>0);
+  const keys=['qty','nsv','asp','disc',...(hasNR?['wsv']:[]),...(hasGP?['gpp','gpv']:[]),...(hasCost?['fac']:[])];
   const G=YOY_MODE==='goly',L=ys.length-1;
   // one table: metric groups split by a bold line and alternate shading; the latest year in bold with its change on the year before beneath it
   const chg=(m,k,v,pv)=>{if(m.kind==='p'){const d=v!=null&&pv!=null?v-pv:null;return d==null?null:{t:fPP(d),c:k==='disc'?(d>0?'down':d<0?'up':''):gCls(d)};}
@@ -1497,6 +1500,7 @@ function yoyHtml(c,path){
   if(noPrev.length)notes.push('FY '+noPrev.map(esc).join(', FY ')+' has no year before it in the files, so '+esc(c.ltl)+' cannot be worked out there and it is not shown.');
   if(hasNR)notes.push('WSV = NSV × (1 − party margin), using today’s margin file for every year.');
   if(hasGP)notes.push('GP = WSV − Sale Qty × purchase rate (Purchase report, weighted average), GP % = GP ÷ WSV; no royalty yet.');
+  if(hasCost)notes.push('ASP = NSV ÷ Qty in ₹. Cost factor = NSV ÷ cost (Sale Qty × purchase rate), on the lines with a purchase rate; for example 3.20x means NSV is 3.2 times cost.');
   if(!hasNR)notes.push('WSV and GP need the party margin file'+(hasGP?'':' and the Purchase report')+'.');
   h+=`<p class="note" style="margin-top:8px">${notes.join(' ')}</p></div>`;
   return h;
@@ -1504,7 +1508,7 @@ function yoyHtml(c,path){
 function dlYoy(){
   if(!YOY)return;const {ys,by,cats,tot,M,keys}=YOY,out=[];
   const row=(lbl,get)=>{const r={Category:lbl};keys.forEach(k=>ys.forEach((fy,i)=>{const x=get(fy),v=x?M[k].v(x):null;
-    r[M[k].t+' FY '+fy]=v==null?'':M[k].kind==='p'?+(v*100).toFixed(1):+v.toFixed(k==='qty'?0:3);
+    r[M[k].t+' FY '+fy]=v==null?'':M[k].kind==='p'?+(v*100).toFixed(1):+v.toFixed(k==='qty'||k==='asp'?0:k==='fac'?2:3);
     if(i){const px=get(ys[i-1]),pv=px?M[k].v(px):null;r[M[k].t+(M[k].kind==='p'?' chg pts FY ':' GOLY % FY ')+fy]=M[k].kind==='p'?(v!=null&&pv!=null?+((v-pv)*100).toFixed(1):''):(v!=null&&pv>0?+((v/pv-1)*100).toFixed(1):'');}}));return r;};
   cats.forEach(cat=>out.push(row(cat,fy=>by[fy].get(cat))));out.push(row('Total',fy=>tot[fy]));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Year on year');
