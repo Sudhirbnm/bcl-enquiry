@@ -87,6 +87,7 @@ a{color:inherit;text-decoration:none}
 .kpi .v{font-size:22px;font-weight:600;letter-spacing:-.02em;margin-top:4px}
 .kpi .v.red{color:var(--red)}
 .kpi .s{font-size:11px;color:var(--dim);margin-top:2px}
+@media(min-width:761px){.kpis.one{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}.kpis.one .kpi{padding:12px 13px;min-width:0}.kpis.one .kpi .k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kpis.one .kpi .v{font-size:20px}}
 
 .tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
 table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
@@ -1293,15 +1294,14 @@ function render(){
   if(BRAND)return renderBrand(c);
   const R=c.root,{from,to,months}=monthSel();
   const per='FY '+FY+' · '+monthSel().label;
-  let h=`<div class="kpis">
+  let h=`<div class="kpis one">
     <div class="kpi"><div class="k">${c.closed?'LY NSV lost (₹ Lakhs)':'NSV (₹ Lakhs)'}</div><div class="v">${fL(R.nsv)}</div><div class="s">${c.hasLY?`GOLY <span class="${gCls(gOf(R))}">${fG(gOf(R))}</span>${c.ltl?' · '+c.ltl+' stores':''}`:c.closed?'FY '+lyFY()+', same months and days':per}</div></div>
     <div class="kpi kclick" onclick="showStores(${regNode(R,'All brands')})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(R.pos)}</div><div class="s">${c.ltl==='LTL'?'LTL stores (sold in LY YTD too)':c.ltl==='New'?'new stores (no sale in LY YTD)':c.ltl==='Closed'?'closed stores (no sale in last 30 days)':'stores with a sale'}</div></div>
     <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} brands</div></div>
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
     <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale / POS (₹L/month)</div><div class="v">${fL2(spp(R))}</div><div class="s">${c.hasLY&&sppLY(R)?`GOLY <span class="${gCls(spp(R)/sppLY(R)-1)}">${fG(spp(R)/sppLY(R)-1)}</span> · `:''}${fQ(R.pm)} POS-months</div></div>
-    ${MARGIN?`<div class="kpi"><div class="k">Net Realisation (₹ Lakhs)</div><div class="v">${fL(R.nr)}</div><div class="s">margin ${fP(mgOf(R))}${R.nsvMg<R.nsv-1e-9&&R.nsv>0?' · on '+fP(R.nsvMg/R.nsv)+' of NSV':''}</div></div>`:''}
-    ${COST&&MARGIN?`<div class="kpi"><div class="k">GP (₹ Lakhs)</div><div class="v${R.gp<0?' red':''}">${fL(R.gp)}</div><div class="s">GP% ${fP(gpPct(R))} of net realisation${R.nsvC<R.nsv-1e-9&&R.nsv>0?' · cost on '+fP(R.nsvC/R.nsv)+' of NSV':''}</div></div>`:''}
+    ${COST&&MARGIN?`<div class="kpi"><div class="k">GP (₹ Lakhs)</div><div class="v${R.gp<0?' red':''}">${fL(R.gp)}</div><div class="s">GP% ${fP(gpPct(R))} · margin ${fP(mgOf(R))}${R.nsvC<R.nsv-1e-9&&R.nsv>0?' · cost on '+fP(R.nsvC/R.nsv)+' of NSV':''}</div></div>`:''}
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(R.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale${c.ltl?' · '+c.ltl+' stores':''}</div>
@@ -1449,15 +1449,14 @@ function renderBrand(c){
   if(STOCK&&!STOCK.hasParty)B.stk=c.root.stk;
   const {from,to,months}=monthSel();
   const per='FY '+FY+' · '+monthSel().label;
-  let h=`<div class="kpis">
+  let h=`<div class="kpis one">
     <div class="kpi"><div class="k">${c.closed?'LY NSV lost (₹ Lakhs)':'NSV (₹ Lakhs)'}</div><div class="v">${fL(B.nsv)}</div><div class="s">${c.hasLY?`GOLY <span class="${gCls(gOf(B))}">${fG(gOf(B))}</span>${c.ltl?' · '+c.ltl+' stores':''}`:c.closed?'FY '+lyFY()+', same months and days':per}</div></div>
     <div class="kpi kclick" onclick="showStores(${regNode(B,BRAND)})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(B.pos)}</div><div class="s">${c.ltl?c.ltl+' stores selling ':'stores selling '}${esc(BRAND)}</div></div>
     <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale Qty</div><div class="v">${fQ(B.qty)}</div><div class="s">${B.kids.size} part${B.kids.size===1?'y':'ies'}</div></div>
     <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(B))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(B))}</div><div class="s">NSV per piece</div></div>
     <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale / POS (₹L/month)</div><div class="v">${fL2(spp(B))}</div><div class="s">${c.hasLY&&sppLY(B)?`GOLY <span class="${gCls(spp(B)/sppLY(B)-1)}">${fG(spp(B)/sppLY(B)-1)}</span> · `:''}${fQ(B.pm)} POS-months</div></div>
-    ${MARGIN?`<div class="kpi"><div class="k">Net Realisation (₹ Lakhs)</div><div class="v">${fL(B.nr)}</div><div class="s">margin ${fP(mgOf(B))}${B.nsvMg<B.nsv-1e-9&&B.nsv>0?' · on '+fP(B.nsvMg/B.nsv)+' of NSV':''}</div></div>`:''}
-    ${COST&&MARGIN?`<div class="kpi"><div class="k">GP (₹ Lakhs)</div><div class="v${B.gp<0?' red':''}">${fL(B.gp)}</div><div class="s">GP% ${fP(gpPct(B))} of net realisation${B.nsvC<B.nsv-1e-9&&B.nsv>0?' · cost on '+fP(B.nsvC/B.nsv)+' of NSV':''}</div></div>`:''}
+    ${COST&&MARGIN?`<div class="kpi"><div class="k">GP (₹ Lakhs)</div><div class="v${B.gp<0?' red':''}">${fL(B.gp)}</div><div class="s">GP% ${fP(gpPct(B))} · margin ${fP(mgOf(B))}${B.nsvC<B.nsv-1e-9&&B.nsv>0?' · cost on '+fP(B.nsvC/B.nsv)+' of NSV':''}</div></div>`:''}
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(B.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale · ${esc(BRAND)}${c.ltl?' · '+c.ltl+' stores':''}</div>
