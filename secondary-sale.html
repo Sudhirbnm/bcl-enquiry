@@ -80,6 +80,7 @@ a{color:inherit;text-decoration:none}
 .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .card-t{font-size:15px;font-weight:600;letter-spacing:-.01em}
 .card-s{font-size:12px;color:var(--muted)}
+.card-s.rng{margin-top:3px;color:var(--text,inherit)}.card-s.rng b{font-weight:600}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
 .kpi{background:var(--s1);border-radius:14px;box-shadow:var(--shadow);padding:14px 16px}
 .kpi .k{font-size:12px;color:var(--muted);font-weight:500}
@@ -1145,6 +1146,22 @@ function keepFn(){
   return act.length||BRAND||ALLOWED?(p,b,d,m)=>brandOK(b)&&(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d))&&(!act.includes('fCat')||S('fCat').has(catOf(m))):null;
 }
 
+/* ── the dates each year covers (this year vs last year), shown under the title of every tab that compares with LY ── */
+function cmpDates(lyOnly){
+  const t=UPTO[FY],m=String(FY).match(/^(\d{2})-(\d{2})$/);if(t==null||!m)return null;
+  const {from,to,months}=monthSel(),cut=ENGINE.cutOf(t),end=Math.min(to,cut.mi);if(from>cut.mi)return null;
+  const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],y0=2000+(+m[1]);
+  const cal=mi=>(mi+3)%12,yr=(mi,b)=>y0-b+(mi>=9?1:0),dim=(mi,b)=>new Date(Date.UTC(yr(mi,b),cal(mi)+1,0)).getUTCDate();
+  const one=b=>{const ys=yr(from,b),ye=yr(end,b),de=end===cut.mi?Math.min(cut.dom,dim(end,b)):dim(end,b);
+    return'1 '+M[cal(from)]+(ys!==ye?' '+ys:'')+' – '+de+' '+M[cal(end)]+' '+ye;};
+  const only=months&&months.size!==to-from+1?' (only '+monthSel().label+')':'';
+  return{cy:one(0)+only,ly:one(1)+only};
+}
+function rangeLine(c){
+  if(!c||!c.hasLY)return'';const d=cmpDates();if(!d)return'';
+  return`<div class="card-s rng">This year: <b>${esc(d.cy)}</b> · Last year: <b>${esc(d.ly)}</b></div>`;
+}
+
 /* ── GOLY / LTL columns: growth over last year on NSV (same days), and the same for like-to-like POS (sold in both years) ── */
 const LY_TH='<th title="NSV growth over last year, same months and the same days in the latest month">GOLY</th>';
 const gOf=n=>n.ly>0?n.nsv/n.ly-1:null;
@@ -1225,7 +1242,7 @@ function render(){
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(R.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
+    <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div>${rangeLine(c)}</div></div>
     <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="pos">Active POS</th><th class="tree">Brand / Party / Dept</th>
     ${c.closed?'<th>LY Sale Qty.</th><th>LY NSV</th>':'<th>Sale Qty.</th><th>NSV</th>'+LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${SPP_TH(c)}${MARGIN?NR_TH:''}${COST&&MARGIN?GP_TH():''}</tr></thead><tbody>`;
   const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>${sppCell(c,n)}${MARGIN?nrCells(n):''}${COST&&MARGIN?gpCells(n):''}`;
@@ -1268,7 +1285,7 @@ function posPerfHtml(c,N,path){
       <td>${totPos?Math.round(gp.pos/totPos*100)+'%':'–'}</td><td>${fL(gp.v)}</td><td>${fL(gp.l)}</td><td class="${gCls(g)}">${gp.l>0?fG(g):(gp.v>0?'new':'–')}</td>
       <td>${totV>0?Math.round(gp.v/totV*100)+'%':'–'}</td><td>${gp.mo?fL2(gp.v/gp.mo):'–'}</td>${gp2(gp.gp,gp.nr)}</tr>`;};
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">POS performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">How many POS grew or fell vs last year (same months and days), and what each group sold. NSV in ₹ Lakhs. Click a POS number for the store list.</div></div></div>
+    <div class="card-s">How many POS grew or fell vs last year (same months and days), and what each group sold. NSV in ₹ Lakhs. Click a POS number for the store list.</div>${rangeLine(c)}</div></div>
     <div class="tw"><table class="rep"><thead><tr><th>POS</th><th class="lbl">Group</th><th>% of POS</th><th>NSV</th><th>LY NSV</th><th>GOLY</th><th>% of NSV</th><th>Sale / POS (₹L/month)</th>${GP2_TH()}</tr></thead><tbody>`;
   h+=line('lb','<b>In growth</b>',growth,'Growth');
   G.slice(0,2).forEach(x=>{h+=line('lp','&nbsp;&nbsp;'+x.t,grp(x.f),x.t);});
@@ -1306,7 +1323,7 @@ function styleHtml(c,path){
     return h;};
   const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th><th>NSV ASP</th>${GP2_TH()}</tr></thead>`;
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV · NSV in ₹ Lakhs · click a style for its ${hasColor?'colours':'style codes (the Item Master has no colour column)'}</div></div>
+    <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV · NSV in ₹ Lakhs · click a style for its ${hasColor?'colours':'style codes (the Item Master has no colour column)'}</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlStyles()">⬇ Excel (all styles)</button></div></div>
     <div class="card-s" style="margin:6px 0 4px"><b>Top ${N} styles</b> by NSV</div>
     <div class="tw" data-nosort><table class="rep">${th(true)}<tbody>${top.map((x,i)=>row(x,i+1,true)).join('')}</tbody></table></div>`;
@@ -1343,7 +1360,7 @@ function catHtml(c,path){
     return`<tr class="${cls}"${click?` data-k="${esc(click)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(x.posN)}</td><td class="tree">${label}</td><td>${fQ(x.qty)}</td><td>${fL(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>
       <td>${c.hasLY?fL(x.ly):'…'}</td><td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td><td>${fP(d)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}</tr>`;};
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Category performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${shown.length} categories · click a category for its sub-categories · NSV in ₹ Lakhs</div></div>
+    <div class="card-s">${shown.length} categories · click a category for its sub-categories · NSV in ₹ Lakhs</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlCats()">⬇ Excel</button></div></div>
     <div class="tw"><table class="rep"><thead><tr><th>Active POS</th><th class="lbl">Category / Sub-category</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th><th>GOLY</th><th>Disc%</th><th>NSV ASP</th>${GP2_TH()}</tr></thead><tbody>`;
   shown.forEach(x=>{const k='cat\t'+x.code,op=TGL.has(k);
@@ -1381,7 +1398,7 @@ function renderBrand(c){
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(B.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale · ${esc(BRAND)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div></div></div>
+    <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div>${rangeLine(c)}</div></div>
     <div class="tw" data-nosort><table class="rep" id="cardTbl"><thead><tr><th class="pos">Active POS</th><th class="tree">Party / Dept</th>
     ${c.closed?'<th>LY Sale Qty.</th><th>LY NSV</th>':'<th>Sale Qty.</th><th>NSV</th>'+LY_TH}${STOCK?'<th>Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${SPP_TH(c)}${MARGIN?NR_TH:''}${COST&&MARGIN?GP_TH():''}</tr></thead><tbody>`;
   const nums=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td>${lyCells(c,n)}${STOCK?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>${sppCell(c,n)}${MARGIN?nrCells(n):''}${COST&&MARGIN?gpCells(n):''}`;
@@ -1456,7 +1473,7 @@ function renderHome(c){
   const tile=(b,n,cls,lbl)=>`<button class="bcard ${cls}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)"><div class="bn">${esc(lbl)}</div>
     <div class="bv">${fL(n?n.nsv:0)}<span style="font-size:12px;color:var(--muted);font-weight:500"> ₹L</span></div>
     <div class="bs">${c.hasLY&&n?`GOLY <span class="${gCls(gOf(n))}">${n.ly>0?fG(gOf(n)):(n.nsv>0?'new':'–')}</span> · `:''}${fQ(n?n.pos:0)} POS${HAS_GP()&&n&&n.gpNR>0?` · GP% <span class="${n.gp<0?'down':''}">${fP(gpPct(n))}</span>`:''}</div></button>`;
-  let h=`<div class="home-h"><div class="card-t">Pick a brand</div><div class="card-s">${per}${c.ltl?' · '+c.ltl+' stores':''} · ${c.closed?'LY NSV':'NSV'} in ₹ Lakhs${c.hasLY&&!c.closed?' · GOLY vs last year, same days':''}</div></div><div class="bgrid">`;
+  let h=`<div class="home-h"><div class="card-t">Pick a brand</div><div class="card-s">${per}${c.ltl?' · '+c.ltl+' stores':''} · ${c.closed?'LY NSV':'NSV'} in ₹ Lakhs${c.hasLY&&!c.closed?' · GOLY vs last year, same days':''}</div>${rangeLine(c)}</div><div class="bgrid">`;
   if(BRANDS.length>1)h+=tile('',R,'all',ALLOWED?'All my brands':'All brands');
   BRANDS.forEach(b=>{h+=tile(b,R.kids.get(b),'',b);});
   h+=`</div>`;
@@ -1717,7 +1734,7 @@ function analysisHtml(){
   const win=(monthSel().months?monthSel().label:M[a.from]+(a.to!==a.from?' to '+M[a.to]:''))+(partial?' (up to '+cut.dom+' '+M[cut.mi]+')':'');
   const dDisc=(ENGINE.disc(C)!=null&&ENGINE.disc(L)!=null)?ENGINE.disc(C)-ENGINE.disc(L):null;
   const gA=(ENGINE.asp(C)&&ENGINE.asp(L))?ENGINE.asp(C)/ENGINE.asp(L)-1:null;
-  let h=head+`<div class="card-s">${esc(win)}, FY ${esc(FY)} vs the same days of FY ${esc(ly)}. NSV in ₹ Lakhs.</div></div></div>`;
+  let h=head+`<div class="card-s">${esc(win)}, FY ${esc(FY)} vs the same days of FY ${esc(ly)}. NSV in ₹ Lakhs.</div>${rangeLine({hasLY:true})}</div></div>`;
   // headline tiles
   const tile=(k,v,sub,gr)=>`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s"><span class="${gCls(gr)}">${sub}</span></div></div>`;
   h+=`<div class="kpis">`;
