@@ -90,7 +90,15 @@ a{color:inherit;text-decoration:none}
 .tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
 table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
 .rep th{font-size:11px;font-weight:600;color:var(--muted);text-align:right;padding:8px 10px;border-bottom:1px solid var(--bd);white-space:nowrap;background:var(--s1);position:sticky;top:0}
-.rep.yoy th.grp{text-align:center;border-left:1px solid var(--bd);color:var(--text)}
+.rep.yoy th.grp{text-align:center;color:var(--text);font-size:12px;border-bottom:none}
+.rep.yoy thead tr.yrs th{position:static;text-align:right;font-weight:500}
+.rep.yoy thead tr.yrs th.last{color:var(--text);font-weight:700}
+.rep.yoy th.g0,.rep.yoy td.g0{border-left:2px solid var(--bd2)}
+.rep.yoy th.band,.rep.yoy td.band{background:rgba(0,90,200,.035)}
+.rep.yoy td.last{font-weight:600;color:var(--text)}
+.rep.yoy td .chg{display:block;font-size:10.5px;font-weight:500;margin-top:1px}
+.rep.yoy tbody tr:hover td{background:#f3f6fb}
+.rep.yoy td.lbl{font-weight:500}
 .rep th .sub{display:block;font-weight:400;color:var(--dim);font-size:10px;margin-top:1px}
 .rep th:first-child,.rep td:first-child{text-align:left;position:sticky;left:0;background:inherit;z-index:1}
 .rep th:first-child{z-index:2}
@@ -1460,26 +1468,28 @@ function yoyHtml(c,path){
     wsv:{t:'WSV (₹L)',v:x=>x.nsvMg?x.nr:null,f:fL,kind:'g'},
     gpp:{t:'GP %',v:x=>x.gpNR>0?x.gp/x.gpNR:null,f:fP,kind:'p'},
     gpv:{t:'GP Value (₹L)',v:x=>x.gpNR?x.gp:null,f:fL,kind:'g'}};
-  const blocks=[['qty','nsv','disc'],[...(hasNR?['wsv']:[]),...(hasGP?['gpp','gpv']:[])]].filter(b=>b.length);
-  const G=YOY_MODE==='goly';
-  const cell=(k,x,px)=>{const m=M[k],v=x?m.v(x):null;
-    if(!G)return`<td>${v==null?'–':m.f(v)}</td>`;
-    const pv=px?m.v(px):null;
-    if(px===undefined)return`<td class="z">–</td>`;   // first year: nothing to compare with
-    if(m.kind==='p'){const d=v!=null&&pv!=null?v-pv:null;return`<td class="${d==null?'':(k==='disc'?(d>0?'down':'up'):gCls(d))}">${fPP(d)}</td>`;}
-    const g=v!=null&&pv>0?v/pv-1:null;return`<td class="${gCls(g)}">${g!=null?fG(g):(v>0&&!(pv>0)?'new':'–')}</td>`;};
-  const table=keys=>{
-    let h=`<div class="tw"><table class="rep yoy"><thead><tr><th class="lbl" rowspan="2">Category</th>${keys.map(k=>`<th colspan="${ys.length}" class="grp">${M[k].t}${G&&M[k].kind==='p'?' (change, pts)':G?' (growth)':''}</th>`).join('')}</tr>
-      <tr>${keys.map(()=>ys.map(fy=>`<th>FY ${esc(fy)}</th>`).join('')).join('')}</tr></thead><tbody>`;
-    const line=(lbl,get,cls)=>`<tr class="${cls}"><td class="lbl">${lbl}</td>${keys.map(k=>ys.map((fy,i)=>cell(k,get(fy),i?(get(ys[i-1])||null):undefined)).join('')).join('')}</tr>`;
+  const keys=['qty','nsv','disc',...(hasNR?['wsv']:[]),...(hasGP?['gpp','gpv']:[])];
+  const G=YOY_MODE==='goly',L=ys.length-1;
+  // one table: metric groups split by a bold line and alternate shading; the latest year in bold with its change on the year before beneath it
+  const chg=(m,k,v,pv)=>{if(m.kind==='p'){const d=v!=null&&pv!=null?v-pv:null;return d==null?null:{t:fPP(d),c:k==='disc'?(d>0?'down':d<0?'up':''):gCls(d)};}
+    const g=v!=null&&pv>0?v/pv-1:null;return g!=null?{t:fG(g),c:gCls(g)}:(v>0&&!(pv>0)?{t:'new',c:''}:null);};
+  const cell=(k,gi,i,x,px)=>{const m=M[k],v=x?m.v(x):null,cls=[i===0?'g0':'',gi%2?'band':'',i===L?'last':''];
+    if(G){if(px===undefined)return`<td class="${cls.join(' ')} z">–</td>`;const c=chg(m,k,v,px?m.v(px):null);cls.push(c?c.c:'');return`<td class="${cls.join(' ')}">${c?c.t:'–'}</td>`;}
+    let t=v==null?'–':m.f(v);
+    if(i===L&&L>0&&px!==undefined){const c=chg(m,k,v,px?m.v(px):null);if(c)t+=`<span class="chg ${c.c}">${c.t}</span>`;}
+    return`<td class="${cls.join(' ')}">${t}</td>`;};
+  const table=()=>{
+    let h=`<div class="tw"><table class="rep yoy"><thead><tr><th class="lbl" rowspan="2">Category</th>${keys.map((k,gi)=>`<th colspan="${ys.length}" class="grp g0${gi%2?' band':''}">${M[k].t}${G&&M[k].kind==='p'?' (change, pts)':G?' (growth)':''}</th>`).join('')}</tr>
+      <tr class="yrs">${keys.map((k,gi)=>ys.map((fy,i)=>`<th class="${i===0?'g0':''}${gi%2?' band':''}${i===L?' last':''}">FY ${esc(fy)}</th>`).join('')).join('')}</tr></thead><tbody>`;
+    const line=(lbl,get,cls)=>`<tr class="${cls}"><td class="lbl">${lbl}</td>${keys.map((k,gi)=>ys.map((fy,i)=>cell(k,gi,i,get(fy),i?(get(ys[i-1])||null):undefined)).join('')).join('')}</tr>`;
     cats.forEach(cat=>{h+=line(esc(cat),fy=>by[fy].get(cat),'');});
     h+=line('<b>Total</b>',fy=>tot[fy],'tot');
     return h+`</tbody></table></div>`;};
-  YOY={ys,by,cats,tot,M,keys:blocks.flat(),path};
+  YOY={ys,by,cats,tot,M,keys,path};
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Year on year · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">Category by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi&&from<=cut.mi?' ('+ENGINE.FY_MONTHS[cut.mi]+' up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+' in every year, the same days as FY '+esc(cutFY)+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs'}</div></div>
+    <div class="card-s">Category by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi&&from<=cut.mi?' ('+ENGINE.FY_MONTHS[cut.mi]+' up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+' in every year, the same days as FY '+esc(cutFY)+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs · small figure under FY '+esc(ys[L])+' = change on the year before'}</div></div>
     <div style="display:flex;gap:8px;align-items:center"><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
-  blocks.forEach((b,i)=>{h+=(i?'<div style="height:14px"></div>':'')+table(b);});
+  h+=table();
   const notes=[];
   if(empty.length)notes.push('No sale for these filters in FY '+empty.map(esc).join(', FY ')+', so '+(empty.length>1?'those years are':'that year is')+' not shown.');
   if(failed.length)notes.push('FY '+failed.map(esc).join(', FY ')+' could not be loaded.');
