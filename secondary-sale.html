@@ -420,9 +420,9 @@ const ENGINE=(function(){
   // Lookup (party, Item Master brand, dept) -> CD fraction or null (Sumit, 2026-12-04):
   //  - the file's brand is a short code: SD = SUPERDRY, TH = TOMMY HILFIGER, JC = JUICY COUTURE, UCB = UCB (else the brand's initials or full name)
   //  - a dept with no line of its own takes the party's other rate for that brand (the rate most of its lines have)
-  //  - EBOs (party EBO...) get a flat 32% on every brand
+  //  - EBOs (party EBO...) get a flat 47.25% on every brand: 32% margin + 15.25% tax (Sumit, 2026-12-08)
   const BRAND_CODE={SD:'SUPERDRY',TH:'TOMMYHILFIGER',JC:'JUICYCOUTURE'};
-  const EBO_MARGIN=0.32;
+  const EBO_MARGIN=0.4725;
   function marginFn(mg){
     const idx=new Map(),byBrand=new Map(),memo=new Map();
     const bKey=t=>{t=norm(t).toUpperCase();return BRAND_CODE[t]||t;};
@@ -1419,7 +1419,7 @@ function renderView(c){
 }
 
 /* ── MARGIN MASTER: the margin used for every Party + Brand + Dept that sold, and where it came from ── */
-const MG_SRC={file:'In the margin file',other:'Not in file: party’s other rate for the brand',ebo:'EBO flat 32%',none:'No margin (not in file)'};
+const MG_SRC={file:'In the margin file',other:'Not in file: party’s other rate for the brand',ebo:'EBO flat 47.25% (32% + 15.25% tax)',none:'No margin (not in file)'};
 let MGROWS=[];
 function marginMasterHtml(c){
   const msg=(t,s)=>`<div class="card"><div class="state" style="padding:40px 20px"><div class="t">${t}</div><div>${s}</div></div></div>`;
@@ -1436,7 +1436,7 @@ function marginMasterHtml(c){
     <div class="kpis">${['file','other','ebo','none'].map(k=>`<div class="kpi"><div class="k">${esc(MG_SRC[k])}</div><div class="v${k==='none'&&cnt(k)?' red':''}">${cnt(k)}</div><div class="s">${fL(nsvOf(k))} L NSV</div></div>`).join('')}</div>
     <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Party</th><th class="lbl">Brand</th><th class="lbl">Dept</th><th class="n">NSV</th><th class="n">Margin %</th><th class="n">Net Realisation</th><th class="lbl">Margin from</th></tr></thead><tbody>`;
   MGROWS.forEach(r=>{h+=`<tr><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.brand)}</td><td class="lbl">${esc(r.dept)}</td><td class="n">${fL(r.nsv)}</td><td class="n">${r.cd==null?'–':(r.cd*100).toFixed(2)+'%'}</td><td class="n">${r.nr==null?'–':fL(r.nr)}</td><td class="lbl${r.src==='none'?' badv':''}">${esc(MG_SRC[r.src])}</td></tr>`;});
-  h+=`</tbody></table></div><p class="note" style="margin-top:8px">Rules: the margin file's BRAND cell is brand + dept (TH-SLG = Tommy Hilfiger SLG; SD = Superdry, JC = Juicy Couture). A dept with no line of its own uses the party's other rate for that brand. EBOs get a flat 32%. Store filter and months apply.</p></div>`;
+  h+=`</tbody></table></div><p class="note" style="margin-top:8px">Rules: the margin file's BRAND cell is brand + dept (TH-SLG = Tommy Hilfiger SLG; SD = Superdry, JC = Juicy Couture). A dept with no line of its own uses the party's other rate for that brand. EBOs get a flat 47.25% (32% margin + 15.25% tax). Store filter and months apply.</p></div>`;
   // the file as loaded
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Party margin file</div><div class="card-s">${MARGIN.rows.length} lines as read from the file (CD %)</div></div></div>
     <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Party</th><th class="lbl">Brand</th><th class="lbl">Dept</th><th class="n">CD %</th></tr></thead><tbody>${MARGIN.rows.map(([p,b,d,cd])=>`<tr><td class="lbl">${esc(p)}</td><td class="lbl">${esc(b)}</td><td class="lbl">${esc(d)}</td><td class="n">${(cd*100).toFixed(2)}%</td></tr>`).join('')}</tbody></table></div></div>`;
