@@ -106,6 +106,20 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .rep.yoy td.lbl .sub{display:block;font-size:10px;color:var(--dim);font-style:normal;font-weight:400;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .clubbar{gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:8px 10px;background:#f3f6fb;border:1px solid var(--bd);border-radius:8px;font-size:12.5px}
 .clubbar input{width:140px}
+.rep.yoy th.hth{cursor:pointer;user-select:none}
+.rep.yoy th.hth:hover{color:var(--text)}
+.rep.yoy th .hf{font-size:10px;color:var(--dim);margin-left:2px}
+.rep.yoy th .hf.on{color:var(--blue,#0071e3);font-weight:700}
+.rep.yoy td.lbl .tg{display:inline-block;width:16px;text-decoration:none;color:var(--muted)}
+.rep.yoy tr.l1 td.lbl,.rep.yoy tr.l2 td.lbl,.rep.yoy tr.l3 td.lbl{font-weight:400;color:var(--muted)}
+.yoypop{position:absolute;z-index:50;width:260px;background:var(--s1,#fff);border:1px solid var(--bd);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.14);padding:10px;display:none;font-size:12.5px}
+.yoypop .yp-s{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.yoypop .yp-t{color:var(--muted);margin:2px 0 6px}
+.yoypop .yp-r{display:flex;gap:6px}.yoypop .yp-r input{width:50%}
+.yoypop .ms-list{max-height:220px;overflow:auto}
+.yoypop .ms-it{display:flex;gap:6px;align-items:center;padding:3px 2px;cursor:pointer}.yoypop .ms-it input{margin:0}
+.yoypop .ms-foot{display:flex;justify-content:flex-end;margin-top:8px}
+.yoypop .ms-q{width:100%;margin-bottom:6px}
 .rep th .sub{display:block;font-weight:400;color:var(--dim);font-size:10px;margin-top:1px}
 .rep th:first-child,.rep td:first-child{text-align:left;position:sticky;left:0;background:inherit;z-index:1}
 .rep th:first-child{z-index:2}
@@ -240,6 +254,8 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 <div class="filter-bar" id="filterBar" style="display:none">
   <div class="fl" id="flFY"><label>Financial year</label><select class="plain" id="fFY" onchange="pickFY(this.value)"></select></div>
   <div class="fl" id="flYears" style="display:none" title="Year on year: tick the years to show as columns"><label>Financial years</label><div class="ms" id="fYears"></div></div>
+  <div class="fl" id="flYoyDim" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by</label><div class="ms" id="fYoyDim"></div></div>
+  <div class="fl" id="flYoyCols" style="display:none" title="Pick the columns to show (and download)"><label>Columns</label><div class="ms" id="fYoyCols"></div></div>
   <div class="fl"><label>Months</label><div class="ms" id="fMonth"></div></div>
   <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
@@ -966,6 +982,7 @@ function scopeFilters(){
 /* ── MULTI-SELECT FILTERS (tick boxes + Select all) ── */
 const MS={};
 function msLabel(m){
+  if(m.ordered)return m.sel.size?[...m.sel].join(' › '):'Category';
   if(m.sel.size===m.vals.length)return m.allLabel||'All';
   if(m.sel.size===0)return m.emptyAll?(m.allLabel||'All'):'None';
   if(m.labelFn)return m.labelFn();
@@ -1428,7 +1445,6 @@ const LYLOAD={};   // FY → 'loading' | 'failed'
 /* ── YEAR ON YEAR: category rows × every financial year (Qty, NSV, Disc%, WSV, GP%, GP), as values or growth over the year before ── */
 let YOY=null,YOY_MODE='val',YOY_DIM='cat';
 function setYoyMode(m){YOY_MODE=m;render();}
-function setYoyDim(d){YOY_DIM=d;YOY_PICK.clear();render();}
 // Club rows (display only): rows ticked on Year on year can be shown as one row; remembered per brand + View by on this computer
 const YOY_PICK=new Set();
 function clubKey(){return 'bcl_yoy_club:'+(YOY&&YOY.path||'')+':'+(YOY&&YOY.dimT||'');}
@@ -1452,6 +1468,54 @@ function yoyDims(){
   return out;}
 function dimDef(d){if(d[0]==='a'){const i=+d.slice(1),a=((MASTER&&MASTER.attrs)||[])[i];if(!a)return YOY_DIMS.cat;const blank='(no '+(a.t||'value').toLowerCase()+')';
   return[a.t,m=>m?((m[9]&&m[9][i])||blank):ENGINE.UNMAPPED];}return YOY_DIMS[d]||YOY_DIMS.cat;}
+// header sort / filter, open rows (reset when View by changes)
+let YOY_SORT=null,YOY_FLT={lbl:null,num:{}};const YOY_OPEN=new Set();let YOY_DIMKEY='';
+function yoyReset(){YOY_SORT=null;YOY_FLT={lbl:null,num:{}};YOY_OPEN.clear();YOY_PICK.clear();}
+function yoyTog(k){YOY_OPEN.has(k)?YOY_OPEN.delete(k):YOY_OPEN.add(k);render();}
+function yoyTogAll(on){YOY_OPEN.clear();if(on&&YOY){const go=k=>{const ch=[...(YOY.kids.get(k)||[])];if(ch.length){YOY_OPEN.add(k);ch.forEach(go);}};YOY.tops.forEach(go);}render();}
+function yoyClearF(){YOY_FLT={lbl:null,num:{}};render();}
+// View by: a multi-select that keeps the order of the ticks (first ticked = main row)
+function yoyDimSel(){
+  const m=MS.fYoyDim,dims=yoyDims().filter(([d])=>hasDim(d)),byT=new Map(dims.map(([d,t])=>[t,d]));
+  let ids=m?[...m.sel].map(t=>byT.get(t)).filter(Boolean):[];if(!ids.length)ids=['cat'];
+  const key=ids.join('|');if(key!==YOY_DIMKEY){if(YOY_DIMKEY)yoyReset();YOY_DIMKEY=key;}
+  YOY_DIM=ids[0];return ids;}
+function yoyColSel(){const m=MS.fYoyCols;if(!m||!m.sel.size||m.sel.size===m.vals.length)return null;const M=yoyMetrics(),t2k=new Map(Object.keys(M).map(k=>[M[k].t,k]));return new Set([...m.sel].map(t=>t2k.get(t)));}
+function yoyFilterBar(){
+  const dims=yoyDims().filter(([d])=>hasDim(d)).map(([,t])=>t),old=MS.fYoyDim;
+  if(!old||old.vals.join('\t')!==dims.join('\t')){
+    const sel=old?new Set([...old.sel].filter(t=>dims.includes(t))):new Set();if(!sel.size)sel.add(dims[0]);
+    MS.fYoyDim={vals:dims,sel,ordered:true};msDraw('fYoyDim');}
+  const M=yoyMetrics(),cols=['qty','nsv','asp','disc',...(MGFN?['wsv']:[]),...(HAS_GP()?['gpp','gpv']:[]),...(COST?['fac']:[])].map(k=>M[k].t),oc=MS.fYoyCols;
+  if(!oc||oc.vals.join('\t')!==cols.join('\t')){
+    const sel=!oc||oc.sel.size===oc.vals.length?new Set(cols):new Set(cols.filter(t=>oc.sel.has(t)||!oc.vals.includes(t)));
+    MS.fYoyCols={vals:cols,sel,emptyAll:true,allLabel:'All columns',keepOrder:true};msDraw('fYoyCols');}
+}
+// the heading pop-up: sort both ways, and filter (values for the first column, a from/to range for number columns)
+function yoyPop(ev,ck){
+  ev.stopPropagation();let p=document.getElementById('yoyPop');if(!p){p=document.createElement('div');p.id='yoyPop';p.className='yoypop';p.onclick=e=>e.stopPropagation();document.body.appendChild(p);}
+  if(p.dataset.ck===ck&&p.style.display==='block'){p.style.display='none';return;}
+  p.dataset.ck=ck;const isL=ck==='lbl',F=YOY_FLT,M=yoyMetrics();
+  let h=`<div class="yp-s"><button class="btn btn-sm" onclick="yoySort('${ck}',1)">${isL?'A → Z':'↑ Smallest first'}</button><button class="btn btn-sm" onclick="yoySort('${ck}',-1)">${isL?'Z → A':'↓ Largest first'}</button>${YOY_SORT?`<button class="btn btn-sm" onclick="yoySort(null)">Default order</button>`:''}</div>`;
+  if(isL){const vals=(YOY&&YOY.shownVals)||[],sel=F.lbl;
+    h+=`<input class="ms-q" id="ypQ" placeholder="Search…" oninput="yoyPopQ(this.value)"><label class="ms-it ms-all"><input type="checkbox" id="ypAll" ${!sel?'checked':''} onchange="document.querySelectorAll('#ypList input').forEach(i=>{if(i.closest('label').style.display!=='none')i.checked=this.checked})"><span>Select all</span></label>
+      <div class="ms-list" id="ypList">${vals.map(v=>`<label class="ms-it"><input type="checkbox" value="${esc(v)}" ${!sel||sel.has(v)?'checked':''}><span title="${esc(v)}">${esc(v)}</span></label>`).join('')}</div>`;}
+  else{const [k,fy]=ck.split('|'),r=F.num[ck]||{},u=YOY_MODE==='goly'?(M[k].kind==='p'?'pts':'%'):M[k].kind==='p'?'%':k==='nsv'||k==='wsv'||k==='gpv'?'₹ L':k==='fac'?'x':k==='asp'?'₹':'';
+    h+=`<div class="yp-t">${esc(M[k].t)} · FY ${esc(fy)}${YOY_MODE==='goly'?' (growth)':''}: show rows from / to${u?' ('+u+')':''}</div>
+      <div class="yp-r"><input class="plain" id="ypMin" type="number" step="any" placeholder="from" value="${r.min??''}"><input class="plain" id="ypMax" type="number" step="any" placeholder="to" value="${r.max??''}"></div>`;}
+  h+=`<div class="ms-foot"><button class="btn btn-sm" onclick="yoyFilt('${ck}',true)">Clear filter</button>&nbsp;<button class="btn btn-sm btn-primary" onclick="yoyFilt('${ck}')">Apply</button></div>`;
+  p.innerHTML=h;p.style.display='block';
+  const b=ev.currentTarget.getBoundingClientRect(),w=260;p.style.left=Math.max(8,Math.min(window.innerWidth-w-8,b.left))+'px';p.style.top=(b.bottom+window.scrollY+4)+'px';
+}
+function yoyPopQ(q){q=q.toLowerCase();document.querySelectorAll('#ypList label').forEach(l=>{l.style.display=l.textContent.toLowerCase().includes(q)?'':'none';});}
+function yoyPopClose(){const p=document.getElementById('yoyPop');if(p)p.style.display='none';}
+function yoySort(ck,d){YOY_SORT=ck?{c:ck,d}:null;yoyPopClose();render();}
+function yoyFilt(ck,clear){
+  if(ck==='lbl'){if(clear)YOY_FLT.lbl=null;else{const all=[...document.querySelectorAll('#ypList input')],on=all.filter(i=>i.checked).map(i=>i.value);YOY_FLT.lbl=on.length===all.length?null:new Set(on);}}
+  else{const a=document.getElementById('ypMin'),b=document.getElementById('ypMax'),mn=clear||!a||a.value===''?null:+a.value,mx=clear||!b||b.value===''?null:+b.value;
+    if(mn==null&&mx==null)delete YOY_FLT.num[ck];else YOY_FLT.num[ck]={min:mn,max:mx};}
+  yoyPopClose();render();}
+document.addEventListener('click',yoyPopClose);
 function allFYs(){return [...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))].sort();}
 // Year on year picks its own years (tick any, all by default); the other tabs keep the single Financial year
 function yoyYears(){
@@ -1462,7 +1526,7 @@ function yoyYears(){
   const t=all.filter(f=>MS.fYears.sel.has(f));return t.length?t:all;
 }
 function yoyBar(){const on=VIEW==='yoy'&&!HOME&&PAGE==='card';
-  document.getElementById('flFY').style.display=on?'none':'';document.getElementById('flYears').style.display=on?'':'none';if(on)yoyYears();}
+  document.getElementById('flFY').style.display=on?'none':'';['flYears','flYoyDim','flYoyCols'].forEach(id=>{document.getElementById(id).style.display=on?'':'none';});if(on){yoyYears();if(MASTER&&MASTER.map)yoyFilterBar();}}
 async function ensureYears(list){
   const need=(list||allFYs()).filter(fy=>!SUM[fy]&&!LYLOAD[fy]);if(!need.length)return;
   need.forEach(fy=>{LYLOAD[fy]='loading';});
@@ -1482,8 +1546,8 @@ function yoyHtml(c,path){
   const {from,to,months,label}=monthSel(),cutFY=ys[ys.length-1],cut={...ENGINE.cutOf(UPTO[cutFY]),monthOnly:true};
   // only the month still running is trimmed to the same days; later months count in full in past years (the running year has no sale there yet)
   // the same window in every year: the months picked, and in the latest month only the same days as this year
-  const dims=yoyDims();if(!dims.some(x=>x[0]===YOY_DIM)||!hasDim(YOY_DIM))YOY_DIM='cat';
-  const [dimT,dimOf]=dimDef(YOY_DIM);
+  // View by (one or more, in the order picked): the first is the main row, the next ones open under it
+  const dims=yoyDimSel(),dimDefs=dims.map(dimDef),dimT=dimDefs[0][0],dimTs=dimDefs.map(d=>d[0]),SEP='\u0001';
   const o={from,to,months,cut,keep:keepFn(),only:null,margin:MGFN||null,...gpOpt()};
   // Stores filter (LTL / New / Closed): worked out for each year on its own, against the year before it, with the same rules
   // as the other tabs (LTL from the first full month after the first sale; Closed = no sale in the last 30 days of that year)
@@ -1491,20 +1555,85 @@ function yoyHtml(c,path){
   const onlyOf=fy=>{if(!modes.length)return null;const ly=SUM[ENGINE.prevFY(fy)],cf=fy===cutFY?ENGINE.cutOf(UPTO[fy]):{mi:11,dom:31},s=new Set();
     modes.forEach(md=>ENGINE.ltlStores(SUM[fy],ly,{from,to,months,cut:cf,mode:md.toLowerCase(),fy,lastT:UPTO[fy],posStatus:POS_STATUS,master:MASTER,keep:o.keep}).forEach(k=>s.add(k)));
     s.byBrand=!!(MASTER&&MASTER.map);return s;};
-  const by={};ys.forEach(fy=>{by[fy]=new Map();ENGINE.styles(SUM[fy],null,MASTER,{...o,only:onlyOf(fy),keyOf:m=>[dimOf(m),'']}).forEach(x=>by[fy].set(x.code,x));});
+  const leaf={};ys.forEach(fy=>{leaf[fy]=ENGINE.styles(SUM[fy],null,MASTER,{...o,only:onlyOf(fy),keyOf:m=>[dimDefs.map(d=>d[1](m)).join(SEP),'']});});
   // years with no sale for these filters (e.g. before a brand started) are left out
-  const empty=ys.filter(fy=>![...by[fy].values()].some(x=>x.qty||x.nsv));ys=ys.filter(fy=>!empty.includes(fy));if(!ys.length)return'';
-  // clubbed rows: summed line by line, so Discount %, GP %, ASP and cost factor come from the summed bases
+  const empty=ys.filter(fy=>!leaf[fy].some(x=>x.qty||x.nsv));ys=ys.filter(fy=>!empty.includes(fy));if(!ys.length)return'';
+  // clubbed rows (main level only): summed line by line, so Discount %, GP %, ASP and cost factor come from the summed bases
   YOY={path,dimT};const clubs=getClubs(),inClub={};Object.entries(clubs).forEach(([g,ms])=>ms.forEach(m=>{inClub[m]=g;}));
-  ys.forEach(fy=>{const nb=new Map();by[fy].forEach((x,k)=>{const g=inClub[k];if(g==null){nb.set(k,x);return;}
-    let t=nb.get(g);if(!t){t={code:g,name:'',club:true};nb.set(g,t);}for(const f in x)if(typeof x[f]==='number')t[f]=(t[f]||0)+x[f];});by[fy]=nb;});
-  const cats=[...new Set(ys.flatMap(fy=>[...by[fy].keys()]))].filter(k=>ys.some(fy=>{const x=by[fy].get(k);return x&&(x.nsv||x.qty);}));
-  if(!cats.length)return'';
-  const cur=by[FY]||new Map(),last=by[ys[ys.length-1]];
-  cats.sort((a,b)=>((last.get(b)||{}).nsv||0)-((last.get(a)||{}).nsv||0)||a.localeCompare(b));
-  const tot={};ys.forEach(fy=>{const t={qty:0,nsv:0,mrp:0,nsvM:0,nr:0,nsvMg:0,gp:0,gpNR:0,nsvC:0,cost:0};by[fy].forEach(x=>{for(const k in t)t[k]+=x[k]||0;});tot[fy]=t;});
-  const hasNR=!!MGFN,hasGP=HAS_GP();
-  const M={
+  // every level is the sum of the lines under it
+  const add=(t,x)=>{for(const f in x)if(typeof x[f]==='number')t[f]=(t[f]||0)+x[f];};
+  const by={},kids=new Map(),names=new Map(),lvl=new Map();
+  ys.forEach(fy=>{const nb=new Map();leaf[fy].forEach(x=>{const p=x.code.split(SEP);if(inClub[p[0]]!=null)p[0]=inClub[p[0]];
+    for(let d=0;d<p.length;d++){const k=p.slice(0,d+1).join(SEP);let t=nb.get(k);if(!t){t={code:k};nb.set(k,t);}add(t,x);
+      if(!names.has(k)){names.set(k,p[d]);lvl.set(k,d);const pk=d?p.slice(0,d).join(SEP):'';if(!kids.has(pk))kids.set(pk,new Set());kids.get(pk).add(k);}}});
+    by[fy]=nb;});
+  const live=k=>ys.some(fy=>{const x=by[fy].get(k);return x&&(x.nsv||x.qty);});
+  const hasNR=!!MGFN,hasGP=HAS_GP(),hasCost=ys.some(fy=>leaf[fy].some(x=>x.cost>0));
+  const M=yoyMetrics();
+  const avail=['qty','nsv','asp','disc',...(hasNR?['wsv']:[]),...(hasGP?['gpp','gpv']:[]),...(hasCost?['fac']:[])];
+  const pickC=yoyColSel(),keys=avail.filter(k=>!pickC||pickC.has(k));if(!keys.length)keys.push('nsv');
+  const G=YOY_MODE==='goly',L=ys.length-1;
+  const chg=(m,k,v,pv)=>{if(m.kind==='p'){const d=v!=null&&pv!=null?v-pv:null;return d==null?null:{t:fPP(d),c:k==='disc'?(d>0?'down':d<0?'up':''):gCls(d),n:d*100};}
+    const g=v!=null&&pv>0?v/pv-1:null;return g!=null?{t:fG(g),c:gCls(g),n:g*100}:(v>0&&!(pv>0)?{t:'new',c:'',n:null}:null);};
+  // the number a column shows (in its own units), used by the header sort and filter
+  const shown=(key,ck)=>{const [k,fy]=ck.split('|'),i=ys.indexOf(fy),m=M[k],x=by[fy]&&by[fy].get(key),v=x?m.v(x):null;
+    if(!G)return v==null?null:m.kind==='p'?v*100:v;
+    if(i<1)return null;const px=by[ys[i-1]].get(key);const c=chg(m,k,v,px?m.v(px):null);return c?c.n:null;};
+  // header filters and sort (main rows; rows under them follow the same sort)
+  const F=YOY_FLT,S=YOY_SORT;
+  const okTop=k=>(!F.lbl||F.lbl.has(names.get(k)))&&Object.entries(F.num).every(([ck,r])=>{const n=shown(k,ck);return n!=null&&(r.min==null||n>=r.min)&&(r.max==null||n<=r.max);});
+  const cmp=(a,b)=>{if(S){if(S.c==='lbl')return S.d*names.get(a).localeCompare(names.get(b));const x=shown(a,S.c),y=shown(b,S.c);
+      if(x==null||y==null)return (x==null)-(y==null);return S.d*(x-y)||names.get(a).localeCompare(names.get(b));}
+    const lst=by[ys[L]];return ((lst.get(b)||{}).nsv||0)-((lst.get(a)||{}).nsv||0)||names.get(a).localeCompare(names.get(b));};
+  const allTop=[...(kids.get('')||[])].filter(live);
+  const tops=allTop.filter(okTop).sort(cmp);
+  if(!allTop.length)return'';
+  const tot={};ys.forEach(fy=>{const t={};tops.forEach(k=>{const x=by[fy].get(k);if(x)add(t,x);});tot[fy]=t;});
+  const cell=(k,gi,i,x,px)=>{const m=M[k],v=x?m.v(x):null,cls=[i===0?'g0':'',gi%2?'band':'',i===L?'last':''];
+    if(G){if(px===undefined)return`<td class="${cls.join(' ')} z">–</td>`;const c=chg(m,k,v,px?m.v(px):null);cls.push(c?c.c:'');return`<td class="${cls.join(' ')}">${c?c.t:'–'}</td>`;}
+    let t=v==null?'–':m.f(v);
+    if(i===L&&L>0&&px!==undefined){const c=chg(m,k,v,px?m.v(px):null);if(c)t+=`<span class="chg ${c.c}">${c.t}</span>`;}
+    return`<td class="${cls.join(' ')}">${t}</td>`;};
+  const fOn=ck=>ck==='lbl'?!!F.lbl:!!F.num[ck],sOn=ck=>S&&S.c===ck?(S.d>0?' ▲':' ▼'):'';
+  const hb=ck=>`<span class="hf${fOn(ck)?' on':''}">${fOn(ck)?'⛃':'▾'}</span>`;
+  const table=()=>{
+    let h=`<div class="tw" data-nosort><table class="rep yoy"><thead><tr><th class="lbl hth" rowspan="2" onclick="yoyPop(event,'lbl')" title="Sort or filter">${esc(dimTs.join(' › '))}${sOn('lbl')} ${hb('lbl')}</th>${keys.map((k,gi)=>`<th colspan="${ys.length}" class="grp g0${gi%2?' band':''}">${M[k].t}${G&&M[k].kind==='p'?' (change, pts)':G?' (growth)':''}</th>`).join('')}</tr>
+      <tr class="yrs">${keys.map((k,gi)=>ys.map((fy,i)=>`<th class="hth ${i===0?'g0':''}${gi%2?' band':''}${i===L?' last':''}" onclick="yoyPop(event,'${k}|${esc(fy)}')" title="Sort or filter">FY ${esc(fy)}${sOn(k+'|'+fy)} ${hb(k+'|'+fy)}</th>`).join('')).join('')}</tr></thead><tbody>`;
+    const line=(lbl,get,cls)=>`<tr class="${cls}"><td class="lbl">${lbl}</td>${keys.map((k,gi)=>ys.map((fy,i)=>cell(k,gi,i,get(fy),i?(get(ys[i-1])||null):undefined)).join('')).join('')}</tr>`;
+    const walk=(k,d)=>{const name=names.get(k),ch=[...(kids.get(k)||[])].filter(live),open=YOY_OPEN.has(k),cl=d===0&&clubs[name];
+      const tg=ch.length?`<a href="#" class="tg" onclick="yoyTog(${esc(JSON.stringify(k))});return false">${open?'▾':'▸'}</a>`:(dims.length>1?'<span class="tg"></span>':'');
+      const lb=d>0?`${tg}${esc(name)}`:cl?`${tg}<span title="${esc(cl.join(', '))}">${esc(name)}</span> <a href="#" class="unclub" onclick="yoyUnclub(${esc(JSON.stringify(name))});return false" title="Show these rows separately again">✕ unclub</a><span class="sub">${esc(cl.join(', '))}</span>`
+        :`${tg}<label class="pick"><input type="checkbox" ${YOY_PICK.has(name)?'checked':''} onchange="yoyPick(${esc(JSON.stringify(name))},this.checked)"> ${esc(name)}</label>`;
+      h+=line(`<span style="padding-left:${d*18}px;display:inline-block">${lb}</span>`,fy=>by[fy].get(k),(d?'l'+d+' ':'')+(cl?'clubbed':''));
+      if(open)ch.sort(cmp).forEach(c=>walk(c,d+1));};
+    tops.forEach(k=>walk(k,0));
+    h+=line('<b>Total</b>'+(tops.length<allTop.length?' <span class="sub" style="display:inline">(rows shown)</span>':''),fy=>tot[fy],'tot');
+    return h+`</tbody></table></div>`;};
+  YOY={ys,by,kids,names,lvl,tops,allTop,live,cmp,tot,M,keys,path,dimT,dimTs,SEP,shownVals:[...new Set(allTop.map(k=>names.get(k)))].sort((a,b)=>a.localeCompare(b))};
+  const clubBar=`<div id="clubBar" class="clubbar" style="display:${YOY_PICK.size>=2?'flex':'none'}"><span><b id="clubN">${YOY_PICK.size}</b> rows ticked · show them as one row named</span><input id="clubName" class="plain" value="Others" maxlength="40"><button class="btn btn-sm" onclick="yoyClub()">Club</button><span class="note" style="margin:0">Display only; the data files are not changed.</span></div>`;
+  const anyF=F.lbl||Object.keys(F.num).length;
+  const tools=[dims.length>1?`<a href="#" onclick="yoyTogAll(true);return false">Expand all</a> · <a href="#" onclick="yoyTogAll(false);return false">Collapse all</a>`:'',
+    anyF?`${allTop.length-tops.length} of ${allTop.length} rows hidden by header filters · <a href="#" onclick="yoyClearF();return false">Clear filters</a>`:''].filter(Boolean).join(' &nbsp;|&nbsp; ');
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Year on year · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+    <div class="card-s">${esc(dimTs.join(' › '))} by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi&&from<=cut.mi?' ('+ENGINE.FY_MONTHS[cut.mi]+' up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+' in every year, the same days as FY '+esc(cutFY)+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs · small figure under FY '+esc(ys[L])+' = change on the year before'}</div></div>
+    <div style="display:flex;gap:8px;align-items:center"><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
+  if(tools)h+=`<div class="note" style="margin:0 0 8px">${tools}</div>`;
+  h+=clubBar+table();
+  const notes=['Click a column heading to sort or filter it. Tick two or more rows to club them into one row (display only; remembered for this brand and View by on this computer).'];
+  if(dims.length>1)notes.push('Click ▸ to open the '+esc(dimTs.slice(1).join(' › '))+' rows under each '+esc(dimT)+'.');
+  if(empty.length)notes.push('No sale for these filters in FY '+empty.map(esc).join(', FY ')+', so '+(empty.length>1?'those years are':'that year is')+' not shown.');
+  if(failed.length)notes.push('FY '+failed.map(esc).join(', FY ')+' could not be loaded.');
+  if(c.ltl)notes.push('Stores: '+esc(c.ltl)+' is worked out for each year against the year before it (for example FY 25-26 LTL = stores that also sold in FY 24-25).');
+  if(noPrev.length)notes.push('FY '+noPrev.map(esc).join(', FY ')+' has no year before it in the files, so '+esc(c.ltl)+' cannot be worked out there and it is not shown.');
+  if(hasNR&&keys.some(k=>k==='wsv'||k==='gpp'||k==='gpv'))notes.push('WSV = NSV × (1 − party margin), using today’s margin file for every year.');
+  if(hasGP&&keys.some(k=>k==='gpp'||k==='gpv'))notes.push('GP = WSV − Sale Qty × purchase rate (Purchase report, weighted average), GP % = GP ÷ WSV; no royalty yet.');
+  if(keys.includes('asp'))notes.push('ASP = NSV ÷ Qty in ₹.');
+  if(keys.includes('fac'))notes.push('Cost factor = NSV ÷ cost (Sale Qty × purchase rate), on the lines with a purchase rate; for example 3.20x means NSV is 3.2 times cost.');
+  if(!hasNR)notes.push('WSV and GP need the party margin file'+(hasGP?'':' and the Purchase report')+'.');
+  h+=`<p class="note" style="margin-top:8px">${notes.join(' ')}</p></div>`;
+  return h;
+}
+function yoyMetrics(){return{
     qty:{t:'Qty',v:x=>x.qty,f:fQ,kind:'g'},
     nsv:{t:'NSV (₹L)',v:x=>x.nsv,f:fL,kind:'g'},
     asp:{t:'ASP (₹, NSV)',v:x=>x.qty>0?x.nsv*1e5/x.qty:null,f:fQ,kind:'g'},
@@ -1512,50 +1641,15 @@ function yoyHtml(c,path){
     wsv:{t:'WSV (₹L)',v:x=>x.nsvMg?x.nr:null,f:fL,kind:'g'},
     gpp:{t:'GP %',v:x=>x.gpNR>0?x.gp/x.gpNR:null,f:fP,kind:'p'},
     gpv:{t:'GP Value (₹L)',v:x=>x.gpNR?x.gp:null,f:fL,kind:'g'},
-    fac:{t:'Cost factor (NSV ÷ cost)',v:x=>x.cost>0?x.nsvC/x.cost:null,f:v=>v.toFixed(2)+'x',kind:'g'}};
-  const hasCost=ys.some(fy=>tot[fy]&&tot[fy].cost>0);
-  const keys=['qty','nsv','asp','disc',...(hasNR?['wsv']:[]),...(hasGP?['gpp','gpv']:[]),...(hasCost?['fac']:[])];
-  const G=YOY_MODE==='goly',L=ys.length-1;
-  // one table: metric groups split by a bold line and alternate shading; the latest year in bold with its change on the year before beneath it
-  const chg=(m,k,v,pv)=>{if(m.kind==='p'){const d=v!=null&&pv!=null?v-pv:null;return d==null?null:{t:fPP(d),c:k==='disc'?(d>0?'down':d<0?'up':''):gCls(d)};}
-    const g=v!=null&&pv>0?v/pv-1:null;return g!=null?{t:fG(g),c:gCls(g)}:(v>0&&!(pv>0)?{t:'new',c:''}:null);};
-  const cell=(k,gi,i,x,px)=>{const m=M[k],v=x?m.v(x):null,cls=[i===0?'g0':'',gi%2?'band':'',i===L?'last':''];
-    if(G){if(px===undefined)return`<td class="${cls.join(' ')} z">–</td>`;const c=chg(m,k,v,px?m.v(px):null);cls.push(c?c.c:'');return`<td class="${cls.join(' ')}">${c?c.t:'–'}</td>`;}
-    let t=v==null?'–':m.f(v);
-    if(i===L&&L>0&&px!==undefined){const c=chg(m,k,v,px?m.v(px):null);if(c)t+=`<span class="chg ${c.c}">${c.t}</span>`;}
-    return`<td class="${cls.join(' ')}">${t}</td>`;};
-  const table=()=>{
-    let h=`<div class="tw"><table class="rep yoy"><thead><tr><th class="lbl" rowspan="2">${esc(dimT)}</th>${keys.map((k,gi)=>`<th colspan="${ys.length}" class="grp g0${gi%2?' band':''}">${M[k].t}${G&&M[k].kind==='p'?' (change, pts)':G?' (growth)':''}</th>`).join('')}</tr>
-      <tr class="yrs">${keys.map((k,gi)=>ys.map((fy,i)=>`<th class="${i===0?'g0':''}${gi%2?' band':''}${i===L?' last':''}">FY ${esc(fy)}</th>`).join('')).join('')}</tr></thead><tbody>`;
-    const line=(lbl,get,cls)=>`<tr class="${cls}"><td class="lbl">${lbl}</td>${keys.map((k,gi)=>ys.map((fy,i)=>cell(k,gi,i,get(fy),i?(get(ys[i-1])||null):undefined)).join('')).join('')}</tr>`;
-    cats.forEach(cat=>{const cl=clubs[cat];h+=line(cl?`<span title="${esc(cl.join(', '))}">${esc(cat)}</span> <a href="#" class="unclub" onclick="yoyUnclub(${esc(JSON.stringify(cat))});return false" title="Show these rows separately again">✕ unclub</a><span class="sub">${esc(cl.join(', '))}</span>`
-      :`<label class="pick"><input type="checkbox" ${YOY_PICK.has(cat)?'checked':''} onchange="yoyPick(${esc(JSON.stringify(cat))},this.checked)"> ${esc(cat)}</label>`,fy=>by[fy].get(cat),cl?'clubbed':'');});
-    h+=line('<b>Total</b>',fy=>tot[fy],'tot');
-    return h+`</tbody></table></div>`;};
-  YOY={ys,by,cats,tot,M,keys,path,dimT};
-  const clubBar=`<div id="clubBar" class="clubbar" style="display:${YOY_PICK.size>=2?'flex':'none'}"><span><b id="clubN">${YOY_PICK.size}</b> rows ticked · show them as one row named</span><input id="clubName" class="plain" value="Others" maxlength="40"><button class="btn btn-sm" onclick="yoyClub()">Club</button><span class="note" style="margin:0">Display only; the data files are not changed.</span></div>`;
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Year on year · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${esc(dimT)} by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi&&from<=cut.mi?' ('+ENGINE.FY_MONTHS[cut.mi]+' up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+' in every year, the same days as FY '+esc(cutFY)+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs · small figure under FY '+esc(ys[L])+' = change on the year before'}</div></div>
-    <div style="display:flex;gap:8px;align-items:center"><label class="note" style="margin:0">View by</label><select class="plain" onchange="setYoyDim(this.value)">${dims.map(([d,t])=>`<option value="${d}"${d===YOY_DIM?' selected':''}${hasDim(d)?'':' disabled'}>${esc(t)}${hasDim(d)?'':' (not in Item Master)'}</option>`).join('')}</select><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
-  h+=clubBar+table();
-  const notes=['Tick two or more rows to club them into one row (display only; remembered for this brand and View by on this computer).'];
-  if(empty.length)notes.push('No sale for these filters in FY '+empty.map(esc).join(', FY ')+', so '+(empty.length>1?'those years are':'that year is')+' not shown.');
-  if(failed.length)notes.push('FY '+failed.map(esc).join(', FY ')+' could not be loaded.');
-  if(c.ltl)notes.push('Stores: '+esc(c.ltl)+' is worked out for each year against the year before it (for example FY 25-26 LTL = stores that also sold in FY 24-25).');
-  if(noPrev.length)notes.push('FY '+noPrev.map(esc).join(', FY ')+' has no year before it in the files, so '+esc(c.ltl)+' cannot be worked out there and it is not shown.');
-  if(hasNR)notes.push('WSV = NSV × (1 − party margin), using today’s margin file for every year.');
-  if(hasGP)notes.push('GP = WSV − Sale Qty × purchase rate (Purchase report, weighted average), GP % = GP ÷ WSV; no royalty yet.');
-  if(hasCost)notes.push('ASP = NSV ÷ Qty in ₹. Cost factor = NSV ÷ cost (Sale Qty × purchase rate), on the lines with a purchase rate; for example 3.20x means NSV is 3.2 times cost.');
-  if(!hasNR)notes.push('WSV and GP need the party margin file'+(hasGP?'':' and the Purchase report')+'.');
-  h+=`<p class="note" style="margin-top:8px">${notes.join(' ')}</p></div>`;
-  return h;
-}
+    fac:{t:'Cost factor (NSV ÷ cost)',v:x=>x.cost>0?x.nsvC/x.cost:null,f:v=>v.toFixed(2)+'x',kind:'g'}};}
 function dlYoy(){
-  if(!YOY)return;const {ys,by,cats,tot,M,keys,dimT}=YOY,out=[];
-  const row=(lbl,get)=>{const r={[dimT]:lbl};keys.forEach(k=>ys.forEach((fy,i)=>{const x=get(fy),v=x?M[k].v(x):null;
+  if(!YOY)return;const {ys,by,kids,names,lvl,tops,live,cmp,tot,M,keys,dimTs}=YOY,out=[];
+  const row=(path,get)=>{const r={};dimTs.forEach((t,i)=>{r[t]=path[i]==null?'':path[i];});keys.forEach(k=>ys.forEach((fy,i)=>{const x=get(fy),v=x?M[k].v(x):null;
     r[M[k].t+' FY '+fy]=v==null?'':M[k].kind==='p'?+(v*100).toFixed(1):+v.toFixed(k==='qty'||k==='asp'?0:k==='fac'?2:3);
     if(i){const px=get(ys[i-1]),pv=px?M[k].v(px):null;r[M[k].t+(M[k].kind==='p'?' chg pts FY ':' GOLY % FY ')+fy]=M[k].kind==='p'?(v!=null&&pv!=null?+((v-pv)*100).toFixed(1):''):(v!=null&&pv>0?+((v/pv-1)*100).toFixed(1):'');}}));return r;};
-  cats.forEach(cat=>out.push(row(cat,fy=>by[fy].get(cat))));out.push(row('Total',fy=>tot[fy]));
+  // every level, each under its parent, in the order on screen (header filters apply to the main rows)
+  const walk=(k,path)=>{const p=path.concat(names.get(k));out.push(row(p,fy=>by[fy].get(k)));[...(kids.get(k)||[])].filter(live).sort(cmp).forEach(c=>walk(c,p));};
+  tops.forEach(k=>walk(k,[]));out.push(row(['Total'],fy=>tot[fy]));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Year on year');
   XLSX.writeFile(wb,'BCL_Year_on_Year_'+YOY.path.replace(/[^A-Za-z0-9]+/g,'_')+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
