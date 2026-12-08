@@ -211,7 +211,27 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .brandbar .seg{max-width:100%}
 .rb-title{font-size:17px;font-weight:600;letter-spacing:-.01em}
 .rb-back{flex:none}
+.rb-asof{font-size:12px;color:var(--muted);background:#ececf0;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.rb-asof b{color:var(--text)}
 .viewbar{display:flex;justify-content:center;margin:0 auto 12px;max-width:100%;padding:0 16px}
+/* brand report: compact header so the report gets the room (Sumit) */
+@media(min-width:761px){
+  body.inbrand .tabs{display:none}
+  body.inbrand .brandbar{position:relative;width:85vw;max-width:1700px;margin:10px auto 6px;padding:0;justify-content:center;min-height:34px}
+  body.inbrand .rb-back{position:absolute;left:0;top:50%;transform:translateY(-50%)}
+  body.inbrand #pageSeg{position:absolute;right:0;top:50%;transform:translateY(-50%)}
+  body.inbrand #pageSeg button{padding:4px 12px;font-size:12.5px}
+  body.inbrand .rb-title{font-size:20px;font-weight:700;color:var(--accent);background:rgba(0,113,227,.08);padding:4px 18px;border-radius:999px;letter-spacing:.01em}
+  body.inbrand .viewbar{margin:0 auto 6px}
+  body.inbrand .viewbar .seg button{padding:4px 13px;font-size:12.5px}
+  body.inbrand .filter-bar{flex-wrap:nowrap;gap:8px;padding:2px 0 8px}
+  body.inbrand .fl{flex:1 1 0;min-width:0;gap:2px}
+  body.inbrand .fl label{font-size:10px}
+  body.inbrand .fl select,body.inbrand .ms-btn{min-width:0;max-width:none;width:100%;padding:4px 22px 4px 8px;font-size:12.5px;background-position:right 7px center}
+  body.inbrand #flLvl,body.inbrand .fl-actions{flex:none}
+  body.inbrand .ms-pan{min-width:230px}
+}
+@media(max-width:760px){body.inbrand .tabs{display:none}body.inbrand .brandbar{justify-content:space-between}}
 .bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:4px}
 .bcard{background:var(--s1);border-radius:14px;box-shadow:var(--shadow);padding:16px 18px;cursor:pointer;border:none;text-align:left;font:inherit;color:var(--text);transition:box-shadow .15s}
 .bcard:hover,.bcard:focus-visible{box-shadow:0 0 0 2px var(--accent),var(--shadow);outline:none}
@@ -248,7 +268,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <button data-p="check" onclick="switchPage('check')">Data Check</button>
 </div></div>
 
-<div class="brandbar" id="brandBar" style="display:none"><button class="btn btn-sm rb-back" id="rbBack" onclick="goHome()">‹ Brands</button><span class="rb-title" id="rbTitle"></span></div>
+<div class="brandbar" id="brandBar" style="display:none"><button class="btn btn-sm rb-back" id="rbBack" onclick="goHome()">‹ Brands</button><span class="rb-title" id="rbTitle"></span><span class="rb-asof" id="rbAsOf" title="Latest sale day in the billing files loaded"></span></div>
 <div class="viewbar" id="viewBar" style="display:none"><div class="seg" id="viewSeg"></div></div>
 
 <div class="filter-bar" id="filterBar" style="display:none">
@@ -1046,6 +1066,11 @@ function drawBrandBar(){
   const card=PAGE==='card'&&BRANDS.length,rep=card&&!HOME;
   document.getElementById('brandBar').style.display=rep?'flex':'none';
   document.getElementById('viewBar').style.display=rep?'flex':'none';
+  // inside a brand report the header is one compact row: ‹ Brands left, brand name in the middle, Report Card / Data Check right
+  document.body.classList.toggle('inbrand',!!rep);
+  const av=document.getElementById('asOfVal'),ao=document.getElementById('asOf'),rb=document.getElementById('rbAsOf');
+  if(rb){const t=av&&ao&&ao.style.display!=='none'?av.textContent:'';rb.innerHTML=t&&t!=='—'?'Sales up to <b>'+esc(t)+'</b>':'';rb.style.display=rb.innerHTML?'':'none';}
+  const ps=document.getElementById('pageSeg'),dst=rep?document.getElementById('brandBar'):document.querySelector('.tabs');if(ps&&dst&&ps.parentNode!==dst)dst.appendChild(ps);
   document.getElementById('rbBack').style.display=ALLOWED&&BRANDS.length<2?'none':'';
   document.getElementById('rbTitle').textContent=BRAND||(ALLOWED?'All my brands':'All brands');
   if(rep&&!viewList().some(x=>x[0]===VIEW))VIEW='sum';
