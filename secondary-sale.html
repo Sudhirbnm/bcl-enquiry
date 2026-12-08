@@ -419,7 +419,7 @@ const ENGINE=(function(){
   }
 
   // ---- Item Master: Brand · Department · MRP (the "S." columns are the clean ones) ----
-  const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']],['style',['stylecode','style']],['sname',['stylename']],['cat',['category','revisedcategory']],['subcat',['subcategory']],['color',['scolor','scolour','color','colour','colorname','colourname','shade']]];
+  const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']],['style',['stylecode','style']],['sname',['stylename']],['cat',['category','revisedcategory']],['subcat',['subcategory','subcat']],['color',['scolor','scolour','color','colour','colorname','colourname','shade']],['season',['season','sseason','seasoncode','season name']]];
   function parseMaster(XLSX,wb){
     const f=findHeader(XLSX,wb,h=>h.indexOf('eancode')>=0,10);
     if(!f)throw new Error('EANCODE header not found in Item Master');
@@ -427,14 +427,17 @@ const ENGINE=(function(){
     const cols=MASTER_FIELDS.map(([k,al])=>colOf(f.hdr,al));
     const missing=MASTER_FIELDS.filter((x,i)=>cols[i]<0).map(x=>x[0]);
     const ws=f.ws,L=f.L,map={};let n=0;
+    // every column up to and including MRP (except EANCODE) can be a "View by" on Year on year
+    const attrs=[];if(cols[2]>=0)for(let c=0;c<=cols[2];c++){if(c===eanC||!f.hdr[c])continue;const h=ws[L[c]+(f.hr+1)];attrs.push({t:String(h?h.v:'').trim(),c,f:cols.indexOf(c)});}
     for(let r=f.hr+1;r<=f.rg.e.r;r++){
       const R=r+1,ec=ws[L[eanC]+R];const ean=eanTxt(ec?ec.v:null);
       if(!ean||map[ean])continue;   // first entry of an EAN wins
       const g=i=>{const c=cols[i];if(c<0)return null;const cell=ws[L[c]+R];return cell?cell.v:null;};
-      map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0,txt(g(3)),txt(g(4)),txt(g(5)),txt(g(6)),txt(g(7))];
+      map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0,txt(g(3)),txt(g(4)),txt(g(5)),txt(g(6)),txt(g(7)),txt(g(8)),
+        attrs.map(a=>{const cell=ws[L[a.c]+R],v=cell?cell.v:null;return v==null||v===''?'':String(typeof v==='number'?+v.toFixed(2):v).trim();})];
       n++;
     }
-    return{map,count:n,missing};
+    return{map,count:n,missing,attrs,fv:3};
   }
 
   // ---- sum billing rows per Party × POS (Location) × EAN × day (done once per file) ----
@@ -833,7 +836,10 @@ function store(g){
   else{SUM[g.fy]=g.data.sum;UPTO[g.fy]=g.data.maxT;}
 }
 async function checkFile(f,i){
-  const cached=await cacheGet(CACHE_VER+f.name);
+  const c0=await cacheGet(CACHE_VER+f.name);
+  // an Item Master saved before Season and the View-by columns were read is read again once
+  const cached=f.type==='master'&&c0&&!(c0.data&&c0.data.fv>=3)?null:c0;
+  if(c0&&!cached){ldRow(i,'Checking Dropbox…');try{return{j:await relay({action:'file',name:f.name,have:''},f.base),cached:null};}catch(e){return{cached:c0,err:e};}}
   if(USE_SAVED&&cached)return{cached,saved:true};
   ldRow(i,'Checking Dropbox…');
   try{return{j:await relay({action:'file',name:f.name,have:cached?cached.version:''},f.base),cached};}
@@ -1413,8 +1419,22 @@ function renderHome(c){
 const LYLOAD={};   // FY → 'loading' | 'failed'
 
 /* ── YEAR ON YEAR: category rows × every financial year (Qty, NSV, Disc%, WSV, GP%, GP), as values or growth over the year before ── */
-let YOY=null,YOY_MODE='val';
+let YOY=null,YOY_MODE='val',YOY_DIM='cat';
 function setYoyMode(m){YOY_MODE=m;render();}
+function setYoyDim(d){YOY_DIM=d;render();}
+// View by: the Item Master attribute in the first column of Year on year
+const YOY_DIMS={cat:['Category',m=>catOf(m)],brand:['Brand',m=>m?(m[0]||'(no brand)'):ENGINE.UNMAPPED],season:['Season',m=>m?(m[8]||'(no season)'):ENGINE.UNMAPPED],
+  style:['Style',m=>m?(m[4]||m[3]||'(no style)'):ENGINE.UNMAPPED],subcat:['Sub-category',m=>m?(m[6]||'(no sub-category)'):ENGINE.UNMAPPED]};
+const hasDim=d=>d==='cat'||d==='brand'||d.startsWith('a')||!!(MASTER&&MASTER.map&&Object.values(MASTER.map).some(m=>d==='season'?m[8]:d==='style'?(m[4]||m[3]):m[6]));
+// the list: Category, then every Item Master column up to MRP (Sumit), then Style / Sub-category / Season when not already there
+function yoyDims(){
+  const at=(MASTER&&MASTER.attrs)||[],out=[['cat','Category']],used=new Set([5]);
+  at.forEach((a,i)=>{if(a.f===5)return;if(a.f>=0)used.add(a.f);out.push(['a'+i,a.t||('Column '+(a.c+1))]);});
+  if(!used.has(0))out.splice(1,0,['brand','Brand']);
+  [['style',4],['subcat',6],['season',8]].forEach(([d,f])=>{if(!used.has(f)&&!(d==='style'&&used.has(3)))out.push([d,YOY_DIMS[d][0]]);});
+  return out;}
+function dimDef(d){if(d[0]==='a'){const i=+d.slice(1),a=((MASTER&&MASTER.attrs)||[])[i];if(!a)return YOY_DIMS.cat;const blank='(no '+(a.t||'value').toLowerCase()+')';
+  return[a.t,m=>m?((m[9]&&m[9][i])||blank):ENGINE.UNMAPPED];}return YOY_DIMS[d]||YOY_DIMS.cat;}
 function allFYs(){return [...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))].sort();}
 // Year on year picks its own years (tick any, all by default); the other tabs keep the single Financial year
 function yoyYears(){
@@ -1445,6 +1465,8 @@ function yoyHtml(c,path){
   const {from,to,months,label}=monthSel(),cutFY=ys[ys.length-1],cut={...ENGINE.cutOf(UPTO[cutFY]),monthOnly:true};
   // only the month still running is trimmed to the same days; later months count in full in past years (the running year has no sale there yet)
   // the same window in every year: the months picked, and in the latest month only the same days as this year
+  const dims=yoyDims();if(!dims.some(x=>x[0]===YOY_DIM)||!hasDim(YOY_DIM))YOY_DIM='cat';
+  const [dimT,dimOf]=dimDef(YOY_DIM);
   const o={from,to,months,cut,keep:keepFn(),only:null,margin:MGFN||null,...gpOpt()};
   // Stores filter (LTL / New / Closed): worked out for each year on its own, against the year before it, with the same rules
   // as the other tabs (LTL from the first full month after the first sale; Closed = no sale in the last 30 days of that year)
@@ -1452,7 +1474,7 @@ function yoyHtml(c,path){
   const onlyOf=fy=>{if(!modes.length)return null;const ly=SUM[ENGINE.prevFY(fy)],cf=fy===cutFY?ENGINE.cutOf(UPTO[fy]):{mi:11,dom:31},s=new Set();
     modes.forEach(md=>ENGINE.ltlStores(SUM[fy],ly,{from,to,months,cut:cf,mode:md.toLowerCase(),fy,lastT:UPTO[fy],posStatus:POS_STATUS,master:MASTER,keep:o.keep}).forEach(k=>s.add(k)));
     s.byBrand=!!(MASTER&&MASTER.map);return s;};
-  const by={};ys.forEach(fy=>{by[fy]=new Map();ENGINE.styles(SUM[fy],null,MASTER,{...o,only:onlyOf(fy),keyOf:m=>[catOf(m),'']}).forEach(x=>by[fy].set(x.code,x));});
+  const by={};ys.forEach(fy=>{by[fy]=new Map();ENGINE.styles(SUM[fy],null,MASTER,{...o,only:onlyOf(fy),keyOf:m=>[dimOf(m),'']}).forEach(x=>by[fy].set(x.code,x));});
   // years with no sale for these filters (e.g. before a brand started) are left out
   const empty=ys.filter(fy=>![...by[fy].values()].some(x=>x.qty||x.nsv));ys=ys.filter(fy=>!empty.includes(fy));if(!ys.length)return'';
   const cats=[...new Set(ys.flatMap(fy=>[...by[fy].keys()]))].filter(k=>ys.some(fy=>{const x=by[fy].get(k);return x&&(x.nsv||x.qty);}));
@@ -1482,16 +1504,16 @@ function yoyHtml(c,path){
     if(i===L&&L>0&&px!==undefined){const c=chg(m,k,v,px?m.v(px):null);if(c)t+=`<span class="chg ${c.c}">${c.t}</span>`;}
     return`<td class="${cls.join(' ')}">${t}</td>`;};
   const table=()=>{
-    let h=`<div class="tw"><table class="rep yoy"><thead><tr><th class="lbl" rowspan="2">Category</th>${keys.map((k,gi)=>`<th colspan="${ys.length}" class="grp g0${gi%2?' band':''}">${M[k].t}${G&&M[k].kind==='p'?' (change, pts)':G?' (growth)':''}</th>`).join('')}</tr>
+    let h=`<div class="tw"><table class="rep yoy"><thead><tr><th class="lbl" rowspan="2">${esc(dimT)}</th>${keys.map((k,gi)=>`<th colspan="${ys.length}" class="grp g0${gi%2?' band':''}">${M[k].t}${G&&M[k].kind==='p'?' (change, pts)':G?' (growth)':''}</th>`).join('')}</tr>
       <tr class="yrs">${keys.map((k,gi)=>ys.map((fy,i)=>`<th class="${i===0?'g0':''}${gi%2?' band':''}${i===L?' last':''}">FY ${esc(fy)}</th>`).join('')).join('')}</tr></thead><tbody>`;
     const line=(lbl,get,cls)=>`<tr class="${cls}"><td class="lbl">${lbl}</td>${keys.map((k,gi)=>ys.map((fy,i)=>cell(k,gi,i,get(fy),i?(get(ys[i-1])||null):undefined)).join('')).join('')}</tr>`;
     cats.forEach(cat=>{h+=line(esc(cat),fy=>by[fy].get(cat),'');});
     h+=line('<b>Total</b>',fy=>tot[fy],'tot');
     return h+`</tbody></table></div>`;};
-  YOY={ys,by,cats,tot,M,keys,path};
+  YOY={ys,by,cats,tot,M,keys,path,dimT};
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Year on year · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">Category by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi&&from<=cut.mi?' ('+ENGINE.FY_MONTHS[cut.mi]+' up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+' in every year, the same days as FY '+esc(cutFY)+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs · small figure under FY '+esc(ys[L])+' = change on the year before'}</div></div>
-    <div style="display:flex;gap:8px;align-items:center"><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
+    <div class="card-s">${esc(dimT)} by financial year · ${esc(label)}${cut&&!(cut.mi===11&&cut.dom>=31)&&(!months||months.has(cut.mi))&&to>=cut.mi&&from<=cut.mi?' ('+ENGINE.FY_MONTHS[cut.mi]+' up to '+cut.dom+' '+ENGINE.FY_MONTHS[cut.mi]+' in every year, the same days as FY '+esc(cutFY)+')':''} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs · small figure under FY '+esc(ys[L])+' = change on the year before'}</div></div>
+    <div style="display:flex;gap:8px;align-items:center"><label class="note" style="margin:0">View by</label><select class="plain" onchange="setYoyDim(this.value)">${dims.map(([d,t])=>`<option value="${d}"${d===YOY_DIM?' selected':''}${hasDim(d)?'':' disabled'}>${esc(t)}${hasDim(d)?'':' (not in Item Master)'}</option>`).join('')}</select><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
   h+=table();
   const notes=[];
   if(empty.length)notes.push('No sale for these filters in FY '+empty.map(esc).join(', FY ')+', so '+(empty.length>1?'those years are':'that year is')+' not shown.');
@@ -1506,8 +1528,8 @@ function yoyHtml(c,path){
   return h;
 }
 function dlYoy(){
-  if(!YOY)return;const {ys,by,cats,tot,M,keys}=YOY,out=[];
-  const row=(lbl,get)=>{const r={Category:lbl};keys.forEach(k=>ys.forEach((fy,i)=>{const x=get(fy),v=x?M[k].v(x):null;
+  if(!YOY)return;const {ys,by,cats,tot,M,keys,dimT}=YOY,out=[];
+  const row=(lbl,get)=>{const r={[dimT]:lbl};keys.forEach(k=>ys.forEach((fy,i)=>{const x=get(fy),v=x?M[k].v(x):null;
     r[M[k].t+' FY '+fy]=v==null?'':M[k].kind==='p'?+(v*100).toFixed(1):+v.toFixed(k==='qty'||k==='asp'?0:k==='fac'?2:3);
     if(i){const px=get(ys[i-1]),pv=px?M[k].v(px):null;r[M[k].t+(M[k].kind==='p'?' chg pts FY ':' GOLY % FY ')+fy]=M[k].kind==='p'?(v!=null&&pv!=null?+((v-pv)*100).toFixed(1):''):(v!=null&&pv>0?+((v/pv-1)*100).toFixed(1):'');}}));return r;};
   cats.forEach(cat=>out.push(row(cat,fy=>by[fy].get(cat))));out.push(row('Total',fy=>tot[fy]));
