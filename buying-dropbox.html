@@ -174,10 +174,10 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
 
 <div class="topbar">
   <div class="logo">Brand Concepts Limited</div>
-  <h1>Buying Analytics <span>/ GRN · Dropbox</span></h1>
+  <h1>Buying Analytics <span>/ Purchase · Dropbox</span></h1>
   <span class="pill pill-grey" id="dataPill">No Data</span>
   <span class="pill" id="dataUpdatedPill" style="display:none;background:rgba(45,212,224,.1);color:var(--cyan);border-color:rgba(45,212,224,.25)">📅 GRN up to —</span>
-  <span class="pill pill-warn" id="unmappedPill" style="display:none" onclick="downloadUnmapped()" title="EANs in the GRN files that are not in the Item Master — click to download the list">⚠ Unmapped</span>
+  <span class="pill pill-warn" id="unmappedPill" style="display:none" onclick="downloadUnmapped()" title="EANs in the Purchase report that are not in the Item Master — click to download the list">⚠ Unmapped</span>
   <span class="pill" id="aiKeyPill" hidden onclick="openApiKeyModal()" style="cursor:pointer;background:rgba(239,68,68,.1);color:var(--red);border-color:rgba(239,68,68,.25)">🔑 AI: Setup required</span>
   <button class="tbtn" id="refreshBtn" onclick="loadAll(true)" style="background:rgba(6,182,212,.1);border-color:rgba(6,182,212,.25);color:var(--cyan)">↻ Refresh</button>
   <button class="tbtn" onclick="downloadFullData()" style="background:rgba(251,191,62,.1);border-color:rgba(251,191,62,.25);color:var(--amber)">⬇ Full Data (Excel)</button>
@@ -220,7 +220,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
     <div class="updrop" id="updrop" style="cursor:default">
       <div class="upico" id="ldIco">⏳</div>
       <h2 id="ldTitle">Loading buying data…</h2>
-      <p id="ldSub">Fetching the GRN files and Item Master from Dropbox</p>
+      <p id="ldSub">Fetching the Purchase report and Item Master from Dropbox</p>
       <div class="ldfiles" id="ldFiles"></div>
       <button class="ldbtn" id="ldRetry" style="display:none" onclick="loadAll(true)">Try again</button>
     </div>
@@ -470,7 +470,9 @@ const ENGINE=(function(){
 
 
 /* ───────────────── SETTINGS ───────────────── */
-// Web App URL of the "Buying Relay" Google Apps Script (serves the GRN files + Item Master from Dropbox).
+// Web App URL of the "Buying Relay" Google Apps Script (serves the Item Master from Dropbox; the GRN files there are no longer used).
+// The Purchase report (all years in one file) comes from the Secondary Sale Relay, where it is listed as type "purchase" (Sumit, 9 Dec)
+const PURCHASE_RELAY='https://script.google.com/macros/s/AKfycbzDV-OoZDV8jyluM9MVzFnLA-4YGcunX6-e0jDtJNPFiZDdk3a1O4OgtPumNNzYEmGt/exec';
 const BUYING_RELAY='https://script.google.com/macros/s/AKfycbx8iEh_5d0dB1e6xysjv9WJ9Khw9AiaUayOINTftbgTKEtssoUSTd13iZrCaS_2uBAA/exec';
 
 // ── COLUMN MAP (fixed — the rows are built by ENGINE.buildRows) ──
@@ -492,7 +494,7 @@ let currentPage='summary';
 
 // ── SAVED COPIES (IndexedDB on this computer) ──
 // Each file is kept with a fingerprint; the relay only sends a file again when it has changed in Dropbox.
-const CACHE_DB='bcl_buying_dbx',CACHE_STORE='files',CACHE_VER='v1:';
+const CACHE_DB='bcl_buying_dbx',CACHE_STORE='files',CACHE_VER='v2:';
 function idb(){return new Promise((res,rej)=>{
   if(!window.indexedDB)return rej(new Error('No IndexedDB'));
   const q=indexedDB.open(CACHE_DB,1);
@@ -512,11 +514,15 @@ async function fileList(refresh){
   const k=CACHE_VER+'list';
   if(!refresh){const sv=await cacheGet(k);if(sv&&sv.files&&sv.files.length)return sv;}
   USE_SAVED=false;   // no saved file list yet: this first load comes from Dropbox
-  const l=await relay({action:'list'});await cachePut(k,{files:l.files||[],savedAt:Date.now()});return l;
+  // Item Master from the Buying Relay, the Purchase report from the Secondary Sale Relay
+  const [b,p]=await Promise.all([relay({action:'list'}),relay({action:'list'},PURCHASE_RELAY)]);
+  const files=[...(b.files||[]).filter(f=>f.type==='master'),...(p.files||[]).filter(f=>f.type==='purchase').map(f=>({...f,src:'purchase'}))];
+  await cachePut(k,{files,savedAt:Date.now()});return{files};
 }
 
-async function relay(params){
-  const r=await fetch(BUYING_RELAY+(BUYING_RELAY.includes('?')?'&':'?')+new URLSearchParams({...params,t:Date.now()}),{cache:'no-store'});
+async function relay(params,url){
+  url=url||BUYING_RELAY;
+  const r=await fetch(url+(url.includes('?')?'&':'?')+new URLSearchParams({...params,t:Date.now()}),{cache:'no-store'});
   let j;try{j=await r.json();}catch(e){throw new Error('Relay did not return data (HTTP '+r.status+')');}
   if(j.status==='error')throw new Error(j.message||'Relay error');
   return j;
@@ -550,21 +556,21 @@ async function loadAll(refresh){
   if(!BUYING_RELAY){ldState('🔌','Live data connection isn’t set up yet','The Buying Relay URL has not been added to this page.',false);return;}
   _loading=true;USE_SAVED=!refresh;
   const hadData=rawData.length>0;
-  if(!hadData)ldState('⏳','Loading buying data…','Fetching the GRN files and Item Master from Dropbox',false);
+  if(!hadData)ldState('⏳','Loading buying data…','Fetching the Purchase report and Item Master from Dropbox',false);
   else showToast('Checking Dropbox for updates…');
   try{
     const list=await fileList(refresh);
     const files=(list.files||[]).slice().sort((a,b)=>(a.type===b.type?a.name.localeCompare(b.name):a.type==='master'?1:-1));
     if(!files.some(f=>f.type==='master'))throw new Error('The Item Master link is missing in the relay');
-    if(!files.some(f=>f.type==='grn'))throw new Error('No GRN file links found in the relay');
+    if(!files.some(f=>f.type==='purchase'))throw new Error('The Purchase report link is missing in the Secondary Sale relay');
     if(!hadData)ldFiles(files);
     const got=[];
     // check all files at the same time; reading the Excel happens one by one
     const checks=files.map((f,i)=>checkFile(f,i));checks.forEach(p=>p.catch(()=>{}));
     for(let i=0;i<files.length;i++)got.push(await readFile(files[i],i,await checks[i]));
     const master=got.find(g=>g.type==='master').data;
-    const grn=got.filter(g=>g.type==='grn').map(g=>({fy:ENGINE.fyFromName(g.name),rows:g.data}));
-    if(!hadData)ldState('⏳','Building the report…','Matching GRN lines to the Item Master by EAN',false);
+    const grn=got.filter(g=>g.type==='purchase').map(g=>({fy:null,rows:g.data}));   // FY from each line's GRN date
+    if(!hadData)ldState('⏳','Building the report…','Matching purchase lines to the Item Master by EAN',false);
     await yieldUI();
     const b=ENGINE.buildRows(grn,master);
     rawData=b.rows;FULL_COLS=b.cols;UNMAPPED_LIST=b.unmapped;
@@ -572,7 +578,7 @@ async function loadAll(refresh){
     const stale=got.filter(g=>g.stale).map(g=>g.name);
     initDashboard(hadData);
     if(stale.length)showToast('⚠ Showing saved copy for: '+stale.join(', '));
-    else if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});showToast('✓ '+rawData.length.toLocaleString('en-IN')+' GRN lines loaded from Dropbox');}
+    else if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});showToast('✓ '+rawData.length.toLocaleString('en-IN')+' purchase lines loaded from Dropbox');}
     else{const t=await savedInfo();showToast((t?'Saved data from '+fmtWhen(t):'Saved data')+'. Press Refresh for the latest from Dropbox.');}
   }catch(e){
     console.error(e);
@@ -587,7 +593,7 @@ async function checkFile(f,i){
   if(USE_SAVED&&cached)return{cached,saved:true};
   ldFile(i,'Checking Dropbox…');
   try{
-    const j=await relay({action:'file',name:f.name,have:cached?cached.version:''});
+    const j=await relay({action:'file',name:f.name,have:cached?cached.version:''},f.src==='purchase'?PURCHASE_RELAY:BUYING_RELAY);
     return{j,cached};
   }catch(e){
     if(cached)return{cached,err:e};
@@ -617,10 +623,10 @@ async function readFile(f,i,res){
 function initDashboard(keepFilters){
   document.getElementById('upzone').style.display='none';
   document.getElementById('dashContent').style.display='block';
-  document.getElementById('dataPill').textContent=rawData.length.toLocaleString('en-IN')+' GRN lines';
+  document.getElementById('dataPill').textContent=rawData.length.toLocaleString('en-IN')+' purchase lines';
   document.getElementById('dataPill').className='pill pill-green';
   const du=document.getElementById('dataUpdatedPill');
-  if(DATA_UPTO!=null){du.textContent='📅 GRN up to '+ENGINE.fmtD(DATA_UPTO);du.style.display='';}else du.style.display='none';
+  if(DATA_UPTO!=null){du.textContent='📅 Purchases up to '+ENGINE.fmtD(DATA_UPTO);du.style.display='';}else du.style.display='none';
   const up=document.getElementById('unmappedPill');
   if(UNMAPPED_LIST.length){up.textContent='⚠ '+UNMAPPED_LIST.length.toLocaleString('en-IN')+' unmapped EANs';up.style.display='';}
   else up.style.display='none';
