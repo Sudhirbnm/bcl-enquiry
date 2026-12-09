@@ -882,40 +882,18 @@ function renderSummary(d){
     yoySub=`FY ${sp.cur} to ${ENGINE.fmtD(sp.upTo)}: ${fmtCr(sp.curV)} · FY ${sp.prev} same period: ${fmtCr(sp.prevV)}${mr?' · '+mr:''}`;
   }
 
+  // Growth over last year per FY; the running FY compares the same period LY
+  const fyGr=fyVals.map((v,i)=>{
+    if(i===0)return null;
+    if(sp&&sp.pct!==null&&fys[i]===sp.cur&&i===fys.length-1)return sp.pct;
+    const p=fyVals[i-1];return p?(v-p)/Math.abs(p)*100:null;
+  });
+  const spNote=sp&&sp.pct!==null&&fys[fys.length-1]===sp.cur?` · FY ${sp.cur} vs FY ${sp.prev} same period (to ${ENGINE.fmtD(sp.upTo)})`:'';
   d.innerHTML=`
     <div class="section-title">Executive Summary — ${filteredData.length.toLocaleString()} records</div>
-    <div class="kpi-grid">
-      <div class="kpi" style="--accent:var(--blue)">
-        <div class="kpi-label">Total Buying Value</div>
-        <div class="kpi-val">${fmtCr(totalVal)}</div>
-        <div class="kpi-trend ${yoyText.includes('▲')?'up':'dn'}">${yoyText}</div>
-        ${yoySub?`<div class="kpi-sub">${yoySub}</div>`:''}
-      </div>
-      <div class="kpi" style="--accent:var(--green)">
-        <div class="kpi-label">Total Quantity (GRN)</div>
-        <div class="kpi-val">${Math.round(totalQty).toLocaleString('en-IN')}</div>
-        <div class="kpi-sub">Units procured</div>
-      </div>
-      <div class="kpi" style="--accent:var(--amber)">
-        <div class="kpi-label">Purchase Orders</div>
-        <div class="kpi-val">${totalPOs.toLocaleString()}</div>
-        <div class="kpi-sub">Unique POs</div>
-      </div>
-      <div class="kpi" style="--accent:var(--purple)">
-        <div class="kpi-label">Active Vendors</div>
-        <div class="kpi-val">${totalVendors}</div>
-        <div class="kpi-sub">Suppliers</div>
-      </div>
-      <div class="kpi" style="--accent:var(--cyan)">
-        <div class="kpi-label">Brands</div>
-        <div class="kpi-val">${totalBrands}</div>
-        <div class="kpi-sub">Licensed brands</div>
-      </div>
-      
-    </div>
     <div class="chart-grid">
       <div class="chart-card full">
-        <div class="cc-head"><div><div class="cc-title">Year-on-Year Buying Trend</div><div class="cc-sub">Buying value (Rate × Qty) by FY</div></div></div>
+        <div class="cc-head"><div><div class="cc-title">Year-on-Year Buying Trend</div><div class="cc-sub">Buying value by FY, with growth over last year${spNote}</div></div></div>
         <div class="chart-wrap"><canvas id="ch-fyTrend"></canvas></div>
       </div>
       <div class="chart-card">
@@ -945,9 +923,25 @@ function renderSummary(d){
       {label:'Qty (Units)',data:fyQtys,type:'line',yAxisID:'y2',borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,.1)',tension:.4,pointRadius:4}
     ]},options:{...JSON.parse(JSON.stringify(chartDefaults)),responsive:true,maintainAspectRatio:false,scales:{
       x:{ticks:{color:'#86868b'},grid:{color:'rgba(0,0,0,.06)'}},
-      y:{ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}},
-      y2:{position:'right',ticks:{color:'#f59e0b',callback:v=>fmtK(v)},grid:{drawOnChartArea:false}}
-    }}});
+      y:{suggestedMax:Math.max(0,...fyVals)*1.25,ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}},
+      y2:{position:'right',suggestedMax:Math.max(0,...fyQtys)*1.25,ticks:{color:'#f59e0b',callback:v=>fmtK(v)},grid:{drawOnChartArea:false}}
+    }},plugins:[{id:'barLabels',afterDatasetsDraw(c){
+      const ctx=c.ctx,meta=c.getDatasetMeta(0);if(meta.hidden)return;
+      const small=c.width<480;
+      ctx.save();ctx.textAlign='center';ctx.textBaseline='bottom';ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineJoin='round';
+      meta.data.forEach((bar,i)=>{
+        const v=fyVals[i],g=fyGr[i];let y=bar.y-4;
+        if(g!==null&&g!==undefined&&isFinite(g)){
+          ctx.font='700 '+(small?10:11)+'px -apple-system,Segoe UI,sans-serif';
+          ctx.fillStyle=g>=0?'#16a34a':'#dc2626';
+          ctx.strokeText((g>=0?'▲ +':'▼ ')+g.toFixed(1)+'%',bar.x,y);ctx.fillText((g>=0?'▲ +':'▼ ')+g.toFixed(1)+'%',bar.x,y);y-=small?13:15;
+        }
+        ctx.font='700 '+(small?10:12)+'px -apple-system,Segoe UI,sans-serif';
+        ctx.fillStyle='#1d1d1f';
+        ctx.strokeText(small&&Math.abs(v)>=1e7?'₹'+(v/1e7).toFixed(1)+' Cr':fmtCr(v),bar.x,y);ctx.fillText(small&&Math.abs(v)>=1e7?'₹'+(v/1e7).toFixed(1)+' Cr':fmtCr(v),bar.x,y);
+      });
+      ctx.restore();
+    }}]});
 
     // Brand Mix
     const brandG=groupBy(filteredData,COLS.BRAND);
