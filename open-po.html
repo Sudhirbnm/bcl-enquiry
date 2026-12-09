@@ -442,7 +442,7 @@ function ldRows(files){document.getElementById('ldRows').innerHTML=files.map((f,
 function ldRow(i,msg,cls){const el=document.getElementById('ld-'+i);if(!el)return;el.className='ldrow'+(cls?' '+cls:'');el.querySelector('span').textContent=msg;}
 
 /* ── LOAD from Dropbox (relay) ── */
-let _loading=false;
+let _loading=false,AUTO_CHECKED=false,DATA_T=null;
 async function loadAll(refresh){
   if(_loading)return;
   if(!OPENPO_RELAY){
@@ -462,11 +462,14 @@ async function loadAll(refresh){
     const checks=files.map((f,i)=>checkFile(f,i));checks.forEach(p=>p.catch(()=>{}));
     const got=[];for(let i=0;i<files.length;i++)got.push(await readFile(files[i],i,await checks[i]));
     {const g=got.find(g=>g.type==='openpo');POROWS=g.data;POINFO=g.meta||null;}MASTER=got.find(g=>g.type==='master').data;SRC='Dropbox';
+    DATA_T=USE_SAVED||got.some(g=>g.stale)?await savedInfo():Date.now();
     build(had);
     const stale=got.filter(g=>g.stale).map(g=>g.name);
     if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
     else if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});toast('✓ '+ROWS.length.toLocaleString('en-IN')+' open PO lines loaded from Dropbox');}
-    else{const t=await savedInfo();toast((t?'Saved data from '+fmtWhen(t):'Saved data')+'. Press Refresh for the latest from Dropbox.');}
+    else{const t=await savedInfo();toast((t?'Saved data from '+fmtWhen(t):'Saved data')+'. Checking Dropbox for a newer file…');
+      // every open checks Dropbox right after showing the saved copy, so two laptops never sit on different files (Sumit, 9 Dec)
+      if(!AUTO_CHECKED){AUTO_CHECKED=true;setTimeout(()=>loadAll(true),50);}}
   }catch(e){
     console.error(e);
     if(had)toast('⚠ Refresh failed: '+e.message);
@@ -524,7 +527,8 @@ function build(keep){
   document.getElementById('view').style.display='block';
   document.getElementById('filterBar').style.display='flex';
   document.getElementById('asOf').style.display='';
-  document.getElementById('asOfVal').textContent=ENGINE.fmtD(todayT())+(SRC&&SRC!=='Dropbox'?' · '+SRC:'');
+  document.getElementById('asOfVal').textContent=ENGINE.fmtD(todayT())+(SRC&&SRC!=='Dropbox'?' · '+SRC:DATA_T?' · data '+fmtWhen(DATA_T):'');
+  document.getElementById('asOf').title='Overdue is counted up to today. Data = when this browser last got the Pending PO file from Dropbox.';
   const mp=document.getElementById('mmPill');
   if(MISMATCH.length){mp.textContent='⚠ '+MISMATCH.length+' amount mismatch'+(MISMATCH.length>1?'es':'');mp.style.display='';}else mp.style.display='none';
   const up=document.getElementById('unPill');
