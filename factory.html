@@ -129,6 +129,26 @@ td.c-red,td.c-amber,td.c-green{background:transparent}
 .empty{padding:30px;text-align:center;color:var(--muted)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:rgba(29,29,31,.92);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;z-index:999;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
+/* share & header totals */
+.btn-share{display:inline-flex;align-items:center;gap:5px}
+.sh-back{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
+.sh-box{background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.25);width:440px;max-width:100%;max-height:90vh;display:flex;flex-direction:column}
+.sh-h{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 8px;font-size:15px;font-weight:600}
+.sh-h button{border:none;background:none;font-size:20px;cursor:pointer;color:var(--muted)}
+.sh-b{padding:4px 18px 10px;overflow:auto}
+.sh-sub{font-size:12px;color:var(--muted);margin:8px 0 4px}
+.sh-b select{width:100%;font:inherit;padding:6px 8px;border:1px solid var(--bd2);border-radius:8px}
+.sh-acts{display:flex;gap:12px;font-size:12px;margin:2px 0 4px}
+.sh-acts button{border:none;background:none;color:var(--accent);cursor:pointer;font:inherit;padding:0}
+.sh-cols{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+.sh-cols label,.sh-opt{display:flex;gap:6px;align-items:center;padding:3px 0;cursor:pointer}
+.sh-f{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--hair)}
+.sh-f .btn{flex:1 1 calc(50% - 8px)}
+.sh-wa{background:#25d366;border-color:#25d366;color:#fff}.sh-wa:hover{background:#1fbe5b}
+.sh-note{font-size:11px;color:var(--muted);padding:0 18px 12px}
+.data-tbl th.hsum,.ptbl th.hsum{cursor:help}
+.htip{position:fixed;z-index:1001;background:rgba(29,29,31,.94);color:#fff;font-size:12px;padding:6px 10px;border-radius:8px;pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.htip b{font-size:14px}
 input[type=file]{display:none}
 .mtap{display:none}
 
@@ -520,7 +540,7 @@ function msClose(){if(!msCur)return;const c=msCur;msCur=null;const p=c.box.query
   if((F[VIEW][c.k]||[]).slice().sort().join('|')!==c.start)render();}
 document.addEventListener('mousedown',e=>{if(msCur&&!msCur.box.contains(e.target))msClose();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')msClose();});
-function filterBar(html){const b=$('filterBar');b.innerHTML=html+'<button class="btn btn-clear" onclick="clearF()">Clear filters</button>';b.style.display='flex';}
+function filterBar(html){const b=$('filterBar');b.innerHTML=html+'<button class="btn btn-clear" onclick="clearF()">Clear filters</button><button class="btn btn-share" onclick="shareOpen()" title="Share this selection on WhatsApp or email">⤴ Share</button>';b.style.display='flex';}
 function brandOf(ean){const p=M.product[ean];return p?p.brand:'';}
 function kpis(items){return '<div class="kpi-grid">'+items.map(([l,v,c])=>`<div class="kpi ${c||''}"><div class="kpi-label">${esc(l)}</div><div class="kpi-value">${v}</div></div>`).join('')+'</div>';}
 function card(inner){return '<div class="tbl-card"><div class="tbl-wrap">'+inner+'</div></div>';}
@@ -532,6 +552,7 @@ function render(){
   ({book:renderBook,prod:renderProd,ful:renderFul,fg:renderFG,pipe:renderPipe})[VIEW]();
   if(window.BCLAI)BCLAI.refreshInsights();
   mobilize();
+  headTotals();
 }
 /* Phone view: each table row becomes a card. data-m="title col|hidden cols|cols behind 'Show details'" */
 function mobilize(){
@@ -729,6 +750,140 @@ function renderPipe(){
   $('view').innerHTML=h;
 }
 
+
+/* ---- Header hover: grand total of a number column for the current selection ---- */
+function cellNum(td){
+  const t=td.textContent.replace(/[−]/g,'-').trim();
+  if(t===''||t==='–'||t==='-')return 0;
+  let m=t.match(/^Extra\s+([\d,]+)$/i);if(m)return -parseFloat(m[1].replace(/,/g,''));
+  m=t.match(/^-?[\d,]+(\.\d+)?%?$/);return m&&!t.endsWith('%')?parseFloat(t.replace(/,/g,'')):null;
+}
+function tblCols(tb){return [...tb.querySelectorAll('thead th')].map((th,i)=>({th,i,name:th.textContent.replace(/[↕▲▼]/g,'').trim(),skip:th.classList.contains('gap')}));}
+function bodyRows(tb){return [...tb.querySelectorAll('tbody tr')].filter(tr=>tr.children.length>1);}
+/* rows that add up to the grand total: leave out Total rows, and style rows under a line (the line row already holds them) */
+function sumRows(tb){const r=bodyRows(tb).filter(tr=>!tr.classList.contains('tot'));return r.some(tr=>tr.classList.contains('grp'))?r.filter(tr=>!tr.classList.contains('sub')):r;}
+function colTotal(tb,i){
+  let sum=0,n=0,num=0;
+  sumRows(tb).forEach(tr=>{const td=tr.children[i];if(!td)return;n++;const v=cellNum(td);if(v!=null){sum+=v;if(td.textContent.trim()!=='–')num++;}});
+  return {sum,n,num};
+}
+function headTotals(){
+  document.querySelectorAll('#view .data-tbl, #view .ptbl').forEach(tb=>{
+    const rows=sumRows(tb);if(!rows.length)return;
+    tblCols(tb).forEach(c=>{
+      if(c.skip||c.name==='#'||!c.name||c.th.classList.contains('l'))return;
+      const vals=rows.map(tr=>tr.children[c.i]?cellNum(tr.children[c.i]):null);
+      if(vals.some(v=>v==null))return;           // text or date column
+      if(!rows.some(tr=>tr.children[c.i]&&tr.children[c.i].textContent.trim()!=='–'))return;
+      c.th.classList.add('hsum');
+      c.th.addEventListener('mouseenter',()=>showTip(c.th,tb,c.i,c.name));
+      c.th.addEventListener('mouseleave',hideTip);
+    });
+  });
+}
+let TIP=null;
+function showTip(th,tb,i,name){
+  hideTip();const t=colTotal(tb,i);
+  TIP=document.createElement('div');TIP.className='htip';
+  TIP.innerHTML=esc(name)+'<br>Grand total: <b>'+Math.round(t.sum).toLocaleString('en-IN')+'</b> <span style="opacity:.7">('+t.n.toLocaleString('en-IN')+' rows)</span>';
+  document.body.appendChild(TIP);
+  const r=th.getBoundingClientRect(),w=TIP.offsetWidth;
+  TIP.style.left=Math.max(6,Math.min(innerWidth-w-6,r.left+r.width/2-w/2))+'px';
+  TIP.style.top=(r.top>60?r.top-TIP.offsetHeight-6:r.bottom+6)+'px';
+}
+function hideTip(){if(TIP){TIP.remove();TIP=null;}}
+window.addEventListener('scroll',hideTip,true);
+
+/* ---- Share the current selection: pick a table and its columns, then WhatsApp / email / Excel ---- */
+let SH=null;
+function shTables(){
+  return [...document.querySelectorAll('#view table')].filter(tb=>bodyRows(tb).length).map((tb,k)=>{
+    const cols=tblCols(tb).filter(c=>!c.skip&&c.name);
+    const card=tb.closest('.psec');const pre=card?card.querySelector('.psec-h b').textContent+' · ':'';
+    return {tb,cols,label:pre+cols.slice(0,3).map(c=>c.name).join(' · ')+(cols.length>3?' …':'')+' ('+bodyRows(tb).length+' rows)'};
+  });
+}
+function shKey(t){return 'bcl_factory_share_'+VIEW+'_'+t.cols.map(c=>c.name).join('|');}
+function shareOpen(){
+  const T=shTables();if(!T.length){toast('Nothing to share for this selection');return;}
+  // default: the biggest table (the detail list)
+  let d=0;T.forEach((t,k)=>{if(bodyRows(t.tb).length>=bodyRows(T[d].tb).length)d=k;});
+  SH={T,k:d};
+  const back=document.createElement('div');back.className='sh-back';back.id='shBack';
+  back.innerHTML=`<div class="sh-box"><div class="sh-h">Share ${esc(VIEW_NAMES[VIEW])}<button onclick="shareClose()">×</button></div>
+    <div class="sh-b">
+      ${T.length>1?`<div class="sh-sub">Table</div><select id="shTbl" onchange="SH.k=+this.value;shCols()">${T.map((t,k)=>`<option value="${k}"${k===d?' selected':''}>${esc(t.label)}</option>`).join('')}</select>`:''}
+      <div class="sh-sub">Filters: ${esc(shFilt()||'none')}</div>
+      <div class="sh-sub">Columns to share</div>
+      <div class="sh-acts"><button onclick="shAll(true)">Select all</button><button onclick="shAll(false)">Clear</button></div>
+      <div class="sh-cols" id="shCols"></div>
+      <label class="sh-opt" style="margin-top:8px"><input type="checkbox" id="shTot" checked> Add grand total row</label>
+    </div>
+    <div class="sh-f">
+      <button class="btn sh-wa" onclick="shWhatsApp()">WhatsApp</button>
+      <button class="btn" onclick="shEmail()">Email</button>
+      <button class="btn" onclick="shCopy()">Copy text</button>
+      <button class="btn" onclick="shExcel()">Download Excel</button>
+      ${navigator.canShare?'<button class="btn btn-primary" onclick="shFile()" style="flex-basis:100%">Share Excel file…</button>':''}
+    </div>
+    <div class="sh-note">WhatsApp and email send the rows as text. For long lists, download the Excel and attach it.</div></div>`;
+  back.addEventListener('mousedown',e=>{if(e.target===back)shareClose();});
+  document.body.appendChild(back);shCols();
+}
+function shareClose(){const b=$('shBack');if(b)b.remove();SH=null;}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&SH)shareClose();});
+function shCols(){
+  const t=SH.T[SH.k];let saved=null;try{saved=JSON.parse(localStorage.getItem(shKey(t))||'null');}catch(e){}
+  $('shCols').innerHTML=t.cols.map((c,j)=>`<label><input type="checkbox" value="${j}"${!saved||saved.includes(c.name)?' checked':''}> ${esc(c.name)}</label>`).join('');
+}
+function shAll(on){$('shCols').querySelectorAll('input').forEach(i=>i.checked=on);}
+function shFilt(){const f=F[VIEW]||{};return Object.keys(f).filter(k=>f[k]&&f[k].length).map(k=>{const v=[].concat(f[k]);
+  const lbl=(MSO[k]&&document.querySelector('.ms[data-k="'+k+'"] .ms-btn'))?document.querySelector('.ms[data-k="'+k+'"] .ms-btn').title:k==='ean'?'EAN':k;
+  return lbl+': '+v.join(', ');}).join(' · ');}
+/* the picked rows and columns as plain values */
+function shData(){
+  const t=SH.T[SH.k],pick=[...$('shCols').querySelectorAll('input:checked')].map(i=>t.cols[+i.value]);
+  if(!pick.length){toast('Tick at least one column');return null;}
+  try{localStorage.setItem(shKey(t),JSON.stringify(pick.map(c=>c.name)));}catch(e){}
+  const clean=td=>td?td.textContent.replace(/^[+−]\s*/,'').replace(/[↕▲▼]/g,'').replace(/\s+/g,' ').trim():'';
+  const rows=bodyRows(t.tb).map(tr=>pick.map(c=>{const td=tr.children[c.i];const v=clean(td);return v==='–'?'':v;}));
+  const numCol=pick.map(c=>c.th.classList.contains('hsum'));
+  const hasTot=bodyRows(t.tb).some(tr=>tr.classList.contains('tot'));
+  if($('shTot').checked&&!hasTot&&numCol.some(Boolean)){
+    const tot=pick.map((c,j)=>numCol[j]?Math.round(colTotal(t.tb,c.i).sum).toLocaleString('en-IN'):'');
+    const first=numCol.indexOf(false);tot[first>=0?first:0]=first>=0?'Grand Total':tot[0];rows.push(tot);
+  }
+  return {head:pick.map(c=>c.name),rows,numCol};
+}
+function shTitle(){const f=shFilt();return 'Factory Dashboard · '+VIEW_NAMES[VIEW]+(f?'\n'+f:'')+'\nData as of '+($('asOfVal')&&$('asOfVal').textContent!=='—'?$('asOfVal').textContent:new Date().toLocaleDateString('en-IN'));}
+function shText(d,wa){
+  const all=[d.head].concat(d.rows),w=d.head.map((_,j)=>Math.min(28,Math.max(...all.map(r=>(r[j]||'').length))));
+  const line=r=>r.map((v,j)=>{v=(v||'').slice(0,28);return d.numCol[j]?v.padStart(w[j]):v.padEnd(w[j]);}).join('  ').replace(/\s+$/,'');
+  const body=[line(d.head),w.map(x=>'-'.repeat(x)).join('  ')].concat(d.rows.map(line)).join('\n');
+  return (wa?'*'+shTitle().split('\n')[0]+'*\n'+shTitle().split('\n').slice(1).join('\n'):shTitle())+'\n\n'+(wa?'```\n'+body+'\n```':body);
+}
+function shWhatsApp(){const d=shData();if(!d)return;const t=shText(d,true);
+  if(t.length>6000)toast('Long list: WhatsApp may cut it. Download Excel to attach the full list.');
+  window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');}
+function shEmail(){const d=shData();if(!d)return;const t=shText(d,false);
+  let body=t;if(encodeURIComponent(t).length>1800){shCopyRaw(t);body='(The table is copied to your clipboard. Paste it here, or attach the Excel from the dashboard.)';toast('Long list copied. Paste it into the email.');}
+  location.href='mailto:?subject='+encodeURIComponent('Factory Dashboard · '+VIEW_NAMES[VIEW]+(shFilt()?' · '+shFilt():''))+'&body='+encodeURIComponent(body);}
+function shCopyRaw(t){if(navigator.clipboard)navigator.clipboard.writeText(t).catch(()=>{});else{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}}
+function shCopy(){const d=shData();if(!d)return;shCopyRaw(shText(d,false));toast('Copied');}
+function shWorkbook(d){
+  const num=(v,j)=>{if(!d.numCol[j]||v==='')return v;const n=parseFloat(String(v).replace(/,/g,'').replace(/^Extra\s+/i,'-'));return isNaN(n)?v:n;};
+  const aoa=shTitle().split('\n').map(x=>[x]).concat([[]],[d.head],d.rows.map(r=>r.map(num)));
+  const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=d.head.map(h=>({wch:Math.max(10,Math.min(32,h.length+2))}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,VIEW_NAMES[VIEW].slice(0,30));return wb;
+}
+function shName(){const f=shFilt().replace(/[^\w ,-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,40);return 'Factory '+VIEW_NAMES[VIEW]+(f?' - '+f:'')+'.xlsx';}
+function shExcel(){const d=shData();if(!d)return;XLSX.writeFile(shWorkbook(d),shName());}
+async function shFile(){const d=shData();if(!d)return;
+  const buf=XLSX.write(shWorkbook(d),{type:'array',bookType:'xlsx'});
+  const file=new File([buf],shName(),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  if(!navigator.canShare({files:[file]})){toast('This device can’t share files. Use Download Excel.');return;}
+  try{await navigator.share({files:[file],title:shName(),text:shTitle()});}catch(e){}
+}
 
 /* ---- AI assistant: what it sees and automatic insights ---- */
 const VIEW_NAMES={book:'Order Book',prod:'Production',ful:'Order Fulfillment',fg:'FG Ready',pipe:'Pipeline',ai:'AI'};
