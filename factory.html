@@ -820,13 +820,12 @@ function shareOpen(){
       <label class="sh-opt" style="margin-top:8px"><input type="checkbox" id="shTot" checked> Add grand total row</label>
     </div>
     <div class="sh-f">
-      <button class="btn sh-wa" onclick="shWhatsApp()">WhatsApp</button>
-      <button class="btn" onclick="shEmail()">Email</button>
-      <button class="btn" onclick="shCopy()">Copy text</button>
+      <button class="btn sh-wa" onclick="shXl('wa')">WhatsApp · Excel</button>
+      <button class="btn btn-primary" onclick="shXl('mail')">Email · Excel</button>
       <button class="btn" onclick="shExcel()">Download Excel</button>
-      ${navigator.canShare?'<button class="btn btn-primary" onclick="shFile()" style="flex-basis:100%">Share Excel file…</button>':''}
+      <button class="btn" onclick="shCopy()">Copy as text</button>
     </div>
-    <div class="sh-note">WhatsApp and email send the rows as text. For long lists, download the Excel and attach it.</div></div>`;
+    <div class="sh-note">Sends the ticked columns as an Excel file. Where your computer offers a share window, pick WhatsApp or Outlook there; otherwise the file downloads and WhatsApp or your email opens for you to attach it.</div></div>`;
   back.addEventListener('mousedown',e=>{if(e.target===back)shareClose();});
   document.body.appendChild(back);shCols();
 }
@@ -862,12 +861,6 @@ function shText(d,wa){
   const body=[line(d.head),w.map(x=>'-'.repeat(x)).join('  ')].concat(d.rows.map(line)).join('\n');
   return (wa?'*'+shTitle().split('\n')[0]+'*\n'+shTitle().split('\n').slice(1).join('\n'):shTitle())+'\n\n'+(wa?'```\n'+body+'\n```':body);
 }
-function shWhatsApp(){const d=shData();if(!d)return;const t=shText(d,true);
-  if(t.length>6000)toast('Long list: WhatsApp may cut it. Download Excel to attach the full list.');
-  window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');}
-function shEmail(){const d=shData();if(!d)return;const t=shText(d,false);
-  let body=t;if(encodeURIComponent(t).length>1800){shCopyRaw(t);body='(The table is copied to your clipboard. Paste it here, or attach the Excel from the dashboard.)';toast('Long list copied. Paste it into the email.');}
-  location.href='mailto:?subject='+encodeURIComponent('Factory Dashboard · '+VIEW_NAMES[VIEW]+(shFilt()?' · '+shFilt():''))+'&body='+encodeURIComponent(body);}
 function shCopyRaw(t){if(navigator.clipboard)navigator.clipboard.writeText(t).catch(()=>{});else{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}}
 function shCopy(){const d=shData();if(!d)return;shCopyRaw(shText(d,false));toast('Copied');}
 function shWorkbook(d){
@@ -878,11 +871,20 @@ function shWorkbook(d){
 }
 function shName(){const f=shFilt().replace(/[^\w ,-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,40);return 'Factory '+VIEW_NAMES[VIEW]+(f?' - '+f:'')+'.xlsx';}
 function shExcel(){const d=shData();if(!d)return;XLSX.writeFile(shWorkbook(d),shName());}
-async function shFile(){const d=shData();if(!d)return;
-  const buf=XLSX.write(shWorkbook(d),{type:'array',bookType:'xlsx'});
-  const file=new File([buf],shName(),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-  if(!navigator.canShare({files:[file]})){toast('This device can’t share files. Use Download Excel.');return;}
-  try{await navigator.share({files:[file],title:shName(),text:shTitle()});}catch(e){}
+/* Share as an Excel file: system share window with the file where the browser allows it,
+   otherwise download the file and open WhatsApp / email so it can be attached */
+async function shXl(to){const d=shData();if(!d)return;
+  const name=shName(),buf=XLSX.write(shWorkbook(d),{type:'array',bookType:'xlsx'});
+  const file=new File([buf],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const msg=shTitle().replace(/\n/g,' · ');
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],title:name,text:msg});return;}catch(e){if(e&&e.name==='AbortError')return;}
+  }
+  const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+  if(to==='wa'){toast('Excel downloaded. Attach “'+name+'” in WhatsApp.');setTimeout(()=>window.open('https://web.whatsapp.com/','_blank'),400);}
+  else{toast('Excel downloaded. Attach “'+name+'” to the email.');
+    setTimeout(()=>{location.href='mailto:?subject='+encodeURIComponent(name.replace(/\.xlsx$/,''))+'&body='+encodeURIComponent('Please find attached: '+name+'\n\n'+shTitle());},400);}
 }
 
 /* ---- AI assistant: what it sees and automatic insights ---- */
