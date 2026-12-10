@@ -714,7 +714,7 @@ const ENGINE=(function(){
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
       if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
       const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
-      const kn=opt.keyOf?opt.keyOf(m):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
+      const kn=opt.keyOf?opt.keyOf(m,r):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
       if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,pos:new Map(),eans:new Set()};S.set(code,x);}
       if(isLY){x.ly+=r[4];x.lyQ+=r[3];continue;}
       x.qty+=r[3];x.nsv+=r[4];x.eans.add(r[1]);gpAdd(x,opt,r[0],brand,dept,r[1],r[3],r[4]);if(opt.margin){const mg=opt.margin(r[0],brand,dept);if(mg!=null){x.nr+=r[4]*(1-mg);x.nsvMg+=r[4];}}if(m&&m[2]>0){x.mrp+=m[2]*r[3]/1e5;x.nsvM+=r[4];}x.pos.set(pk,(x.pos.get(pk)||0)+r[3]);}};
@@ -1600,13 +1600,16 @@ function yoyClub(){const inp=document.getElementById('clubName'),name=(inp&&inp.
 function yoyUnclub(name){const c=getClubs();delete c[name];putClubs(c);render();}
 // View by: the Item Master attribute in the first column of Year on year
 const YOY_DIMS={cat:['Category',m=>catOf(m)],brand:['Brand',m=>m?(m[0]||'(no brand)'):ENGINE.UNMAPPED],season:['Season',m=>m?(m[8]||'(no season)'):ENGINE.UNMAPPED],
-  style:['Style',m=>m?(m[4]||m[3]||'(no style)'):ENGINE.UNMAPPED],subcat:['Sub-category',m=>m?(m[6]||'(no sub-category)'):ENGINE.UNMAPPED]};
-const hasDim=d=>d==='cat'||d==='brand'||d.startsWith('a')||!!(MASTER&&MASTER.map&&Object.values(MASTER.map).some(m=>d==='season'?m[8]:d==='style'?(m[4]||m[3]):m[6]));
+  style:['Style',m=>m?(m[4]||m[3]||'(no style)'):ENGINE.UNMAPPED],subcat:['Sub-category',m=>m?(m[6]||'(no sub-category)'):ENGINE.UNMAPPED],
+  // Month (Sumit, 2026-12-10): rows are Apr..Mar, FY columns stay, so each month sits beside the same month in other years
+  month:['Month',(m,r)=>ENGINE.FY_MONTHS[r[2]]]};
+const MONTH_I=new Map(ENGINE.FY_MONTHS.map((n,i)=>[n,i]));
+const hasDim=d=>d==='cat'||d==='month'||d==='brand'||d.startsWith('a')||!!(MASTER&&MASTER.map&&Object.values(MASTER.map).some(m=>d==='season'?m[8]:d==='style'?(m[4]||m[3]):m[6]));
 // the list: Category, then every Item Master column up to MRP (Sumit), then Style / Sub-category / Season when not already there
 function yoyDims(){
-  const at=(MASTER&&MASTER.attrs)||[],out=[['cat','Category']],used=new Set([5]);
+  const at=(MASTER&&MASTER.attrs)||[],out=[['cat','Category'],['month','Month']],used=new Set([5]);
   at.forEach((a,i)=>{if(a.f===5)return;if(a.f>=0)used.add(a.f);out.push(['a'+i,a.t||('Column '+(a.c+1))]);});
-  if(!used.has(0))out.splice(1,0,['brand','Brand']);
+  if(!used.has(0))out.splice(2,0,['brand','Brand']);
   [['style',4],['subcat',6],['season',8]].forEach(([d,f])=>{if(!used.has(f)&&!(d==='style'&&used.has(3)))out.push([d,YOY_DIMS[d][0]]);});
   return out;}
 function dimDef(d){if(d[0]==='a'){const i=+d.slice(1),a=((MASTER&&MASTER.attrs)||[])[i];if(!a)return YOY_DIMS.cat;const blank='(no '+(a.t||'value').toLowerCase()+')';
@@ -1707,7 +1710,7 @@ function yoyHtml(c,path){
   const onlyOf=fy=>{if(!modes.length)return null;const ly=SUM[ENGINE.prevFY(fy)],cf=fy===cutFY?ENGINE.cutOf(UPTO[fy]):{mi:11,dom:31},s=new Set();
     modes.forEach(md=>ENGINE.ltlStores(SUM[fy],ly,{from,to,months,cut:cf,mode:md.toLowerCase(),fy,lastT:UPTO[fy],posStatus:POS_STATUS,master:MASTER,keep:o.keep}).forEach(k=>s.add(k)));
     s.byBrand=!!(MASTER&&MASTER.map);return s;};
-  const leaf={};ys.forEach(fy=>{leaf[fy]=ENGINE.styles(SUM[fy],null,MASTER,{...o,only:onlyOf(fy),keyOf:m=>[dimDefs.map(d=>d[1](m)).join(SEP),'']});});
+  const leaf={};ys.forEach(fy=>{leaf[fy]=ENGINE.styles(SUM[fy],null,MASTER,{...o,only:onlyOf(fy),keyOf:(m,r)=>[dimDefs.map(d=>d[1](m,r)).join(SEP),'']});});
   // years with no sale for these filters (e.g. before a brand started) are left out
   const empty=ys.filter(fy=>!leaf[fy].some(x=>x.qty||x.nsv));ys=ys.filter(fy=>!empty.includes(fy));if(!ys.length)return'';
   // clubbed rows (main level only): summed line by line, so Discount %, GP %, ASP and cost factor come from the summed bases
@@ -1734,8 +1737,11 @@ function yoyHtml(c,path){
   // header filters and sort (main rows; rows under them follow the same sort)
   const F=YOY_FLT,S=YOY_SORT;
   const okTop=k=>(!F.lbl||F.lbl.has(names.get(k)))&&Object.entries(F.num).every(([ck,r])=>{const n=shown(k,ck);return n!=null&&(r.min==null||n>=r.min)&&(r.max==null||n<=r.max);});
-  const cmp=(a,b)=>{if(S){if(S.c==='lbl')return S.d*names.get(a).localeCompare(names.get(b));const x=shown(a,S.c),y=shown(b,S.c);
+  // month rows keep the financial-year order (Apr..Mar), by default and for A→Z / Z→A
+  const isMon=k=>dims[lvl.get(k)]==='month'&&MONTH_I.has(names.get(k)),nameCmp=(a,b)=>isMon(a)&&isMon(b)?MONTH_I.get(names.get(a))-MONTH_I.get(names.get(b)):names.get(a).localeCompare(names.get(b));
+  const cmp=(a,b)=>{if(S){if(S.c==='lbl')return S.d*nameCmp(a,b);const x=shown(a,S.c),y=shown(b,S.c);
       if(x==null||y==null)return (x==null)-(y==null);return S.d*(x-y)||names.get(a).localeCompare(names.get(b));}
+    if(isMon(a)&&isMon(b))return nameCmp(a,b);
     const lst=by[ys[L]];return ((lst.get(b)||{}).nsv||0)-((lst.get(a)||{}).nsv||0)||names.get(a).localeCompare(names.get(b));};
   const allTop=[...(kids.get('')||[])].filter(live);
   const tops=allTop.filter(okTop).sort(cmp);
@@ -1761,7 +1767,7 @@ function yoyHtml(c,path){
     tops.forEach(k=>walk(k,0));
     h+=line('<b>Total</b>'+(tops.length<allTop.length?' <span class="sub" style="display:inline">(rows shown)</span>':''),fy=>tot[fy],'tot');
     return h+`</tbody></table></div>`;};
-  YOY={ys,by,kids,names,lvl,tops,allTop,live,cmp,tot,M,keys,path,dimT,dimTs,SEP,shownVals:[...new Set(allTop.map(k=>names.get(k)))].sort((a,b)=>a.localeCompare(b))};
+  YOY={ys,by,kids,names,lvl,tops,allTop,live,cmp,tot,M,keys,path,dimT,dimTs,SEP,shownVals:[...new Set(allTop.map(k=>names.get(k)))].sort((a,b)=>MONTH_I.has(a)&&MONTH_I.has(b)&&dims[0]==='month'?MONTH_I.get(a)-MONTH_I.get(b):a.localeCompare(b))};
   const clubBar=`<div id="clubBar" class="clubbar" style="display:${YOY_PICK.size>=2?'flex':'none'}"><span><b id="clubN">${YOY_PICK.size}</b> rows ticked · show them as one row named</span><input id="clubName" class="plain" value="Others" maxlength="40"><button class="btn btn-sm" onclick="yoyClub()">Club</button><span class="note" style="margin:0">Display only; the data files are not changed.</span></div>`;
   const anyF=F.lbl||Object.keys(F.num).length;
   const rc=ENGINE.cutOf(UPTO[cutFY]),inSel=rc&&!(rc.mi===11&&rc.dom>=31)&&(!months||months.has(rc.mi))&&to>=rc.mi&&from<=rc.mi,RM=ENGINE.FY_MONTHS[rc.mi];
