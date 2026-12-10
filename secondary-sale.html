@@ -1282,10 +1282,18 @@ async function shareStores(){const x=stBook();if(!x)return;
   try{await navigator.share({files:[stFile(x)],title:x.title,text:x.title});}catch(e){if(e&&e.name!=='AbortError')stMsg('This device could not share the file. Use WhatsApp or Email below, or ⬇ Excel.');}}
 // WhatsApp: share the Excel file itself (WhatsApp shows in the share list where the device can share files);
 // otherwise download the Excel and open WhatsApp so it can be attached there
+/* Open the WhatsApp desktop app (whatsapp:// link). If no app answers within a few seconds, open WhatsApp Web instead. */
+function openWhatsAppApp(){
+  let left=false;const away=()=>{left=true;};
+  window.addEventListener('blur',away);document.addEventListener('visibilitychange',away);
+  const a=document.createElement('a');a.href='whatsapp://send';a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>{window.removeEventListener('blur',away);document.removeEventListener('visibilitychange',away);
+    if(!left&&!document.hidden)window.open('https://web.whatsapp.com/','_blank','noopener');},2500);
+}
 async function waStores(){const x=stBook();if(!x)return;
   if(stCanFile()){try{await navigator.share({files:[stFile(x)],title:x.title,text:x.title});return;}catch(e){if(e&&e.name==='AbortError')return;}}
-  XLSX.writeFile(x.wb,x.name);window.open('https://web.whatsapp.com/','_blank','noopener');
-  const n=document.getElementById('stNote');if(n){n.style.color='var(--muted)';n.textContent='This browser cannot hand files to WhatsApp, so the Excel was downloaded and WhatsApp opened: pick the chat, click 📎 and attach '+x.name+'.';}
+  XLSX.writeFile(x.wb,x.name);setTimeout(openWhatsAppApp,400);
+  const n=document.getElementById('stNote');if(n){n.style.color='var(--muted)';n.textContent='The Excel was downloaded and the WhatsApp app opened: pick the chat, click 📎 and attach '+x.name+'.';}
 }
 // Email: a ready-to-send Outlook draft (.eml) with the Excel (ticked columns) attached. Opening it shows a new mail from your own Outlook account; add To and press Send.
 function mailStores(){const x=stBook();if(!x)return;
