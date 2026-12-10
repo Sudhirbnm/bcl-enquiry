@@ -873,6 +873,14 @@ function shName(){const f=shFilt().replace(/[^\w ,-]+/g,' ').replace(/\s+/g,' ')
 function shExcel(){const d=shData();if(!d)return;XLSX.writeFile(shWorkbook(d),shName());}
 /* Share as an Excel file: system share window with the file where the browser allows it,
    otherwise download the file and open WhatsApp / email so it can be attached */
+/* Open the WhatsApp desktop app (whatsapp:// link). If no app answers within a few seconds, open WhatsApp Web instead. */
+function openWhatsAppApp(){
+  let left=false;const away=()=>{left=true;};
+  window.addEventListener('blur',away);document.addEventListener('visibilitychange',away);
+  const a=document.createElement('a');a.href='whatsapp://send';a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>{window.removeEventListener('blur',away);document.removeEventListener('visibilitychange',away);
+    if(!left&&!document.hidden)window.open('https://web.whatsapp.com/','_blank','noopener');},2500);
+}
 async function shXl(to){const d=shData();if(!d)return;
   const name=shName(),buf=XLSX.write(shWorkbook(d),{type:'array',bookType:'xlsx'});
   const file=new File([buf],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -882,7 +890,7 @@ async function shXl(to){const d=shData();if(!d)return;
   }
   const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),5000);
-  if(to==='wa'){toast('Excel downloaded. Attach “'+name+'” in WhatsApp.');setTimeout(()=>window.open('https://web.whatsapp.com/','_blank'),400);}
+  if(to==='wa'){toast('Excel downloaded. Attach “'+name+'” in WhatsApp.');setTimeout(openWhatsAppApp,400);}
   else{toast('Excel downloaded. Attach “'+name+'” to the email.');
     setTimeout(()=>{location.href='mailto:?subject='+encodeURIComponent(name.replace(/\.xlsx$/,''))+'&body='+encodeURIComponent('Please find attached: '+name+'\n\n'+shTitle());},400);}
 }
