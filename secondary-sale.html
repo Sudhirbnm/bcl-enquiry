@@ -819,7 +819,7 @@ async function loadAll(refresh){
     const secs=FILES.filter(f=>f.type==='secondary'&&f.fy).sort((a,b)=>b.fy.localeCompare(a.fy));
     if(!secs.length)throw new Error('No Secondary Billing links found in the relay');
     if(!FILES.some(f=>f.type==='master'))throw new Error('The Item Master link is missing in the relay');
-    if(!FY||!secs.some(f=>f.fy===FY))FY=secs[0].fy;
+    if(!FY||!secs.some(f=>f.fy===FY))FY=homeFY(secs.map(f=>f.fy));   // opens on the current FY
     const want=FILES.filter(f=>f.type!=='secondary'||f.fy===FY||(refresh&&SUM[f.fy])).sort((a,b)=>(a.type==='secondary'?0:a.type==='stock'?1:2)-(b.type==='secondary'?0:b.type==='stock'?1:2));
     await fetchFiles(want,!had);
     if(!MARGIN){const m=await cacheGet(CACHE_VER+'margin-local');if(m)setMargin(m.data);}   // opened from this computer earlier
@@ -964,7 +964,7 @@ function build(keep){
   if(!SUM[FY]){const fys=Object.keys(SUM).sort().reverse();if(!fys.length)return;FY=fys[0];}
   document.getElementById('stateBox').style.display='none';
   document.getElementById('view').style.display='block';
-  document.getElementById('filterBar').style.display=PAGE==='check'?'none':'flex';
+  document.getElementById('filterBar').style.display=PAGE==='check'||(HOME&&PAGE==='card')?'none':'flex';
   document.getElementById('asOf').style.display=UPTO[FY]!=null?'':'none';
   document.getElementById('asOfVal').textContent=ENGINE.fmtD(UPTO[FY])+(SRC&&SRC!=='Dropbox'?' · '+SRC:'');
   // FY list: every year the relay knows + any opened from this computer
@@ -1069,7 +1069,20 @@ function pickBrand(b){
 }
 function goHome(){
   if(ALLOWED&&BRANDS.length<2)return;
-  HOME=true;BRAND='';TGL=new Set();setHash();render();window.scrollTo({top:0});
+  HOME=true;BRAND='';TGL=new Set();setHash();homeDefaults();window.scrollTo({top:0});
+}
+// the brand cards have no filters (Sumit, 2026-12-10): current FY (April to March, from today's date), all months, LTL stores, every party / dept / category
+function curFY(){return ENGINE.fyFromDate(Date.now());}
+function homeFY(list){const c=curFY();return list.includes(c)?c:list.slice().sort().reverse()[0];}
+function homeDefaults(){
+  YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;
+  if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);
+  if(MS.fBase)MS.fBase.sel=new Set(['LTL']);
+  ['fParty','fDept','fCat','fBrand'].forEach(id=>{delete MS[id];});SCOPE_KEY=null;
+  const fys=[...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))];
+  const fy=fys.length?homeFY(fys):FY;
+  if(fy&&fy!==FY)return pickFY(fy);
+  build(false);
 }
 function setView(v){VIEW=v;setHash();render();}
 function viewList(){return VIEWS.filter(x=>x[0]!=='ana'||BRAND);}
@@ -1096,6 +1109,8 @@ function drawBrandBar(){
   rt.classList.toggle('haslogo',!!lg);rt.innerHTML=lg?`<img class="rb-logo${logoCls(lg)}" src="${lg}" alt="${esc(BRAND)}" title="${esc(BRAND)}" onerror="this.parentNode.classList.remove('haslogo');this.parentNode.textContent=this.alt">`:esc(BRAND||(ALLOWED?'All my brands':'All brands'));
   if(rep&&!viewList().some(x=>x[0]===VIEW))VIEW='sum';
   document.getElementById('viewSeg').innerHTML=viewList().map(([v,l])=>`<button class="${v===VIEW?'active':''}" data-v="${v}" onclick="setView(this.dataset.v)">${l}</button>`).join('');
+  // the brand cards page has no filter row (Sumit, 2026-12-10)
+  document.getElementById('filterBar').style.display=PAGE==='check'||(HOME&&card)?'none':'flex';
   // filters that only make sense on the Summary table
   document.getElementById('flBrand').style.display=BRAND||HOME?'none':'';
   document.getElementById('flLvl').style.display=!HOME&&VIEW==='sum'?'':'none';
@@ -1110,7 +1125,7 @@ window.addEventListener('hashchange',()=>{
   const h=hashGet('brand'),b=h&&h!=='all'?h:'',home=h==null,v=hashGet('v')||'sum';
   if(b&&!BRANDS.includes(b))return;
   if(home&&ALLOWED&&BRANDS.length<2)return;
-  if(b!==BRAND||home!==HOME||v!==VIEW){BRAND=b;HOME=home;VIEW=VIEWS.some(x=>x[0]===v)?v:'sum';TGL=new Set();render();}
+  if(b!==BRAND||home!==HOME||v!==VIEW){const toHome=home&&!HOME;BRAND=b;HOME=home;VIEW=VIEWS.some(x=>x[0]===v)?v:'sum';TGL=new Set();toHome?homeDefaults():render();}
 });
 function switchPage(p){
   PAGE=p;document.querySelectorAll('#pageSeg button').forEach(b=>b.classList.toggle('active',b.dataset.p===p));
