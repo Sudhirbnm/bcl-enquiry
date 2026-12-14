@@ -1915,11 +1915,11 @@ function weeklyHtml(c,path){
     const sets=ST.map(([md])=>{const s=ENGINE.ltlStores(SUM[FY],SUM[ly],{from:0,to:11,months:null,cut:cutC,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:POS_STATUS,master:MASTER,keep:keepFn()});s.byBrand=byB;return s;});
     const R=sets.map(s=>{const o={};cols.forEach(([k])=>{const p=P[k];o[k]=p&&SUM[p.fy]?wkTot(wkAgg(p.fy,p.a,p.b,null,s)):null;});return o;});
     const tot={};cols.forEach(([k])=>{tot[k]=R.some(r=>r[k])?wkTot(R.map(r=>r[k]).filter(Boolean)):null;});
-    const SM=[...KPI,['Active POS',x=>x.posN,fQ,'g']];
-    h+=`<div class="card"><div class="card-h"><div><div class="card-t">Week ${WK} | LTL, New and Closed door sale</div><div class="card-s">${esc(path)} · same weeks as above · Active POS = stores with a sale in that week</div></div></div>
-    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Stores</th><th class="lbl">KPI</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>`;
+    const SM=[['NSV ₹ Lac',x=>x.nsv,fL,'g']];   // NSV only (Sumit, 2026-12-14)
+    h+=`<div class="card"><div class="card-h"><div><div class="card-t">Week ${WK} | LTL, New and Closed door sale (NSV)</div><div class="card-s">${esc(path)} · NSV ₹ Lakhs · same weeks as above</div></div></div>
+    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">NSV ₹ Lac</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>`;
     [...ST.map(([,n],i)=>[n,R[i]]),['Total',tot]].forEach(([n,r],gi)=>{SM.forEach(([kn,v,f,kind],j)=>{const V=k=>r[k]?v(r[k]):null;
-      h+=`<tr${gi===ST.length?' class="tot"':''}${j===0&&gi?' style="border-top:2px solid var(--bd)"':''}><td class="lbl">${j===0?'<b>'+esc(n)+'</b>':''}</td><td class="lbl">${kn}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});});
+      h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${esc(n)}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});});
     h+=`</tbody></table></div><p class="note" style="margin-top:8px">Stores are classed on this year's sale up to the latest day, with the same rules as the Stores filter: LTL = sold the same brand and department in last year's YTD and not closed; New = no sale in last year's YTD and not closed; Closed doors = no sale in the last 30 days. The same stores are followed in last year's week and the previous week, so Closed doors show what they sold before closing. This table always shows all three types; the Stores filter does not apply to it, the Party, Dept and Category filters do.</p></div>`;
     WKST={ST,R,tot};
   }
@@ -1940,7 +1940,7 @@ function dlWeekly(){
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),'Week '+WK+' summary');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(bd.length?bd:[{Brand:'No sale'}]),'Brand & Dept');
-  if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>[...X.KPI,['Active POS',x=>x.posN,null,'g']].forEach(([kn,f,_,kind])=>{const cv=x=>kind==='g'?r1(x):pc(x),V=k=>r[k]?f(r[k]):null,g=(a,b)=>a==null||b==null?'':kind==='g'?(b>0?pc(a/b-1):''):+((a-b)*100).toFixed(1);kn=kn+(kind!=='g'?' (%)':'');
+  if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>[['NSV ₹ Lac',x=>x.nsv,null,'g']].forEach(([kn,f,_,kind])=>{const cv=x=>kind==='g'?r1(x):pc(x),V=k=>r[k]?f(r[k]):null,g=(a,b)=>a==null||b==null?'':kind==='g'?(b>0?pc(a/b-1):''):+((a-b)*100).toFixed(1);kn=kn+(kind!=='g'?' (%)':'');
     st.push({Stores:n,KPI:kn,'This Week':V('cy')==null?'':cv(V('cy')),'Same Week LY':V('ly')==null?'':cv(V('ly')),'Previous Week':V('pw')==null?'':cv(V('pw')),'Growth vs LY %':g(V('cy'),V('ly')),'Growth vs PW %':g(V('cy'),V('pw'))});}));
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(st),'LTL New Closed');}
   XLSX.writeFile(wb,'BCL_Weekly_Review_'+X.path.replace(/[^A-Za-z0-9]+/g,'_')+(X.ltl?'_'+X.ltl.replace(/[^A-Za-z0-9]+/g,'_'):'')+'_FY'+FY+'_Week'+WK+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
