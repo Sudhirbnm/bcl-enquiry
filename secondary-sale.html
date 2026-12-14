@@ -831,6 +831,8 @@ async function loadAll(refresh){
     else{const t=await savedInfo();toast(t?'Saved data from '+fmtWhen(t)+'. Press Refresh for the latest from Dropbox.':'Showing saved data. Press Refresh for the latest from Dropbox.');}
     SRC='Dropbox';
     pruneCosts();
+    // Refresh keeps the filters, tab and week on screen (Sumit, 2026-12-14)
+    if(refresh&&had){saveState();try{PEND=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');}catch(e){PEND=null;}}
     build(had);
     if(USE_SAVED)setTimeout(checkNewFiles,0);   // opened from saved data: still pick up files newly added to the relay (e.g. margin, purchase)
   }catch(e){
@@ -1025,7 +1027,20 @@ function msLabel(m){
   if(m.joinLabel||m.vals.length<=3)return[...m.vals].filter(v=>m.sel.has(v)).join(' + ');
   return m.sel.size+' of '+m.vals.length+' selected';
 }
+// filters, tab and week survive a reload of the page (Sumit, 2026-12-14): saved for this browser tab on every render,
+// put back as each filter is built. The brand cards page keeps its own fixed defaults.
+const ST_KEY='bcl_secsale_state';
+let PEND=null;
+function saveState(){
+  if(HOME||PAGE!=='card')return;
+  const ms={};Object.keys(MS).forEach(id=>{ms[id]=[...MS[id].sel];});
+  // a filter not built yet in this visit keeps what was saved
+  if(PEND&&PEND.ms)Object.keys(PEND.ms).forEach(id=>{if(!(id in ms))ms[id]=PEND.ms[id];});
+  try{sessionStorage.setItem(ST_KEY,JSON.stringify({brand:BRAND,fy:FY,wk:WK,level:LEVEL,ms,yoyIn:YOY_IN,baseOther:BASE_OTHER&&[...BASE_OTHER],baseYoy:BASE_YOY&&[...BASE_YOY]}));}catch(e){}
+}
 function msDraw(id){
+  if(PEND&&PEND.ms&&PEND.ms[id]&&MS[id]){const m=MS[id],v=PEND.ms[id].filter(x=>m.vals.includes(x));delete PEND.ms[id];
+    if(v.length||m.emptyAll||m.ordered)m.sel=new Set(v);}
   const m=MS[id],el=document.getElementById(id),q=(el.querySelector('.ms-q')||{}).value||'';
   const wasOpen=el.classList.contains('open');
   const shown=m.vals.filter(v=>!q||v.toLowerCase().includes(q.toLowerCase()));
@@ -1073,7 +1088,7 @@ function pickBrand(b){
 }
 function goHome(){
   if(ALLOWED&&BRANDS.length<2)return;
-  HOME=true;BRAND='';TGL=new Set();setHash();homeDefaults();window.scrollTo({top:0});
+  HOME=true;BRAND='';TGL=new Set();PEND=null;try{sessionStorage.removeItem(ST_KEY);}catch(e){}setHash();homeDefaults();window.scrollTo({top:0});
 }
 // the brand cards have no filters (Sumit, 2026-12-10): current FY (April to March, from today's date), all months, LTL stores, every party / dept / category
 function curFY(){return ENGINE.fyFromDate(Date.now());}
@@ -1313,7 +1328,7 @@ function stMsg(t){const n=document.getElementById('stNote');if(n){n.style.color=
 function render(){
   if(!SUM[FY])return;
   scopeFilters();yoyStores();
-  const c=compute();LAST=c;POSREG=[];
+  const c=compute();LAST=c;POSREG=[];saveState();
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
   drawBrandBar();yoyBar();
@@ -2013,6 +2028,9 @@ function dlUnmapped(){
   XLSX.writeFile(wb,'BCL_Secondary_Unmapped_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
+PEND=(()=>{try{const s=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');return s&&!HOME&&s.brand===BRAND?s:null;}catch(e){return null;}})();
+if(PEND){if(PEND.fy)FY=PEND.fy;if(PEND.wk)WK=PEND.wk;if(PEND.level)LEVEL=PEND.level;
+  YOY_IN=!!PEND.yoyIn;BASE_OTHER=PEND.baseOther?new Set(PEND.baseOther):null;BASE_YOY=PEND.baseYoy?new Set(PEND.baseYoy):null;}
 loadAll();
 </script>
 <script src="table-sort.js"></script>
