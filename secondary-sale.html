@@ -1888,10 +1888,10 @@ function weeklyHtml(c,path){
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select class="btn btn-sm" onchange="WK=+this.value;render()" title="Pick a week">${opts.join('')}</select>
     <button class="btn btn-sm" onclick="dlWeekly()">⬇ Brand &amp; Department-wise Excel Report</button></div></div>
     <div class="card-t" style="margin:6px 0 8px">Week ${WK} | Management Summary${P.cy.run?' <span class="card-s">(week to date)</span>':''}</div>
-    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">KPI</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Growth vs LY</th><th class="n">Previous Week</th><th class="n">Growth vs PW</th></tr></thead><tbody>
-    <tr><td class="lbl">Period</td>${cols.map(([k],i)=>`<td class="n">${per(k)}</td>${i?'<td></td>':''}`).join('')}</tr>`;
+    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">KPI</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>
+    <tr><td class="lbl">Period</td>${cols.map(([k])=>`<td class="n">${per(k)}</td>`).join('')}<td></td><td></td></tr>`;
   KPI.forEach(([n,v,f,kind])=>{const V=k=>T[k]?v(T[k]):null;
-    h+=`<tr><td class="lbl">${n}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td>${chg(kind,V('cy'),V('ly'))}<td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('pw'))}</tr>`;});
+    h+=`<tr><td class="lbl">${n}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});
   h+=`</tbody></table></div><p class="note" style="margin-top:8px">Growth vs LY / vs PW = change of This Week over the same week last year and over the previous week (Discount and GP % in points; lower discount shows green). ${P.cy.run?'This week is still running, so last year and the previous week are taken on the same weekdays. ':''}Week 1's previous week is the last week of last year. Discount = 1 − NSV ÷ MRP value. ASP = NSV per piece. ${hasGP?'GP = Net Realisation (NSV × (1 − party margin)) − COGS (Sale Qty × purchase rate); lines with no margin or cost are left out.':'GP shows once the party margin file and the Purchase report are loaded.'} The Stores, Party, Dept and Category filters apply; the Months filter does not.</p></div>`;
   // NSV Performance: week-by-week NSV, this year vs last year
   const byWk=fy=>{const Kx=wkCal(fy),m=new Map();if(!Kx||!SUM[fy])return m;wkAgg(fy,0,Kx.days-1,(mm,r)=>[String(Kx.wkOf(Kx.mStart[r[2]]+(r[6]||1)-1)),'']).forEach(x=>m.set(+x.code,x));return m;};
