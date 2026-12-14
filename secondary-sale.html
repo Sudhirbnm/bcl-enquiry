@@ -1898,8 +1898,7 @@ function weeklyHtml(c,path){
     const d=v-pv;return`<td class="n ${kind==='d'?(d>0?'down':d<0?'up':''):gCls(d)}">${fPP(d)}</td>`;};
   const per=k=>P[k]?wkLbl(P[k].K,P[k].a,P[k].b)+(P[k].fy!==FY&&k==='pw'?' (FY '+esc(P[k].fy)+')':''):'–';
   const opts=[];for(let w=latest;w>=1;w--)opts.push(`<option value="${w}"${w===WK?' selected':''}>Week ${w} · ${wkLbl(K,K.start(w),Math.min(K.end(w),K.idxOf(UPTO[FY])))}</option>`);
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Weekly Sales Review · ${esc(path)}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div>
-    <div class="card-s">FY ${esc(FY)} vs FY ${esc(ly)} · Week 1 = 1 April to the first Sunday, then Monday to Sunday</div></div>
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Weekly Sales Review · ${esc(path)}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select class="btn btn-sm" onchange="WK=+this.value;render()" title="Pick a week">${opts.join('')}</select>
     <button class="btn btn-sm" onclick="dlWeekly()">⬇ Brand &amp; Department-wise Excel Report</button></div></div>
     <div class="card-t" style="margin:6px 0 8px">Week ${WK} | Management Summary${P.cy.run?' <span class="card-s">(week to date)</span>':''}</div>
@@ -1907,7 +1906,7 @@ function weeklyHtml(c,path){
     <tr><td class="lbl">Period</td>${cols.map(([k])=>`<td class="n">${per(k)}</td>`).join('')}<td></td><td></td></tr>`;
   KPI.forEach(([n,v,f,kind])=>{const V=k=>T[k]?v(T[k]):null;
     h+=`<tr><td class="lbl">${n}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});
-  h+=`</tbody></table></div><p class="note" style="margin-top:8px">Growth vs LY / vs PW = change of This Week over the same week last year and over the previous week (Discount and GP % in points; lower discount shows green). ${P.cy.run?'This week is still running, so last year and the previous week are taken on the same weekdays. ':''}Week 1's previous week is the last week of last year. Discount = 1 − NSV ÷ MRP value. ASP = NSV per piece. ${hasGP?'GP = Net Realisation (NSV × (1 − party margin)) − COGS (Sale Qty × purchase rate); lines with no margin or cost are left out.':'GP shows once the party margin file and the Purchase report are loaded.'} The Stores, Party, Dept and Category filters apply; the Months filter does not.</p></div>`;
+  h+=`</tbody></table></div></div>`;
   // Store type summary (Sumit, 2026-12-14): LTL / New / Closed doors for the same three weeks. Stores are classed once, on this
   // year's sale to the latest day (same rules as the Stores filter), and the same stores are followed in LY and the previous week.
   if(SUM[ly]){
@@ -1916,11 +1915,11 @@ function weeklyHtml(c,path){
     const R=sets.map(s=>{const o={};cols.forEach(([k])=>{const p=P[k];o[k]=p&&SUM[p.fy]?wkTot(wkAgg(p.fy,p.a,p.b,null,s)):null;});return o;});
     const tot={};cols.forEach(([k])=>{tot[k]=R.some(r=>r[k])?wkTot(R.map(r=>r[k]).filter(Boolean)):null;});
     const SM=[['NSV ₹ Lac',x=>x.nsv,fL,'g']];   // NSV only (Sumit, 2026-12-14)
-    h+=`<div class="card"><div class="card-h"><div><div class="card-t">Week ${WK} | LTL, New and Closed door sale (NSV)</div><div class="card-s">${esc(path)} · NSV ₹ Lakhs · same weeks as above</div></div></div>
+    h+=`<div class="card"><div class="card-h"><div><div class="card-t">Week ${WK} | LTL, New and Closed door sale (NSV)</div></div></div>
     <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">NSV ₹ Lac</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>`;
     [...ST.map(([,n],i)=>[n,R[i]]),['Total',tot]].forEach(([n,r],gi)=>{SM.forEach(([kn,v,f,kind],j)=>{const V=k=>r[k]?v(r[k]):null;
       h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${esc(n)}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});});
-    h+=`</tbody></table></div><p class="note" style="margin-top:8px">Stores are classed on this year's sale up to the latest day, with the same rules as the Stores filter: LTL = sold the same brand and department in last year's YTD and not closed; New = no sale in last year's YTD and not closed; Closed doors = no sale in the last 30 days. The same stores are followed in last year's week and the previous week, so Closed doors show what they sold before closing. This table always shows all three types; the Stores filter does not apply to it, the Party, Dept and Category filters do.</p></div>`;
+    h+=`</tbody></table></div></div>`;
     WKST={ST,R,tot};
   }
   WKX={P,T,KPI,path,ltl:c.ltl};
