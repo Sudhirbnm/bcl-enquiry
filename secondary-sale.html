@@ -204,6 +204,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .rep tr.lp{background:#fafafc}
 .rep tr.ld td.tree{padding-left:50px;color:#3a3a3c}
 .rep tr.lb,.rep tr.lp{cursor:pointer}
+.rep tr.wkper th{font-weight:700;font-size:14px;color:var(--text,#1d1d1f);background:#fff4d6;text-transform:none;letter-spacing:0}
 :root{--cy:#257de0;--ly:#f47230}
 .ana-sec{margin-top:14px}
 .ana-t{font-size:13px;font-weight:600;margin-bottom:6px}
@@ -1910,8 +1911,8 @@ function weeklyHtml(c,path){
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select class="btn btn-sm" onchange="WK=+this.value;render()" title="Pick a week">${opts.join('')}</select>
     <button class="btn btn-sm" onclick="dlWeekly()">⬇ Brand &amp; Department-wise Excel Report</button></div></div>
     <div class="card-t" style="margin:6px 0 8px">Week ${WK} | Management Summary${P.cy.run?' <span class="card-s">(week to date)</span>':''}</div>
-    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">KPI</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>
-    <tr><td class="lbl">Period</td>${cols.map(([k])=>`<td class="n">${per(k)}</td>`).join('')}<td></td><td></td></tr>`;
+    <div class="tw"><table class="rep dt"><thead><tr class="wkper"><th class="lbl">Period</th>${cols.map(([k])=>`<th class="n">${per(k)}</th>`).join('')}<th></th><th></th></tr>
+    <tr><th class="lbl">KPI</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>`;
   KPI.forEach(([n,v,f,kind])=>{const V=k=>T[k]?v(T[k]):null;
     h+=`<tr><td class="lbl">${n}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});
   h+=`</tbody></table></div></div>`;
