@@ -1926,7 +1926,7 @@ function weeklyHtml(c,path){
     h+=`<div class="card"><div class="card-h"><div><div class="card-t">Week ${WK} | LTL, New and Closed door sale (NSV)</div></div></div>
     <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">NSV ₹ Lac</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>`;
     [...ST.map(([,n],i)=>[n,R[i]]),['Total',tot]].forEach(([n,r],gi)=>{SM.forEach(([kn,v,f,kind],j)=>{const V=k=>r[k]?v(r[k]):null;
-      h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${gi<ST.length?`<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">${esc(n)} ›</a>`:esc(n)}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});});
+      h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${gi<ST.length?`<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">${esc(n)} (${fQ(doorCount(sets[gi]))}) ›</a>`:esc(n)}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});});
     h+=`</tbody></table></div></div>`;
     WKST={ST,R,tot,sets};
   }
@@ -1948,6 +1948,8 @@ function weeklyHtml(c,path){
   WKX={P,T,KPI,path,ltl:c.ltl};
   return h;
 }
+// stores in a class (Party + Location), whether the class is kept per brand + dept or per store
+function doorCount(s){const u=new Set();s.forEach(k=>{const p=String(k).split('\t');u.add(p[0]+'\t'+(p[1]||''));});return u.size;}
 const WK_OPEN=new Set();
 function wkToggle(d){WK_OPEN.has(d)?WK_OPEN.delete(d):WK_OPEN.add(d);render();}
 // Door-wise list of one store type (LTL / New / Closed doors): NSV per store for the three weeks, with growth;
