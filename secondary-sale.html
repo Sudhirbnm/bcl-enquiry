@@ -1377,7 +1377,8 @@ function render(){
   scopeFilters();yoyStores();
   const c=compute();LAST=c;POSREG=[];saveState();
   const up=document.getElementById('unPill');
-  if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
+  const bl=badLocs(),bt=[c.unmapped.length?c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':''):'',bl.length?'store name missing ('+[...new Set(bl.map(x=>x.Location))].map(x=>'“'+x+'”').join(', ')+')':''].filter(Boolean);
+  if(bt.length){up.textContent='⚠ '+bt.join(' · ');up.style.display='';}else up.style.display='none';
   drawBrandBar();yoyBar();
   if(!c.hasLY&&!c.closed)ensureLY();
   if(PAGE==='check')return renderCheck(c);
@@ -2057,9 +2058,36 @@ function renderCheck(c){
     if(U.length>500)h+=`<p class="note">Showing the top 500 by NSV. The Excel has all ${U.length}.</p>`;
   }
   h+=`</div>`;
-  h+=marginCheckHtml(c)+costCheckHtml(c);
+  h=locCheckHtml()+h+marginCheckHtml(c)+costCheckHtml(c);
   document.getElementById('view').innerHTML=h;
 }
+// billing rows whose Location is not a store name (e.g. "SALE" or blank): their sale can't be credited to a POS,
+// so POS counts, LTL / New / Closed classes, Sale / POS and stock per store go wrong for those months
+const BAD_LOC=new Set(['','SALE','SALES','-','NA','N/A','#N/A','0']);
+let BADLOC=null,BADLOC_KEY=null;
+function badLocs(){
+  const rows=SUM[FY];if(!rows)return[];
+  if(BADLOC_KEY===rows)return BADLOC;
+  const M=ENGINE.FY_MONTHS,m=new Map();
+  for(const r of rows){const loc=r[5]||'';if(!BAD_LOC.has(loc))continue;
+    const k=r[0]+'\t'+loc+'\t'+r[2];let x=m.get(k);if(!x){x={Party:r[0],Location:loc||'(blank)',Month:M[r[2]],mi:r[2],Rows:0,Qty:0,NSV:0};m.set(k,x);}
+    x.Rows++;x.Qty+=r[3];x.NSV+=r[4];}
+  BADLOC=[...m.values()].sort((a,b)=>a.mi-b.mi||b.NSV-a.NSV);BADLOC_KEY=rows;return BADLOC;
+}
+function locCheckHtml(){
+  const U=badLocs();if(!SUM[FY])return'';
+  const nsv=U.reduce((a,x)=>a+x.NSV,0),tot=SUM[FY].reduce((a,r)=>a+r[4],0),mons=[...new Set(U.map(x=>x.Month))].join(', '),names=[...new Set(U.map(x=>'“'+x.Location+'”'))].join(', ');
+  let h=`<div class="card"${U.length?' style="border:1px solid var(--red)"':''}><div class="card-h"><div><div class="card-t">${U.length?'⚠ ':''}Store name missing in the billing file</div>
+    <div class="card-s">${U.length?`Secondary Billing ${esc(FY)} has ${names} in the Location column instead of a store name: ${fL(nsv)} L NSV (${fP(tot?nsv/tot:0)} of NSV) in <b>${esc(mons)}</b>. This sale can’t be credited to a store, so POS counts, LTL / New / Closed, Sale / POS and stock per store are off for those months. Correct the Location column in the file; the report picks it up on the next Refresh.`:'Every billing row in FY '+esc(FY)+' has a store name in Location ✓'}</div></div>
+    ${U.length?'<button class="btn btn-sm" onclick="dlBadLoc()">⬇ Excel</button>':''}</div>`;
+  if(U.length){
+    h+=`<div class="tw"><table class="rep dt"><thead><tr><th>Month</th><th>Party</th><th>Location</th><th class="n">Rows</th><th class="n">Sale Qty</th><th class="n">NSV ₹L</th></tr></thead><tbody>`;
+    U.forEach(x=>{h+=`<tr><td>${esc(x.Month)}</td><td>${esc(x.Party)}</td><td>${esc(x.Location)}</td><td class="n">${fQ(x.Rows)}</td><td class="n">${fQ(x.Qty)}</td><td class="n">${fL(x.NSV)}</td></tr>`;});
+    h+=`</tbody></table></div><p class="note">Rows = sale lines after summing each day and EAN.</p>`;
+  }
+  return h+`</div>`;
+}
+function dlBadLoc(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(badLocs().map(({mi,...x})=>({...x,NSV:+x.NSV.toFixed(3)}))),'Store name missing');XLSX.writeFile(wb,'BCL_Billing_Location_Missing_FY'+FY+'.xlsx');}
 // Party + Brand + Dept lines that sold in the period but have no margin in the party margin file
 let MGMISS=[];
 function marginCheckHtml(c){
