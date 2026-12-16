@@ -12,7 +12,8 @@
  *     {"name":"Item Master.xlsx","type":"master","url":"https://www.dropbox.com/scl/fi/...&dl=0"},   ← optional: without it the page uses the Buying Relay's Item Master
  *     {"name":"Secondary Stock.xlsx","type":"stock","url":"https://www.dropbox.com/scl/fi/...&dl=0"},
  *     {"name":"Margin Master.xlsb","type":"margin","url":"https://www.dropbox.com/scl/fi/...&dl=0"},
- *     {"name":"Purchase.xlsx","type":"purchase","url":"https://www.dropbox.com/scl/fi/...&dl=0"}
+ *     {"name":"Purchase.xlsx","type":"purchase","url":"https://www.dropbox.com/scl/fi/...&dl=0"},
+ *     {"name":"Discount.xlsx","type":"discount","url":"https://www.dropbox.com/scl/fi/...&dl=0"}   ← optional: EOSS discount per EAN (Discount filter)
  *   ]
  *
  *   type: "secondary" = one billing file per FY (the FY is read from the name, e.g. "26-27")

@@ -309,6 +309,7 @@ body.inbrand .topbar,body.inbrand #asOf{display:none!important}
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
   <div class="fl"><label>Category</label><div class="ms" id="fCat"></div></div>
+  <div class="fl" id="flDisc" style="display:none" title="EOSS discount planned for each EAN in the discount file (Dropbox Discount.xlsx). Offers that are not a plain % (Buy 1 get 30%, B1G1, flat ₹ off) are Other dis · No offer = EAN not in the discount file"><label>Discount</label><div class="ms" id="fDisc"></div></div>
   <div class="fl" title="Pick one or more. All three = Overall (every POS). Closed = sold earlier (LY YTD or this FY) but no sale in the last 30 days · LTL = sold in LY YTD and not closed · New = no sale in LY YTD (April to the same day) and not closed"><label>Stores</label><div class="ms" id="fBase"></div></div>
   <div class="fl" id="flLvl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
@@ -423,6 +424,31 @@ const ENGINE=(function(){
   function costRates(list){
     const t={};(list||[]).forEach(c=>{for(const k in c.e){const x=t[k]||(t[k]=[0,0]);x[0]+=c.e[k][0];x[1]+=c.e[k][1];}});
     const out={};for(const k in t)if(t[k][0]>0)out[k]=t[k][1]/t[k][0];return out;
+  }
+
+  // ---- EOSS discount file (optional): EAN · Discount % · (Terms) · (Channel) → planned discount band per EAN ----
+  // Sumit (2026-12-16): filter by 0%, 20%, 30%, 40%… ; any offer that is not a plain % (Buy 1 get 30%, B1G1, Flat-5000, blank %) = "Other dis".
+  // An EAN listed for more than one channel takes its RETAIL line.
+  const DISC_PCT=['discount','discountpercent','discountpct','disc','discpercent','discpct','eossdiscount'];
+  const isDiscHdr=h=>colOf(h,SEC_COLS.ean)>=0&&colOf(h,DISC_PCT)>=0&&colOf(h,SEC_COLS.nsv)<0&&colOf(h,SEC_COLS.party)<0;
+  function isDiscount(XLSX,wb){return !!findHeader(XLSX,wb,isDiscHdr,15);}
+  const DISC_OTHER='Other dis',DISC_NONE='No offer';
+  // returns {e:{ean:band}} where band is "40%" or "Other dis"
+  function parseDiscount(XLSX,wb){
+    const f=findHeader(XLSX,wb,isDiscHdr,15);
+    if(!f)throw new Error('EAN / Discount % header not found in the discount file');
+    const cE=colOf(f.hdr,SEC_COLS.ean),cD=colOf(f.hdr,DISC_PCT),cC=colOf(f.hdr,['channel']);
+    const ws=f.ws,L=f.L,e={},retail={};
+    for(let r=f.hr+1;r<=f.rg.e.r;r++){
+      const R=r+1,g=c=>{const cell=ws[L[c]+R];return cell?cell.v:null;};
+      const ean=eanTxt(g(cE));if(!/^\d{6,}$/.test(ean))continue;
+      const v=g(cD);let band=DISC_OTHER;
+      if(typeof v==='number'&&isFinite(v)){const pc=v<=1?v*100:v;if(pc>=0&&pc<=100)band=Math.round(pc)+'%';}
+      else if(v!=null){const m=String(v).trim().match(/^(\d+(?:\.\d+)?)\s*%?$/);if(m){const n=+m[1],pc=n<=1&&!/%/.test(String(v))?n*100:n;if(pc<=100)band=Math.round(pc)+'%';}}
+      const isR=cC<0||/retail/i.test(txt(g(cC)));
+      if(e[ean]==null||(isR&&!retail[ean])){e[ean]=band;if(isR)retail[ean]=1;}
+    }
+    return{e};
   }
 
   // ---- Party margin (optional): PARTY · BRAND ("TH-SLG", "JC W-SLG", "UCB-WSLG") · CD % ----
@@ -780,7 +806,7 @@ const ENGINE=(function(){
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{gpAdd,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,
+  return{gpAdd,isDiscount,parseDiscount,DISC_OTHER,DISC_NONE,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -808,7 +834,7 @@ let VIEW=(()=>{const v=hashGet('v');return VIEWS.some(x=>x[0]===v)?v:'sum';})();
 let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
 const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos,day]]
 const UPTO={};         // FY → last sale date
-let MASTER=null,STOCK=null,LAST=null,MARGIN=null,MGFN=null,COSTS={},COST=null;   // COSTS: GRN file → {e}; COST: ean → ₹ rate   // MARGIN: party margin file (CD % by Party + Brand + Dept)
+let DISC=null,MASTER=null,STOCK=null,LAST=null,MARGIN=null,MGFN=null,COSTS={},COST=null;   // COSTS: GRN file → {e}; COST: ean → ₹ rate   // MARGIN: party margin file (CD % by Party + Brand + Dept)
 
 /* ── saved copies (IndexedDB) — a file is only downloaded again when it changes in Dropbox ── */
 const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v6:';
@@ -894,7 +920,7 @@ async function loadAll(refresh){
 // the relays' file lists → FILES (types: secondary, master, stock, margin, cost)
 async function listFiles(){
   const list=await relay({action:'list'});
-  const out=(list.files||[]).filter(f=>['secondary','master','stock','margin','purchase'].includes(f.type)).map(f=>({...f,type:f.type==='purchase'?'cost':f.type,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
+  const out=(list.files||[]).filter(f=>['secondary','master','stock','margin','purchase','discount'].includes(f.type)).map(f=>({...f,type:f.type==='purchase'?'cost':f.type,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
   if(BUYING_RELAY){
     const bl=await relay({action:'list'},BUYING_RELAY);
     const m=(bl.files||[]).find(f=>f.type==='master');
@@ -932,8 +958,8 @@ async function fetchFiles(files,showRows){
   const stale=[];
   for(let i=0;i<files.length;i++){
     // the margin file is optional: if it can't be read, the report still opens without Net Realisation
-    if(files[i].type==='margin'||files[i].type==='cost'){try{const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
-      catch(e){console.error(e);ldRow(i,'Couldn’t read: '+e.message,'warn');toast('⚠ '+(files[i].type==='cost'?'Purchase file':'Party margin file')+' not read: '+e.message);}continue;}
+    if(files[i].type==='margin'||files[i].type==='cost'||files[i].type==='discount'){try{const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
+      catch(e){console.error(e);ldRow(i,'Couldn’t read: '+e.message,'warn');toast('⚠ '+(files[i].type==='cost'?'Purchase file':files[i].type==='discount'?'Discount file':'Party margin file')+' not read: '+e.message);}continue;}
     const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
   if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
 }
@@ -941,6 +967,7 @@ function store(g){
   if(g.type==='master')MASTER=g.data;
   else if(g.type==='stock')STOCK=g.data;
   else if(g.type==='margin')setMargin(g.data);
+  else if(g.type==='discount')DISC=g.data;
   else if(g.type==='cost'){COSTS[g.name]=g.data;COST=ENGINE.costRates(Object.values(COSTS));}
   else{SUM[g.fy]=g.data.sum;UPTO[g.fy]=g.data.maxT;}
 }
@@ -972,6 +999,7 @@ function parseAny(wb,type){
   if(type==='master'){const m=ENGINE.parseMaster(XLSX,wb);if(m.missing.length)console.warn('Item Master columns not found:',m.missing);return m;}
   if(type==='stock')return ENGINE.parseStock(XLSX,wb);
   if(type==='margin')return ENGINE.parseMargin(XLSX,wb);
+  if(type==='discount')return ENGINE.parseDiscount(XLSX,wb);
   if(type==='cost')return ENGINE.parseCost(XLSX,wb);
   const s=ENGINE.parseSecondary(XLSX,wb);
   return{sum:ENGINE.summarise(s.rows),maxT:s.maxT};
@@ -1000,7 +1028,8 @@ async function openFiles(ev){
         const fy=ENGINE.fyFromName(f.name)||(s.maxT!=null?ENGINE.fyFromDate(s.maxT):'');
         SUM[fy]=ENGINE.summarise(s.rows);UPTO[fy]=s.maxT;FY=fy;
         if(!FILES.some(x=>x.type==='secondary'&&x.fy===fy))FILES.push({name:f.name,type:'secondary',fy});
-      }else if(ENGINE.isStock(XLSX,wb)){STOCK=ENGINE.parseStock(XLSX,wb);}
+      }else if(ENGINE.isDiscount(XLSX,wb)){DISC=ENGINE.parseDiscount(XLSX,wb);toast('✓ EOSS discount read for '+Object.keys(DISC.e).length+' EANs');}
+      else if(ENGINE.isStock(XLSX,wb)){STOCK=ENGINE.parseStock(XLSX,wb);}
       else if(ENGINE.isCost(XLSX,wb)){COSTS[f.name]=ENGINE.parseCost(XLSX,wb);COST=ENGINE.costRates(Object.values(COSTS));toast('✓ Purchase rates read for '+Object.keys(COST).length+' EANs');}
       else if(ENGINE.isMargin(XLSX,wb)){setMargin(ENGINE.parseMargin(XLSX,wb));await cachePut(CACHE_VER+'margin-local',{version:'local',data:MARGIN,savedAt:Date.now()});toast('✓ Party margin read: '+MARGIN.rows.length+' Party + Brand lines');}
       else{MASTER=ENGINE.parseMaster(XLSX,wb);await cachePut(CACHE_VER+'master',{version:'local',data:MASTER,savedAt:Date.now()});}
@@ -1040,7 +1069,7 @@ function build(keep){
   if(BRAND&&!BRANDS.includes(BRAND)){BRAND='';HOME=true;}
   if(ALLOWED&&BRANDS.length===1){BRAND=BRANDS[0];HOME=false;}   // one brand: open straight on it
   setMS('fBrand',vals.fBrand,keep);
-  if(!keep)['fParty','fDept','fCat'].forEach(id=>{delete MS[id];});
+  if(!keep)['fParty','fDept','fCat','fDisc'].forEach(id=>{delete MS[id];});
   SCOPE_KEY=null;
   render();
 }
@@ -1056,13 +1085,32 @@ function setMS(id,vals,keep){
 let SCOPE_KEY=null;
 function scopeFilters(){
   const dSel=MS.fDept&&MS.fDept.sel.size&&MS.fDept.sel.size<MS.fDept.vals.length?[...MS.fDept.sel].sort().join('|'):'';
-  const key=FY+'\t'+BRAND+'\t'+dSel+'\t'+(MASTER?Object.keys(MASTER.map||{}).length:0)+'\t'+SUM[FY].length;
+  const key=FY+'\t'+BRAND+'\t'+dSel+'\t'+(MASTER?Object.keys(MASTER.map||{}).length:0)+'\t'+SUM[FY].length+'\t'+(DISC?Object.keys(DISC.e).length:0);
   if(key===SCOPE_KEY)return;SCOPE_KEY=key;
   const mp=(MASTER&&MASTER.map)||{},P=new Set(),D=new Set(),C=new Set(),dk=dSel?new Set(dSel.split('|')):null;
   for(const s of SUM[FY]){const m=mp[s[1]],b=m?(m[0]||'—'):ENGINE.UNMAPPED;
     if(!brandOK(b)||(BRAND&&b!==BRAND))continue;
     const d=m?(m[1]||'—'):ENGINE.UNMAPPED;P.add(s[0]);D.add(d);if(!dk||dk.has(d))C.add(catOf(m));}
   setMS('fParty',P,true);setMS('fDept',D,true);setMS('fCat',C,true);
+  discFilter();
+}
+// EOSS discount filter (Sumit, 2026-12-16): the bands the brand on screen has in the discount file, 0% 20% 30% … then Other dis and No offer
+let DISC_M=null;   // Item Master line → band (the filter gets the Item Master line, not the EAN)
+function discOf(m){
+  if(!DISC||!m)return ENGINE.DISC_NONE;
+  if(!DISC_M||DISC_M.d!==DISC||DISC_M.m!==MASTER){const map=new Map(),mp=(MASTER&&MASTER.map)||{};for(const ean in DISC.e){const x=mp[ean];if(x)map.set(x,DISC.e[ean]);}DISC_M={d:DISC,m:MASTER,map};}
+  return DISC_M.map.get(m)||ENGINE.DISC_NONE;
+}
+function discFilter(){
+  const fl=document.getElementById('flDisc');
+  if(!DISC){fl.style.display='none';delete MS.fDisc;return;}
+  const mp=(MASTER&&MASTER.map)||{},B=new Set();
+  for(const ean in DISC.e){const m=mp[ean],b=m?(m[0]||'—'):ENGINE.UNMAPPED;if(BRAND&&b!==BRAND)continue;B.add(DISC.e[ean]);}
+  const v=[...B].filter(x=>x!==ENGINE.DISC_OTHER).sort((a,b)=>parseFloat(a)-parseFloat(b));
+  if(B.has(ENGINE.DISC_OTHER))v.push(ENGINE.DISC_OTHER);v.push(ENGINE.DISC_NONE);
+  const old=MS.fDisc,all=!old||!old.sel.size||old.sel.size===old.vals.length;
+  let sel=all?new Set(v):new Set(v.filter(x=>old.sel.has(x)));if(!sel.size)sel=new Set(v);
+  MS.fDisc={vals:v,sel,emptyAll:true};fl.style.display='';msDraw('fDisc');
 }
 
 /* ── MULTI-SELECT FILTERS (tick boxes + Select all) ── */
@@ -1166,7 +1214,7 @@ function homeDefaults(){
   YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;
   if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);
   if(MS.fBase)MS.fBase.sel=new Set(MS.fBase.vals);   // cards: overall sale, every store (Sumit, 2026-12-10)
-  ['fParty','fDept','fCat','fBrand'].forEach(id=>{delete MS[id];});SCOPE_KEY=null;
+  ['fParty','fDept','fCat','fDisc','fBrand'].forEach(id=>{delete MS[id];});SCOPE_KEY=null;
   const fys=[...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))];
   const fy=fys.length?homeFY(fys):FY;
   if(fy&&fy!==FY)return pickFY(fy);
@@ -1271,9 +1319,9 @@ const stkOpt=()=>STOCK?{stock:STOCK}:{};
 // Item Master CATEGORY of an item (for the Category filter)
 const catOf=m=>m?(m[5]||'(no category)'):ENGINE.UNMAPPED;
 function keepFn(){
-  const act=['fParty','fBrand','fDept','fCat'].filter(id=>MS[id]&&MS[id].sel.size&&MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
+  const act=['fParty','fBrand','fDept','fCat','fDisc'].filter(id=>MS[id]&&MS[id].sel.size&&MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
   const S=id=>MS[id].sel;
-  return act.length||BRAND||ALLOWED?(p,b,d,m)=>brandOK(b)&&(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d))&&(!act.includes('fCat')||S('fCat').has(catOf(m))):null;
+  return act.length||BRAND||ALLOWED?(p,b,d,m)=>brandOK(b)&&(!BRAND||b===BRAND)&&(p==null||!act.includes('fParty')||S('fParty').has(p))&&(!act.includes('fBrand')||S('fBrand').has(b))&&(!act.includes('fDept')||S('fDept').has(d))&&(!act.includes('fCat')||S('fCat').has(catOf(m)))&&(!act.includes('fDisc')||S('fDisc').has(discOf(m))):null;
 }
 
 /* ── the dates each year covers (this year vs last year), shown under the title of every tab that compares with LY ── */
@@ -2128,12 +2176,15 @@ function weeklyHtml(c,path){
     <tr>${thd('KPI')}</tr></thead><tbody>`;
   KPI.forEach(([n,v,f,kind])=>{const V=k=>T[k]?v(T[k]):null;
     h+=`<tr><td class="lbl">${n}</td>${cols.map(([k],i)=>`<td class="n">${i?f(V(k)):'<b>'+f(V(k))+'</b>'}</td>`).join('')}${G.map(([k])=>chg(kind,V('cy'),V(k))).join('')}</tr>`;});
+  // Stock Qty, last line (Sumit, 2026-12-16): today's stock for the same filters and stores; there is no stock for LY or the previous week
+  if(STOCK&&(stkPos()||!c.ltl)){const N=BRAND?c.root.kids.get(BRAND):c.root;
+    h+=`<tr><td class="lbl" title="Current stock (pieces) for the same filters; past stock is not known">Stock Qty</td>${cols.map((k,i)=>`<td class="n">${i?'–':'<b>'+fQ(N?N.stk:0)+'</b>'}</td>`).join('')}${G.map(()=>'<td class="n z">–</td>').join('')}</tr>`;}
   h+=`</tbody></table></div></div>`;
   // Store type summary (Sumit, 2026-12-14): LTL / New / Closed doors for the same three weeks. Stores are classed once, on this
   // year's sale to the latest day (same rules as the Stores filter), and the same stores are followed in LY and the previous week.
   if(SUM[ly]){
     const ST=[['LTL','LTL'],['New','New'],['Closed','Closed doors']],cutC=ENGINE.cutOf(UPTO[FY]),byB=!!(MASTER&&MASTER.map);
-    const ck=[FY,BRAND,UPTO[FY],SUM[FY].length,SUM[ly].length,...['fParty','fBrand','fDept','fCat'].map(id=>MS[id]?[...MS[id].sel].join('|'):'')].join('\u0002');
+    const ck=[FY,BRAND,UPTO[FY],SUM[FY].length,SUM[ly].length,...['fParty','fBrand','fDept','fCat','fDisc'].map(id=>MS[id]?[...MS[id].sel].join('|'):'')].join('\u0002');
     if(!WK_SETS||WK_SETS.k!==ck)WK_SETS={k:ck,v:ST.map(([md])=>{const s=ENGINE.ltlStores(SUM[FY],SUM[ly],{from:0,to:11,months:null,cut:cutC,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:POS_STATUS,master:MASTER,keep:keepFn()});s.byBrand=byB;return s;})};
     const sets=WK_SETS.v;
     const R=sets.map(s=>{const o={};cols.forEach(([k])=>{const p=P[k];o[k]=p&&SUM[p.fy]?wkTot(wkAgg(p.fy,p.a,p.b,null,s)):null;});return o;});
