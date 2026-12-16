@@ -433,12 +433,25 @@ const ENGINE=(function(){
   const isDiscHdr=h=>colOf(h,SEC_COLS.ean)>=0&&colOf(h,DISC_PCT)>=0&&colOf(h,SEC_COLS.nsv)<0&&colOf(h,SEC_COLS.party)<0;
   function isDiscount(XLSX,wb){return !!findHeader(XLSX,wb,isDiscHdr,15);}
   const DISC_OTHER='Other dis',DISC_NONE='No offer';
-  // returns {e:{ean:band}} where band is "40%" or "Other dis"
+  // Stock value of an offer (Sumit, 2026-12-16): MRP less the consumer offer; flat offer = flat price per piece; B1G1 = 50% off.
+  // Claude's reading for mixed offers: "Buy 1 get 30%, Buy 2 get 40%" takes the first step (30%); "Flat 30% and B1G1" = 30% then 50%
+  // (MRP × 0.70 × 0.50); "Free with shopping" = 0. Anything else is valued at MRP. Returns {label, f: share of MRP kept, flat: ₹ price}.
+  function offerRule(raw){
+    let t=String(raw||'').replace(/\s+/g,' ').trim();if(!t)return{label:'Offer not stated',f:null,flat:null};
+    const fm=/%/.test(t)?null:t.match(/^flat\s*-?\s*(\d+(?:\.\d+)?)/i);
+    if(fm)return{label:'Flat-'+fm[1]+t.slice(fm[0].length).replace(/^\s*-\s*/,' · '),f:null,flat:+fm[1]};
+    const b1=/b\s*1\s*g\s*1|buy\s*(1|one)\s*get\s*(1|one)\b(?!\s*\d*\s*%)/i.test(t),pm=t.match(/(\d+(?:\.\d+)?)\s*%/);
+    if(pm)return{label:t,f:(1-pm[1]/100)*(b1?0.5:1),flat:null};
+    if(b1)return{label:t,f:0.5,flat:null};
+    if(/free/i.test(t))return{label:t,f:0,flat:null};
+    return{label:t,f:null,flat:null};
+  }
+  // returns {e:{ean:band}, o:{ean:[offer label, share of MRP kept, flat price, file MRP]}} where band is "40%" or "Other dis"
   function parseDiscount(XLSX,wb){
     const f=findHeader(XLSX,wb,isDiscHdr,15);
     if(!f)throw new Error('EAN / Discount % header not found in the discount file');
-    const cE=colOf(f.hdr,SEC_COLS.ean),cD=colOf(f.hdr,DISC_PCT),cC=colOf(f.hdr,['channel']);
-    const ws=f.ws,L=f.L,e={},retail={};
+    const cE=colOf(f.hdr,SEC_COLS.ean),cD=colOf(f.hdr,DISC_PCT),cC=colOf(f.hdr,['channel']),cT=colOf(f.hdr,['terms','offer','offerterms']),cM=colOf(f.hdr,['mrp','mrp₹']);
+    const ws=f.ws,L=f.L,e={},o={},retail={};
     for(let r=f.hr+1;r<=f.rg.e.r;r++){
       const R=r+1,g=c=>{const cell=ws[L[c]+R];return cell?cell.v:null;};
       const ean=eanTxt(g(cE));if(!/^\d{6,}$/.test(ean))continue;
@@ -446,9 +459,12 @@ const ENGINE=(function(){
       if(typeof v==='number'&&isFinite(v)){const pc=v<=1?v*100:v;if(pc>=0&&pc<=100)band=Math.round(pc)+'%';}
       else if(v!=null){const m=String(v).trim().match(/^(\d+(?:\.\d+)?)\s*%?$/);if(m){const n=+m[1],pc=n<=1&&!/%/.test(String(v))?n*100:n;if(pc<=100)band=Math.round(pc)+'%';}}
       const isR=cC<0||/retail/i.test(txt(g(cC)));
-      if(e[ean]==null||(isR&&!retail[ean])){e[ean]=band;if(isR)retail[ean]=1;}
+      if(e[ean]==null||(isR&&!retail[ean])){e[ean]=band;if(isR)retail[ean]=1;
+        const mrp=num(cM<0?null:g(cM));
+        if(band!==DISC_OTHER)o[ean]=[band,1-parseFloat(band)/100,null,mrp];
+        else{const t=offerRule((typeof v==='string'&&v.trim())?v:(cT<0?'':txt(g(cT))));o[ean]=[t.label,t.f,t.flat,mrp];}}
     }
-    return{e};
+    return{e,o,fv:2};
   }
 
   // ---- Party margin (optional): PARTY · BRAND ("TH-SLG", "JC W-SLG", "UCB-WSLG") · CD % ----
@@ -806,7 +822,7 @@ const ENGINE=(function(){
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{gpAdd,isDiscount,parseDiscount,DISC_OTHER,DISC_NONE,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,
+  return{gpAdd,isDiscount,parseDiscount,offerRule,DISC_OTHER,DISC_NONE,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -974,7 +990,7 @@ function store(g){
 async function checkFile(f,i){
   const c0=await cacheGet(CACHE_VER+f.name);
   // an Item Master saved before Season and the View-by columns were read is read again once
-  const cached=f.type==='master'&&c0&&!(c0.data&&c0.data.fv>=3)?null:c0;
+  const cached=(f.type==='master'&&c0&&!(c0.data&&c0.data.fv>=3))||(f.type==='discount'&&c0&&!(c0.data&&c0.data.fv>=2))?null:c0;
   if(c0&&!cached){ldRow(i,'Checking Dropbox…');try{return{j:await relay({action:'file',name:f.name,have:''},f.base),cached:null};}catch(e){return{cached:c0,err:e};}}
   if(USE_SAVED&&cached)return{cached,saved:true};
   ldRow(i,'Checking Dropbox…');
@@ -2214,6 +2230,29 @@ function weeklyHtml(c,path){
         h+=`<tr style="cursor:pointer" data-k="${esc(n.name)}" onclick="wkToggle(this.dataset.k)"><td class="lbl"><span class="xp">${op?'▾':'▸'}</span><b>${esc(n.name)}</b></td>${tds(n)}</tr>`;
         if(op)[...n.kids.values()].filter(live).sort(byCy).forEach(cn=>{h+=`<tr><td class="lbl" style="padding-left:28px">${esc(cn.name)}</td>${tds(cn)}</tr>`;});});
       h+=`<tr class="tot"><td class="lbl">Total</td>${tds(tot)}</tr></tbody></table></div></div>`;}}
+  // Offer-wise sale and stock (Sumit, 2026-12-16): every discount of the EOSS file with its sale qty in the period on screen,
+  // stock on floor and stock value (stock at MRP less the consumer offer: flat offer = flat price × qty, B1G1 = 50% off)
+  if(DISC&&DISC.o){
+    const hasS=!!STOCK&&(stkPos()||!ONLY),mp=(MASTER&&MASTER.map)||{};
+    const rows=SUM[P.cy.fy]?(()=>{const K=P.cy.K,S=SUM[P.cy.fy];const r=S.filter(x=>{const i=K.mStart[x[2]]+(x[6]||1)-1;return i>=P.cy.a&&i<=P.cy.b;});
+      return ENGINE.styles(r,null,MASTER,{from:0,to:11,months:null,cut:{mi:11,dom:31},keep:keepFn(),only:ONLY,...(hasS?{stock:STOCK}:{}),keyOf:(m,x)=>[x[1],'']});})():[];
+    const G2=new Map(),get=(k,lbl,grp)=>{let n=G2.get(k);if(!n){n={k,lbl,grp,q:0,s:0,v:0,nv:0};G2.set(k,n);}return n;};
+    rows.forEach(x=>{const ean=x.code,o=DISC.o[ean],m=mp[ean],mrp=(m&&m[2])||(o&&o[3])||0,st=hasS?(x.stk||0):0;
+      const n=!o?get('none','No offer (not in the discount file)','n'):DISC.e[ean]===ENGINE.DISC_OTHER?get('o\t'+o[0],o[0],'o'):get('p\t'+o[0],o[0],'p');
+      n.q+=x.qty||0;n.s+=st;if(st){const pr=o&&o[2]!=null?o[2]:o&&o[1]!=null?mrp*o[1]:mrp;n.v+=st*pr/1e5;if(o&&o[1]==null&&o[2]==null)n.nv+=st;}});
+    const pc=[...G2.values()].filter(n=>n.grp==='p').sort((a,b)=>parseFloat(a.lbl)-parseFloat(b.lbl));
+    const ot=[...G2.values()].filter(n=>n.grp==='o').sort((a,b)=>b.s-a.s||b.q-a.q||a.lbl.localeCompare(b.lbl)),no=G2.get('none');
+    const sum=l=>l.reduce((t,n)=>{t.q+=n.q;t.s+=n.s;t.v+=n.v;t.nv+=n.nv;return t;},{q:0,s:0,v:0,nv:0});
+    if(pc.length||ot.length){
+      const td=n=>`<td class="n">${fQ(n.q)}</td>${hasS?`<td class="n">${fQ(n.s)}</td><td class="n">${fL(n.v)}${n.nv?'<span class="sg" title="'+fQ(n.nv)+' pieces with an offer that has no price rule are valued at MRP">*</span>':''}</td>`:''}`;
+      h+=`<div class="card"><div class="card-h"><div><div class="card-t">${TT} | EOSS offer-wise sale and stock</div></div></div>
+      <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Discount</th><th class="n">Sale Qty · ${esc(L.cy)}</th>${hasS?'<th class="n">Stock Qty</th><th class="n" title="Stock at MRP less the consumer offer; flat offer = flat price × qty; B1G1 = 50% off">Stock Value ₹ Lac</th>':''}</tr></thead><tbody>`;
+      pc.forEach(n=>{h+=`<tr><td class="lbl">${esc(n.lbl)}</td>${td(n)}</tr>`;});
+      if(ot.length){h+=`<tr style="background:var(--soft,#f3f6fb)"><td class="lbl"><b>Terms offer</b></td>${td(sum(ot)).replace(/<td class="n">/g,'<td class="n" style="font-weight:600">')}</tr>`;
+        ot.forEach(n=>{h+=`<tr><td class="lbl" style="padding-left:28px">${esc(n.lbl)}</td>${td(n)}</tr>`;});}
+      if(no)h+=`<tr><td class="lbl">${esc(no.lbl)}</td>${td(no)}</tr>`;
+      h+=`<tr class="tot"><td class="lbl">Total</td>${td(sum([...G2.values()]))}</tr></tbody></table></div></div>`;}
+  }
   WKX={P,T,KPI,path,ltl:c.ltl,m:WKM,L,cols,G,TT};
   return h;
 }
