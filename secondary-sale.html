@@ -175,7 +175,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .md-b tr.pk th{padding:4px 10px;height:26px;box-sizing:border-box;border-bottom:0}.md-b tr.pk label{font-weight:500;cursor:pointer;white-space:nowrap}.md-b tr.pk input{cursor:pointer;margin:0;vertical-align:middle}
 .md-b tr.pk+tr th{top:26px}.md-b .off{opacity:.35}
 .rep .sg{font-size:11px;font-weight:500}
-.poslink{color:var(--accent);text-decoration:none;font-weight:600}.poslink:hover{text-decoration:underline}
+.poslink{color:var(--accent);text-decoration:none;font-weight:600}.poslink.nslink{color:var(--red)}.poslink:hover{text-decoration:underline}
 .kclick{cursor:pointer}.kclick:hover{box-shadow:0 0 0 2px var(--accent)}
 
 @media(max-width:760px){
@@ -1318,7 +1318,7 @@ const ST_OFF=new Set();
 const stBase=k=>k.replace(/^LY (?=Sale Qty\.|NSV \(₹L\)$)/,'');
 // door list columns follow the Weekly review period type (WTD / MTD / YTD)
 function doorCols(){const X=WKX,L=X?X.L:WKLAB.wtd;return['Party','Location (POS)',...[L.cy,L.ly,...(L.pw?[L.pw]:[])].map(n=>n+' NSV (₹L)'),'GAP vs LY (₹L)',...(L.pw?['GAP vs '+L.s+' (₹L)']:[]),'Growth vs LY %',...(L.pw?['Growth vs '+L.s+' %']:[])];}
-function stCols(e){if(e.wk)return doorCols();const cl=e.c&&e.c.closed?'LY ':'',hasLY=e.c&&e.c.hasLY;
+function stCols(e){if(e.ns)return nsCols();if(e.wk)return doorCols();const cl=e.c&&e.c.closed?'LY ':'',hasLY=e.c&&e.c.hasLY;
   return['Party','Location (POS)',cl+'Sale Qty.',cl+'NSV (₹L)','Months sold','Sale / POS (₹L/month)',...(stkPos()?['Stock Qty.']:[]),...(hasLY?['LY NSV (₹L)','GOLY %']:[]),...Object.keys(gpXl(0,1))];}
 function stPickRow(e){const cols=stCols(e),on=cols.filter(k=>!ST_OFF.has(stBase(k))).length;
   return`<tr class="pk"><th class="lbl"><label title="Tick or untick every column"><input type="checkbox" ${on===cols.length?'checked':''} onchange="stPickAll(this.checked)"> All</label></th>${cols.map((k,i)=>`<th class="${i<2?'lbl':'n'}"><input type="checkbox" title="Include “${esc(k)}” in the Excel" data-k="${esc(stBase(k))}" ${ST_OFF.has(stBase(k))?'':'checked'} onchange="stPick(this)"></th>`).join('')}</tr>`;}
@@ -1331,6 +1331,12 @@ function stPick(i){i.checked?ST_OFF.delete(i.dataset.k):ST_OFF.add(i.dataset.k);
 function stPickAll(on){document.querySelectorAll('#mdBox tr.pk input[data-k]').forEach(i=>{i.checked=on;on?ST_OFF.delete(i.dataset.k):ST_OFF.add(i.dataset.k);});stSync();}
 function stBook(){
   const e=STORELIST;if(!e)return null;const hasLY=e.c&&e.c.hasLY;
+  if(e.ns){const keep=nsCols().filter(k=>!ST_OFF.has(k));if(!keep.length){const b=document.getElementById('stDl');if(b)b.textContent='Tick a column first';return null;}
+    const rows=nsOut().map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;}),wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:keep}),'No sale doors');
+    const name='BCL_'+WKX.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+e.name.replace(/[^A-Za-z0-9]+/g,'_')+'_no_sale_doors_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+'_FY'+FY+'.xlsx';
+    const title=WKX.TT+' · '+e.name+' doors with no sale · '+e.path+' · FY '+FY;
+    return{wb,name,keep,rows,title};}
   if(e.wk){const keep=doorCols().filter(k=>!ST_OFF.has(k));if(!keep.length){const b=document.getElementById('stDl');if(b)b.textContent='Tick a column first';return null;}
     const L=WKX.L,pc=g=>g==null?'':+(g*100).toFixed(1),out=doorRows().map(r=>({Party:r.party,'Location (POS)':r.loc,[L.cy+' NSV (₹L)']:+r.cy.toFixed(3),[L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),'GAP vs LY (₹L)':+(r.cy-r.ly).toFixed(3),...(L.pw?{['GAP vs '+L.s+' (₹L)']:+(r.cy-r.pw).toFixed(3)}:{}),'Growth vs LY %':pc(r.gl),...(L.pw?{['Growth vs '+L.s+' %']:pc(r.gw)}:{})}));
     const rows=out.map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;}),fl={all:'',neg:'_negative',pos:'_positive'}[DOORF];
@@ -2110,12 +2116,14 @@ function weeklyHtml(c,path){
     const R=sets.map(s=>{const o={};cols.forEach(([k])=>{const p=P[k];o[k]=p&&SUM[p.fy]?wkTot(wkAgg(p.fy,p.a,p.b,null,s)):null;});return o;});
     const tot={};cols.forEach(([k])=>{tot[k]=R.some(r=>r[k])?wkTot(R.map(r=>r[k]).filter(Boolean)):null;});
     const SM=[['NSV ₹ Lac',x=>x.nsv,fL,'g']];   // NSV only (Sumit, 2026-12-14)
+    // doors with no sale in the period on screen (Sumit, 2026-12-16: "LTL (331/54)", the 54 in red opens those doors)
+    const NS=sets.map(s=>noSaleDoors(s,P.cy));
     h+=`<div class="card"><div class="card-h"><div><div class="card-t">${TT} | LTL, New and Closed door sale (NSV)</div></div></div>
     <div class="tw"><table class="rep dt"><thead><tr>${thd('NSV ₹ Lac')}</tr></thead><tbody>`;
     [...ST.map(([,n],i)=>[n,R[i]]),['Total',tot]].forEach(([n,r],gi)=>{SM.forEach(([kn,v,f,kind],j)=>{const V=k=>r[k]?v(r[k]):null;
-      h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${gi<ST.length?`<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">${esc(n)} (${fQ(doorCount(sets[gi]))}) ›</a>`:esc(n)}</td>${cols.map(([k],i)=>`<td class="n">${i?f(V(k)):'<b>'+f(V(k))+'</b>'}</td>`).join('')}${G.map(([k])=>chg(kind,V('cy'),V(k))).join('')}</tr>`;});});
+      h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${gi<ST.length?`<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">${esc(n)} (${fQ(doorCount(sets[gi]))}</a>/${NS[gi].length?`<a class="poslink nslink" href="javascript:void 0" onclick="showNoSale(${gi})" title="${NS[gi].length} ${esc(n)} door(s) with no sale in ${esc(L.cy.toLowerCase())}: click for the list">${fQ(NS[gi].length)}</a>`:'<span class="card-s">0</span>'}<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">) ›</a>`:esc(n)}</td>${cols.map(([k],i)=>`<td class="n">${i?f(V(k)):'<b>'+f(V(k))+'</b>'}</td>`).join('')}${G.map(([k])=>chg(kind,V('cy'),V(k))).join('')}</tr>`;});});
     h+=`</tbody></table></div></div>`;
-    WKST={ST,R,tot,sets};
+    WKST={ST,R,tot,sets,NS};
   }
   // Department-wise NSV, each department opens to its categories (Sumit, 2026-12-14); same filters as the Management Summary
   {const SEP='\u0001',key=m=>[(m?(m[1]||'—'):ENGINE.UNMAPPED)+SEP+catOf(m),''],D=new Map();
@@ -2137,6 +2145,52 @@ function weeklyHtml(c,path){
 }
 // stores in a class (Party + Location), whether the class is kept per brand + dept or per store
 function doorCount(s){const u=new Set();s.forEach(k=>{const p=String(k).split('\t');u.add(p[0]+'\t'+(p[1]||''));});return u.size;}
+// doors (Party + Location) of a store class with no sale (net Sale Qty not above 0) in period p, within the filters
+function noSaleDoors(s,p){
+  const all=new Set();s.forEach(k=>{const q=String(k).split('\t');all.add(q[0]+'\t'+(q[1]||''));});
+  if(!p||!SUM[p.fy])return[];const sold=new Set();
+  wkAgg(p.fy,p.a,p.b,(m,r)=>[r[0]+'\t'+(r[5]||''),''],s).forEach(x=>{if(x.qty>0)sold.add(x.code);});
+  return[...all].filter(d=>!sold.has(d));
+}
+// last day each door sold (qty above 0) in this FY or LY, and its stock today, both within the class's brand + dept and the filters
+function doorInfo(s,doors){
+  const mp=(MASTER&&MASTER.map)||{},keep=keepFn(),U=UNM(),out=new Map();doors.forEach(d=>out.set(d,{last:null,stk:0}));
+  const bd=ean=>{const m=mp[ean];return[m,m?(m[0]||'—'):U,m?(m[1]||'—'):U];};
+  const inS=(pk,b,d)=>s.has(s.byBrand?pk+'\t'+b+'\t'+d:pk);
+  [lyFY(),FY].forEach(fy=>{const K=wkCal(fy),S=SUM[fy];if(!K||!S)return;
+    for(const r of S){if(!(r[3]>0))continue;const pk=r[0]+'\t'+(r[5]||''),o=out.get(pk);if(!o)continue;
+      const [m,b,d]=bd(r[1]);if(!inS(pk,b,d)||(keep&&!keep(r[0],b,d,m)))continue;
+      const t=K.date(K.mStart[r[2]]+(r[6]||1)-1).getTime();if(o.last==null||t>o.last)o.last=t;}});
+  if(stkPos())out.forEach((o,pk)=>{const e=STOCK.byPos[pk];if(!e)return;const party=pk.slice(0,pk.indexOf('\t'));
+    for(const ean in e){const [m,b,d]=bd(ean);if(!inS(pk,b,d)||(keep&&!keep(party,b,d,m)))continue;o.stk+=e[ean];}});
+  return out;
+}
+const UNM=()=>ENGINE.UNMAPPED;
+const fDt=t=>{if(t==null)return'–';const d=new Date(t);return d.getUTCDate()+' '+WK_M[d.getUTCMonth()]+' '+String(d.getUTCFullYear()).slice(2);};
+// list of the no-sale doors of one store type: what they sold LY and in the previous period, last sale date and stock
+function showNoSale(i){
+  const S=WKST,X=WKX;if(!S||!X||!S.sets[i])return;const P=X.P,set=S.sets[i],ds=S.NS[i]||[],info=doorInfo(set,ds),M=new Map();
+  ds.forEach(d=>{const j=d.indexOf('\t');M.set(d,{party:d.slice(0,j),loc:d.slice(j+1)||'—',ly:0,pw:0,...info.get(d)});});
+  ['ly','pw'].forEach(k=>{const p=P[k];if(!p||!SUM[p.fy])return;wkAgg(p.fy,p.a,p.b,(m,r)=>[r[0]+'\t'+(r[5]||''),''],set).forEach(x=>{const o=M.get(x.code);if(o)o[k]+=x.nsv;});});
+  const end=P.cy.K.date(P.cy.b).getTime();
+  const rows=[...M.values()].map(o=>({...o,days:o.last==null?null:Math.round((end-o.last)/864e5)}))
+    .sort((a,b)=>b.ly-a.ly||b.pw-a.pw||(b.last||0)-(a.last||0)||a.party.localeCompare(b.party));
+  STORELIST={wk:true,ns:true,i,rows,name:S.ST[i][1],path:X.path};drawNoSale();
+}
+function nsCols(){const L=WKX.L;return['Party','Location (POS)','Last sale date','Days since last sale',L.ly+' NSV (₹L)',...(L.pw?[L.pw+' NSV (₹L)']:[]),...(stkPos()?['Stock Qty.']:[])];}
+function nsOut(){const L=WKX.L;return STORELIST.rows.map(r=>({Party:r.party,'Location (POS)':r.loc,'Last sale date':r.last==null?'':fDt(r.last),'Days since last sale':r.days==null?'':r.days,
+  [L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),...(stkPos()?{'Stock Qty.':Math.round(r.stk)}:{})}));}
+function drawNoSale(){
+  const e=STORELIST,rows=e.rows,X=WKX,L=X.L,per=k=>X.P[k]?wkLbl(X.P[k].K,X.P[k].a,X.P[k].b):'–';
+  const tot=rows.reduce((t,r)=>{t.ly+=r.ly;t.pw+=r.pw;t.stk+=r.stk;return t;},{ly:0,pw:0,stk:0});
+  let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${esc(e.name)} doors with no sale · ${esc(e.path)}</div>
+    <div class="card-s"><b style="color:var(--red)">${rows.length.toLocaleString('en-IN')}</b> doors with no sale in ${esc(L.cy.toLowerCase())} (${esc(per('cy'))}) · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div></div>
+    <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
+    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th><th class="n">Last sale date</th><th class="n">Days since last sale</th><th class="n">${L.ly} NSV<br><span class="card-s">${per('ly')}</span></th>${L.pw?`<th class="n">${L.pw} NSV<br><span class="card-s">${per('pw')}</span></th>`:''}${stkPos()?'<th class="n">Stock Qty.</th>':''}</tr></thead><tbody>`;
+  rows.forEach((r,j)=>{h+=`<tr><td class="lbl">${j+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n">${fDt(r.last)}</td><td class="n">${r.days==null?'–':r.days===0?'0':fQ(r.days)}</td><td class="n">${fL(r.ly)}</td>${L.pw?`<td class="n">${fL(r.pw)}</td>`:''}${stkPos()?`<td class="n">${fQ(r.stk)}</td>`:''}</tr>`;});
+  h+=`<tr class="tot"><td class="lbl"></td><td class="lbl">Total</td><td class="lbl"></td><td class="n"></td><td class="n"></td><td class="n">${fL(tot.ly)}</td>${L.pw?`<td class="n">${fL(tot.pw)}</td>`:''}${stkPos()?`<td class="n">${fQ(tot.stk)}</td>`:''}</tr></tbody></table></div>`;
+  document.getElementById('mdBox').innerHTML=h;document.getElementById('mdBox').classList.add('wide');document.getElementById('md').classList.add('on');stSync();
+}
 const WK_OPEN=new Set();
 function wkToggle(d){WK_OPEN.has(d)?WK_OPEN.delete(d):WK_OPEN.add(d);render();}
 // Door-wise list of one store type (LTL / New / Closed doors): NSV per store for the three weeks, with growth;
@@ -2184,7 +2238,7 @@ function dlWeekly(){
   const wb=XLSX.utils.book_new(),tt=X.TT.replace(/[^A-Za-z0-9 -]+/g,'').slice(0,22);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),tt+' summary');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(bd.length?bd:[{Brand:'No sale'}]),'Brand & Dept');
-  if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>{const V=k=>r[k]?r[k].nsv:null,o={Stores:n,KPI:'NSV ₹ Lac'};
+  if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>{const V=k=>r[k]?r[k].nsv:null,gi=WKST.ST.findIndex(x=>x[1]===n),o={Stores:n,Doors:gi>=0?doorCount(WKST.sets[gi]):'','No-sale doors':gi>=0?WKST.NS[gi].length:'',KPI:'NSV ₹ Lac'};
     cols.forEach(([k,cn])=>{o[cn]=V(k)==null?'':r1(V(k));});G.forEach(([k,gn])=>{const a=V('cy'),b=V(k);o[gn+' %']=a==null||b==null||!(b>0)?'':pc(a/b-1);});st.push(o);});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(st),'LTL New Closed');}
   XLSX.writeFile(wb,'BCL_'+{wtd:'Weekly',mtd:'MTD',ytd:'YTD'}[X.m]+'_Review_'+X.path.replace(/[^A-Za-z0-9]+/g,'_')+(X.ltl?'_'+X.ltl.replace(/[^A-Za-z0-9]+/g,'_'):'')+'_FY'+FY+'_'+X.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
