@@ -1068,7 +1068,7 @@ function saveState(){
   const ms={};Object.keys(MS).forEach(id=>{ms[id]=[...MS[id].sel];});
   // a filter not built yet in this visit keeps what was saved
   if(PEND&&PEND.ms)Object.keys(PEND.ms).forEach(id=>{if(!(id in ms))ms[id]=PEND.ms[id];});
-  try{sessionStorage.setItem(ST_KEY,JSON.stringify({brand:BRAND,fy:FY,wk:WK,level:LEVEL,ms,yoyIn:YOY_IN,baseOther:BASE_OTHER&&[...BASE_OTHER],baseYoy:BASE_YOY&&[...BASE_YOY]}));}catch(e){}
+  try{sessionStorage.setItem(ST_KEY,JSON.stringify({brand:BRAND,fy:FY,wk:WK,wkm:WKM,wkmo:WKMO,level:LEVEL,ms,yoyIn:YOY_IN,baseOther:BASE_OTHER&&[...BASE_OTHER],baseYoy:BASE_YOY&&[...BASE_YOY]}));}catch(e){}
 }
 function msDraw(id){
   if(PEND&&PEND.ms&&PEND.ms[id]&&MS[id]){const m=MS[id],v=PEND.ms[id].filter(x=>m.vals.includes(x));delete PEND.ms[id];
@@ -1304,8 +1304,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeStores();});
 // Store list: a tick box above each column picks which columns go into the Excel (remembered while the page is open)
 const ST_OFF=new Set();
 const stBase=k=>k.replace(/^LY (?=Sale Qty\.|NSV \(₹L\)$)/,'');
-const DOOR_COLS=['Party','Location (POS)','This Week NSV (₹L)','Same Week LY NSV (₹L)','Previous Week NSV (₹L)','Growth vs LY %','Growth vs PW %'];
-function stCols(e){if(e.wk)return DOOR_COLS;const cl=e.c&&e.c.closed?'LY ':'',hasLY=e.c&&e.c.hasLY;
+// door list columns follow the Weekly review period type (WTD / MTD / YTD)
+function doorCols(){const X=WKX,L=X?X.L:WKLAB.wtd;return['Party','Location (POS)',...[L.cy,L.ly,...(L.pw?[L.pw]:[])].map(n=>n+' NSV (₹L)'),'Growth vs LY %',...(L.pw?['Growth vs '+L.s+' %']:[])];}
+function stCols(e){if(e.wk)return doorCols();const cl=e.c&&e.c.closed?'LY ':'',hasLY=e.c&&e.c.hasLY;
   return['Party','Location (POS)',cl+'Sale Qty.',cl+'NSV (₹L)','Months sold','Sale / POS (₹L/month)',...(stkPos()?['Stock Qty.']:[]),...(hasLY?['LY NSV (₹L)','GOLY %']:[]),...Object.keys(gpXl(0,1))];}
 function stPickRow(e){const cols=stCols(e),on=cols.filter(k=>!ST_OFF.has(stBase(k))).length;
   return`<tr class="pk"><th class="lbl"><label title="Tick or untick every column"><input type="checkbox" ${on===cols.length?'checked':''} onchange="stPickAll(this.checked)"> All</label></th>${cols.map((k,i)=>`<th class="${i<2?'lbl':'n'}"><input type="checkbox" title="Include “${esc(k)}” in the Excel" data-k="${esc(stBase(k))}" ${ST_OFF.has(stBase(k))?'':'checked'} onchange="stPick(this)"></th>`).join('')}</tr>`;}
@@ -1318,12 +1319,12 @@ function stPick(i){i.checked?ST_OFF.delete(i.dataset.k):ST_OFF.add(i.dataset.k);
 function stPickAll(on){document.querySelectorAll('#mdBox tr.pk input[data-k]').forEach(i=>{i.checked=on;on?ST_OFF.delete(i.dataset.k):ST_OFF.add(i.dataset.k);});stSync();}
 function stBook(){
   const e=STORELIST;if(!e)return null;const hasLY=e.c&&e.c.hasLY;
-  if(e.wk){const keep=DOOR_COLS.filter(k=>!ST_OFF.has(k));if(!keep.length){const b=document.getElementById('stDl');if(b)b.textContent='Tick a column first';return null;}
-    const pc=g=>g==null?'':+(g*100).toFixed(1),out=doorRows().map(r=>({Party:r.party,'Location (POS)':r.loc,'This Week NSV (₹L)':+r.cy.toFixed(3),'Same Week LY NSV (₹L)':+r.ly.toFixed(3),'Previous Week NSV (₹L)':+r.pw.toFixed(3),'Growth vs LY %':pc(r.gl),'Growth vs PW %':pc(r.gw)}));
+  if(e.wk){const keep=doorCols().filter(k=>!ST_OFF.has(k));if(!keep.length){const b=document.getElementById('stDl');if(b)b.textContent='Tick a column first';return null;}
+    const L=WKX.L,pc=g=>g==null?'':+(g*100).toFixed(1),out=doorRows().map(r=>({Party:r.party,'Location (POS)':r.loc,[L.cy+' NSV (₹L)']:+r.cy.toFixed(3),[L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),'Growth vs LY %':pc(r.gl),...(L.pw?{['Growth vs '+L.s+' %']:pc(r.gw)}:{})}));
     const rows=out.map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;}),fl={all:'',neg:'_negative',pos:'_positive'}[DOORF];
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:keep}),'Doors');
-    const name='BCL_Week'+WK+'_'+e.name.replace(/[^A-Za-z0-9]+/g,'_')+'_doors'+fl+'_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+'_FY'+FY+'.xlsx';
-    const title='Week '+WK+' · '+e.name+' doors'+(DOORF==='all'?'':DOORF==='neg'?' (negative growth vs '+(DOORB==='ly'?'LY':'PW')+')':' (positive growth vs '+(DOORB==='ly'?'LY':'PW')+')')+' · '+e.path+' · FY '+FY;
+    const name='BCL_'+WKX.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+e.name.replace(/[^A-Za-z0-9]+/g,'_')+'_doors'+fl+'_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+'_FY'+FY+'.xlsx';
+    const title=WKX.TT+' · '+e.name+' doors'+(DOORF==='all'?'':DOORF==='neg'?' (negative growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')':' (positive growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')')+' · '+e.path+' · FY '+FY;
     return{wb,name,keep,rows,title};}
   const cl=e.c&&e.c.closed?'LY ':'';
   const out=storeRows(e).map(r=>({Party:r.party,'Location (POS)':r.loc,[cl+'Sale Qty.']:Math.round(r.q),[cl+'NSV (₹L)']:+r.v.toFixed(3),'Months sold':r.mo,'Sale / POS (₹L/month)':r.mo?+(r.v/r.mo).toFixed(3):'','Stock Qty.':Math.round(r.sq),
@@ -1933,12 +1934,44 @@ function wkPeriods(w){
   else if(KL){const s=KL.start(KL.weeks);P.pw={fy:ly,K:KL,a:s,b:trim(KL,s,KL.end(KL.weeks))};}
   return P;
 }
+/* WTD / MTD / YTD switch (Sumit, 2026-12-16): the same tables for a month or the year to date.
+   MTD = this month, the same month LY and last month (this year); YTD = this year (1 Apr to date) and last year.
+   A month or year still running is compared on the same days (1st to the latest day) in the other columns. */
+let WKM='wtd',WKMO=null;   // WKM: period type; WKMO: month picked for MTD (0 = April … 11 = March; null = latest month with a sale)
+const WKLAB={wtd:{cy:'This Week',ly:'Same Week LY',pw:'Previous Week',s:'PW',t:'Weekly Sales Review',run:'week to date'},
+  mtd:{cy:'This Month',ly:'Same Month LY',pw:'Last Month',s:'LM',t:'Monthly Sales Review (MTD)',run:'month to date'},
+  ytd:{cy:'This Year',ly:'Last Year',s:'',t:'Year to Date Sales Review (YTD)',run:'year to date'}};
+const wkL=()=>WKLAB[WKM]||WKLAB.wtd;
+const wkCols=()=>{const L=wkL();return[['cy',L.cy],['ly',L.ly],...(L.pw?[['pw',L.pw]]:[])];};
+const wkGrw=()=>{const L=wkL();return[['ly','Growth vs LY'],...(L.pw?[['pw','Growth vs '+L.s]]:[])];};
+const wkMEnd=(K,m)=>m<11?K.mStart[m+1]-1:K.days-1;
+const wkMName=(K,m)=>{const d=K.date(K.mStart[m]);return WK_M[d.getUTCMonth()]+' '+d.getUTCFullYear();};
+function wkLastM(K){const last=K.idxOf(UPTO[FY]);let m=0;while(m<11&&K.mStart[m+1]<=last)m++;return m;}
+function wkTtl(K){return WKM==='mtd'?wkMName(K,WKMO):WKM==='ytd'?'FY '+esc(FY)+' YTD':'Week '+WK;}
+function wkPer(){
+  if(WKM==='wtd')return wkPeriods(WK);
+  const K=wkCal(FY),ly=lyFY(),KL=wkCal(ly),last=K.idxOf(UPTO[FY]);
+  if(WKM==='ytd'){
+    const b=Math.min(K.days-1,last),run=b<K.days-1,P={cy:{fy:FY,K,a:0,b,run}};
+    if(KL){let e=KL.days-1;if(run){const d=K.date(b),m=d.getUTCMonth();let t=Date.UTC(d.getUTCFullYear()-1,m,d.getUTCDate());if(new Date(t).getUTCMonth()!==m)t=Date.UTC(d.getUTCFullYear()-1,m+1,0);e=Math.min(e,KL.idxOf(t));}
+      P.ly={fy:ly,K:KL,a:0,b:e};}
+    return P;}
+  const mi=WKMO;let a=K.mStart[mi],b=wkMEnd(K,mi);const run=b>last;if(run)b=last;
+  const n=b-a,cut=(Kx,m)=>{const s=Kx.mStart[m];return{a:s,b:run?Math.min(wkMEnd(Kx,m),s+n):wkMEnd(Kx,m)};};
+  const P={cy:{fy:FY,K,a,b,run}};
+  if(KL)P.ly={fy:ly,K:KL,...cut(KL,mi)};
+  if(mi>0)P.pw={fy:FY,K,...cut(K,mi-1)};else if(KL)P.pw={fy:ly,K:KL,...cut(KL,11)};
+  return P;
+}
+function wkMode(m){WKM=m;if(m==='ytd')DOORB='ly';saveState();render();}
 function weeklyHtml(c,path){
   const K=wkCal(FY),ly=lyFY();if(!K||UPTO[FY]==null)return'';
   const lyWait=!SUM[ly]&&FILES.some(x=>x.type==='secondary'&&x.fy===ly)&&LYLOAD[ly]!=='failed';
   if(lyWait){ensureLY();return`<div class="card"><div class="state"><div class="spinner"></div><div class="t">Loading FY ${esc(ly)}…</div><div>The Weekly review compares each week with the same week last year.</div></div></div>`;}
   const latest=K.wkOf(K.idxOf(UPTO[FY]));if(WK==null||WK>latest)WK=latest;
-  const P=wkPeriods(WK),cols=[['cy','This Week'],['ly','Same Week LY'],['pw','Previous Week']];
+  const lastM=wkLastM(K);if(WKMO==null||WKMO>lastM)WKMO=lastM;if(!WKLAB[WKM])WKM='wtd';
+  const L=wkL(),P=wkPer(),cols=wkCols(),G=wkGrw(),TT=wkTtl(K);
+  const thd=first=>`<th class="lbl">${first}</th>${cols.map(([,n])=>`<th class="n">${n}</th>`).join('')}${G.map(([,n])=>`<th class="n">${n}</th>`).join('')}`;
   const T={};cols.forEach(([k])=>{const p=P[k];T[k]=p&&SUM[p.fy]?wkTot(wkAgg(p.fy,p.a,p.b)):null;});
   const hasGP=HAS_GP();
   const KPI=[['NSV ₹ Lac',x=>x.nsv,fL,'g'],['Qty',x=>x.qty,fQ,'g'],['Discount',x=>ENGINE.disc(x),x=>x==null?'–':(x*100).toFixed(1)+'%','d'],['ASP ₹',x=>ENGINE.asp(x),fR,'g'],
@@ -1947,15 +1980,19 @@ function weeklyHtml(c,path){
     if(kind==='g'){if(!(pv>0))return'<td class="n z">–</td>';const g=Math.round((v/pv-1)*1e6)/1e6;return`<td class="n ${gCls(g)}">${fG(g)}</td>`;}
     const d=v-pv;return`<td class="n ${kind==='d'?(d>0?'down':d<0?'up':''):gCls(d)}">${fPP(d)}</td>`;};
   const per=k=>P[k]?wkLbl(P[k].K,P[k].a,P[k].b)+(P[k].fy!==FY&&k==='pw'?' (FY '+esc(P[k].fy)+')':''):'–';
-  const opts=[];for(let w=latest;w>=1;w--)opts.push(`<option value="${w}"${w===WK?' selected':''}>Week ${w} · ${wkLbl(K,K.start(w),Math.min(K.end(w),K.idxOf(UPTO[FY])))}</option>`);
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Weekly Sales Review · ${esc(path)}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div></div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select class="btn btn-sm" onchange="WK=+this.value;render()" title="Pick a week">${opts.join('')}</select>
+  const last=K.idxOf(UPTO[FY]),opts=[];
+  if(WKM==='wtd')for(let w=latest;w>=1;w--)opts.push(`<option value="${w}"${w===WK?' selected':''}>Week ${w} · ${wkLbl(K,K.start(w),Math.min(K.end(w),last))}</option>`);
+  else if(WKM==='mtd')for(let m=lastM;m>=0;m--)opts.push(`<option value="${m}"${m===WKMO?' selected':''}>${wkMName(K,m)}${m===lastM&&wkMEnd(K,m)>last?' · to '+wkLbl(K,last,last):''}</option>`);
+  const seg=(m,n,tip)=>`<button class="btn btn-sm${WKM===m?' btn-primary':''}" onclick="wkMode('${m}')" title="${tip}">${n}</button>`;
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">${L.t} · ${esc(path)}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="display:inline-flex;gap:4px">${seg('wtd','WTD','Week to date: this week, same week LY, previous week')}${seg('mtd','MTD','Month to date: this month, same month LY, last month')}${seg('ytd','YTD','Year to date: this year and last year')}</span>
+    ${WKM==='wtd'?`<select class="btn btn-sm" onchange="WK=+this.value;render()" title="Pick a week">${opts.join('')}</select>`:WKM==='mtd'?`<select class="btn btn-sm" onchange="WKMO=+this.value;render()" title="Pick a month">${opts.join('')}</select>`:''}
     <button class="btn btn-sm" onclick="dlWeekly()">⬇ Brand &amp; Department-wise Excel Report</button></div></div>
-    <div class="card-t" style="margin:6px 0 8px">Week ${WK} | Management Summary${P.cy.run?' <span class="card-s">(week to date)</span>':''}</div>
-    <div class="tw"><table class="rep dt"><thead><tr class="wkper"><th class="lbl">Period</th>${cols.map(([k])=>`<th class="n">${per(k)}</th>`).join('')}<th></th><th></th></tr>
-    <tr><th class="lbl">KPI</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>`;
+    <div class="card-t" style="margin:6px 0 8px">${TT} | Management Summary${P.cy.run?' <span class="card-s">('+L.run+')</span>':''}</div>
+    <div class="tw"><table class="rep dt"><thead><tr class="wkper"><th class="lbl">Period</th>${cols.map(([k])=>`<th class="n">${per(k)}</th>`).join('')}${G.map(()=>'<th></th>').join('')}</tr>
+    <tr>${thd('KPI')}</tr></thead><tbody>`;
   KPI.forEach(([n,v,f,kind])=>{const V=k=>T[k]?v(T[k]):null;
-    h+=`<tr><td class="lbl">${n}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});
+    h+=`<tr><td class="lbl">${n}</td>${cols.map(([k],i)=>`<td class="n">${i?f(V(k)):'<b>'+f(V(k))+'</b>'}</td>`).join('')}${G.map(([k])=>chg(kind,V('cy'),V(k))).join('')}</tr>`;});
   h+=`</tbody></table></div></div>`;
   // Store type summary (Sumit, 2026-12-14): LTL / New / Closed doors for the same three weeks. Stores are classed once, on this
   // year's sale to the latest day (same rules as the Stores filter), and the same stores are followed in LY and the previous week.
@@ -1967,10 +2004,10 @@ function weeklyHtml(c,path){
     const R=sets.map(s=>{const o={};cols.forEach(([k])=>{const p=P[k];o[k]=p&&SUM[p.fy]?wkTot(wkAgg(p.fy,p.a,p.b,null,s)):null;});return o;});
     const tot={};cols.forEach(([k])=>{tot[k]=R.some(r=>r[k])?wkTot(R.map(r=>r[k]).filter(Boolean)):null;});
     const SM=[['NSV ₹ Lac',x=>x.nsv,fL,'g']];   // NSV only (Sumit, 2026-12-14)
-    h+=`<div class="card"><div class="card-h"><div><div class="card-t">Week ${WK} | LTL, New and Closed door sale (NSV)</div></div></div>
-    <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">NSV ₹ Lac</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>`;
+    h+=`<div class="card"><div class="card-h"><div><div class="card-t">${TT} | LTL, New and Closed door sale (NSV)</div></div></div>
+    <div class="tw"><table class="rep dt"><thead><tr>${thd('NSV ₹ Lac')}</tr></thead><tbody>`;
     [...ST.map(([,n],i)=>[n,R[i]]),['Total',tot]].forEach(([n,r],gi)=>{SM.forEach(([kn,v,f,kind],j)=>{const V=k=>r[k]?v(r[k]):null;
-      h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${gi<ST.length?`<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">${esc(n)} (${fQ(doorCount(sets[gi]))}) ›</a>`:esc(n)}</td><td class="n"><b>${f(V('cy'))}</b></td><td class="n">${f(V('ly'))}</td><td class="n">${f(V('pw'))}</td>${chg(kind,V('cy'),V('ly'))}${chg(kind,V('cy'),V('pw'))}</tr>`;});});
+      h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${gi<ST.length?`<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">${esc(n)} (${fQ(doorCount(sets[gi]))}) ›</a>`:esc(n)}</td>${cols.map(([k],i)=>`<td class="n">${i?f(V(k)):'<b>'+f(V(k))+'</b>'}</td>`).join('')}${G.map(([k])=>chg(kind,V('cy'),V(k))).join('')}</tr>`;});});
     h+=`</tbody></table></div></div>`;
     WKST={ST,R,tot,sets};
   }
@@ -1980,16 +2017,16 @@ function weeklyHtml(c,path){
       let n=D.get(d);if(!n){n={name:d,v:{},kids:new Map()};D.set(d,n);}n.v[k]=(n.v[k]||0)+x.nsv;
       let cn=n.kids.get(cat);if(!cn){cn={name:cat,v:{}};n.kids.set(cat,cn);}cn.v[k]=(cn.v[k]||0)+x.nsv;});});
     const live=n=>cols.some(([k])=>n.v[k]),byCy=(a,b)=>(b.v.cy||0)-(a.v.cy||0)||a.name.localeCompare(b.name);
-    const tds=n=>`<td class="n"><b>${fL(n.v.cy)}</b></td><td class="n">${fL(n.v.ly)}</td><td class="n">${fL(n.v.pw)}</td>${chg('g',n.v.cy||0,n.v.ly)}${chg('g',n.v.cy||0,n.v.pw)}`;
+    const tds=n=>cols.map(([k],i)=>`<td class="n">${i?fL(n.v[k]):'<b>'+fL(n.v[k])+'</b>'}</td>`).join('')+G.map(([k])=>chg('g',n.v.cy||0,n.v[k])).join('');
     const ds=[...D.values()].filter(live).sort(byCy);
     if(ds.length){const tot={name:'Total',v:{}};ds.forEach(n=>cols.forEach(([k])=>{if(n.v[k])tot.v[k]=(tot.v[k]||0)+n.v[k];}));
-      h+=`<div class="card"><div class="card-h"><div><div class="card-t">Week ${WK} | Department and Category sale (NSV)</div></div></div>
-      <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Department / Category</th><th class="n">This Week</th><th class="n">Same Week LY</th><th class="n">Previous Week</th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>`;
+      h+=`<div class="card"><div class="card-h"><div><div class="card-t">${TT} | Department and Category sale (NSV)</div></div></div>
+      <div class="tw"><table class="rep dt"><thead><tr>${thd('Department / Category')}</tr></thead><tbody>`;
       ds.forEach(n=>{const op=WK_OPEN.has(n.name);
         h+=`<tr style="cursor:pointer" data-k="${esc(n.name)}" onclick="wkToggle(this.dataset.k)"><td class="lbl"><span class="xp">${op?'▾':'▸'}</span><b>${esc(n.name)}</b></td>${tds(n)}</tr>`;
         if(op)[...n.kids.values()].filter(live).sort(byCy).forEach(cn=>{h+=`<tr><td class="lbl" style="padding-left:28px">${esc(cn.name)}</td>${tds(cn)}</tr>`;});});
       h+=`<tr class="tot"><td class="lbl">Total</td>${tds(tot)}</tr></tbody></table></div></div>`;}}
-  WKX={P,T,KPI,path,ltl:c.ltl};
+  WKX={P,T,KPI,path,ltl:c.ltl,m:WKM,L,cols,G,TT};
   return h;
 }
 // stores in a class (Party + Location), whether the class is kept per brand + dept or per store
@@ -2012,36 +2049,37 @@ function drawDoors(){
   const e=STORELIST,rows=doorRows(),X=WKX,per=k=>X.P[k]?wkLbl(X.P[k].K,X.P[k].a,X.P[k].b):'–';
   const seg=(v,cur,fn,lbl)=>`<button class="btn btn-sm${v===cur?' btn-primary':''}" onclick="${fn}('${v}')">${lbl}</button>`;
   const tot=rows.reduce((t,r)=>{t.cy+=r.cy;t.ly+=r.ly;t.pw+=r.pw;return t;},{cy:0,ly:0,pw:0});
-  let h=`<div class="md-h"><div><div class="card-t">Week ${WK} · ${esc(e.name)} doors · ${esc(e.path)}</div>
+  const L=X.L,cols=X.cols,G=X.G,gk={ly:'gl',pw:'gw'};
+  let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${esc(e.name)} doors · ${esc(e.path)}</div>
     <div class="card-s">${rows.length.toLocaleString('en-IN')} of ${e.rows.length.toLocaleString('en-IN')} doors · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('all',DOORF,'doorF','All doors')}${seg('neg',DOORF,'doorF','Negative growth')}${seg('pos',DOORF,'doorF','Positive growth')}<span style="width:10px"></span>${seg('ly',DOORB,'doorB','Growth vs LY')}${seg('pw',DOORB,'doorB','Growth vs PW')}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('all',DOORF,'doorF','All doors')}${seg('neg',DOORF,'doorF','Negative growth')}${seg('pos',DOORF,'doorF','Positive growth')}<span style="width:10px"></span>${seg('ly',DOORB,'doorB','Growth vs LY')}${L.pw?seg('pw',DOORB,'doorB','Growth vs '+L.s):''}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
-    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th><th class="n">This Week<br><span class="card-s">${per('cy')}</span></th><th class="n">Same Week LY<br><span class="card-s">${per('ly')}</span></th><th class="n">Previous Week<br><span class="card-s">${per('pw')}</span></th><th class="n">Growth vs LY</th><th class="n">Growth vs PW</th></tr></thead><tbody>`;
+    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${cols.map(([k,n])=>`<th class="n">${n}<br><span class="card-s">${per(k)}</span></th>`).join('')}${G.map(([,n])=>`<th class="n">${n}</th>`).join('')}</tr></thead><tbody>`;
   const gc=(g,v,b)=>`<td class="n ${gCls(g)}">${g!=null?fG(g):v>0&&!(b>0)?'new':'–'}</td>`;
-  rows.forEach((r,j)=>{h+=`<tr><td class="lbl">${j+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n"><b>${fL(r.cy)}</b></td><td class="n">${fL(r.ly)}</td><td class="n">${fL(r.pw)}</td>${gc(r.gl,r.cy,r.ly)}${gc(r.gw,r.cy,r.pw)}</tr>`;});
-  h+=`<tr class="tot"><td class="lbl"></td><td class="lbl">Total</td><td class="lbl"></td><td class="n">${fL(tot.cy)}</td><td class="n">${fL(tot.ly)}</td><td class="n">${fL(tot.pw)}</td>${gc(tot.ly>0?tot.cy/tot.ly-1:null,tot.cy,tot.ly)}${gc(tot.pw>0?tot.cy/tot.pw-1:null,tot.cy,tot.pw)}</tr></tbody></table></div>`;
+  rows.forEach((r,j)=>{h+=`<tr><td class="lbl">${j+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td>${cols.map(([k],i)=>`<td class="n">${i?fL(r[k]):'<b>'+fL(r[k])+'</b>'}</td>`).join('')}${G.map(([k])=>gc(r[gk[k]],r.cy,r[k])).join('')}</tr>`;});
+  h+=`<tr class="tot"><td class="lbl"></td><td class="lbl">Total</td><td class="lbl"></td>${cols.map(([k])=>`<td class="n">${fL(tot[k])}</td>`).join('')}${G.map(([k])=>gc(tot[k]>0?tot.cy/tot[k]-1:null,tot.cy,tot[k])).join('')}</tr></tbody></table></div>`;
   document.getElementById('mdBox').innerHTML=h;document.getElementById('md').classList.add('on');stSync();
 }
 function doorF(v){DOORF=v;drawDoors();}
 function doorB(v){DOORB=v;drawDoors();}
-// Excel: the summary, the picked week by Brand + Dept (this week, same week LY, previous week) and NSV by week
+// Excel: the summary, the picked period (week / month / year to date) by Brand + Dept, and the LTL / New / Closed table
 function dlWeekly(){
-  const X=WKX;if(!X)return;const P=X.P,r1=v=>v==null?'':+v.toFixed(2),pc=v=>v==null?'':+(v*100).toFixed(1);
-  const sum=[{KPI:'Period','This Week':P.cy?wkLbl(P.cy.K,P.cy.a,P.cy.b):'','Same Week LY':P.ly?wkLbl(P.ly.K,P.ly.a,P.ly.b):'','Previous Week':P.pw?wkLbl(P.pw.K,P.pw.a,P.pw.b):''}];
-  X.KPI.forEach(([n,v,f,kind])=>{const V=k=>X.T[k]?v(X.T[k]):null,cv=x=>x==null?'':kind==='g'?r1(x):pc(x);sum.push({KPI:n+(kind!=='g'?' (%)':''),'This Week':cv(V('cy')),'Same Week LY':cv(V('ly')),'Previous Week':cv(V('pw'))});});
+  const X=WKX;if(!X)return;const P=X.P,L=X.L,cols=X.cols,G=X.G,r1=v=>v==null?'':+v.toFixed(2),pc=v=>v==null?'':+(v*100).toFixed(1);
+  const sum=[{KPI:'Period'}];cols.forEach(([k,n])=>{sum[0][n]=P[k]?wkLbl(P[k].K,P[k].a,P[k].b):'';});
+  X.KPI.forEach(([n,v,f,kind])=>{const V=k=>X.T[k]?v(X.T[k]):null,cv=x=>x==null?'':kind==='g'?r1(x):pc(x),o={KPI:n+(kind!=='g'?' (%)':'')};cols.forEach(([k,cn])=>{o[cn]=cv(V(k));});sum.push(o);});
   const SEP='\u0001',key=m=>[(m?(m[0]||'—'):ENGINE.UNMAPPED)+SEP+(m?(m[1]||'—'):ENGINE.UNMAPPED),''],per={},keys=new Set();
-  ['cy','ly','pw'].forEach(k=>{const p=P[k];per[k]=new Map();if(p&&SUM[p.fy])wkAgg(p.fy,p.a,p.b,key).forEach(x=>{per[k].set(x.code,x);keys.add(x.code);});});
-  const pre={cy:'TW',ly:'LY',pw:'PW'},bd=[...keys].sort((a,b)=>((per.cy.get(b)||{}).nsv||0)-((per.cy.get(a)||{}).nsv||0)).map(k=>{const [b,d]=k.split(SEP),o={Brand:b,Dept:d};
-    ['cy','ly','pw'].forEach(p=>{const x=per[p].get(k)||{qty:0,nsv:0,mrp:0,nsvM:0,gp:0,gpNR:0};o[pre[p]+' NSV (₹L)']=r1(x.nsv);o[pre[p]+' Qty']=x.qty;o[pre[p]+' Disc %']=pc(ENGINE.disc(x));o[pre[p]+' ASP (₹)']=ENGINE.asp(x)==null?'':Math.round(ENGINE.asp(x));
+  cols.forEach(([k])=>{const p=P[k];per[k]=new Map();if(p&&SUM[p.fy])wkAgg(p.fy,p.a,p.b,key).forEach(x=>{per[k].set(x.code,x);keys.add(x.code);});});
+  const pre={cy:{wtd:'TW',mtd:'TM',ytd:'TY'}[X.m],ly:'LY',pw:L.s},bd=[...keys].sort((a,b)=>((per.cy.get(b)||{}).nsv||0)-((per.cy.get(a)||{}).nsv||0)).map(k=>{const [b,d]=k.split(SEP),o={Brand:b,Dept:d};
+    cols.forEach(([p])=>{const x=per[p].get(k)||{qty:0,nsv:0,mrp:0,nsvM:0,gp:0,gpNR:0};o[pre[p]+' NSV (₹L)']=r1(x.nsv);o[pre[p]+' Qty']=x.qty;o[pre[p]+' Disc %']=pc(ENGINE.disc(x));o[pre[p]+' ASP (₹)']=ENGINE.asp(x)==null?'':Math.round(ENGINE.asp(x));
       if(HAS_GP()){o[pre[p]+' GP (₹L)']=x.gpNR?r1(x.gp):'';o[pre[p]+' GP %']=pc(gpPct(x));}});
-    const c=(per.cy.get(k)||{}).nsv||0,l=(per.ly.get(k)||{}).nsv||0,w=(per.pw.get(k)||{}).nsv||0;o['GOLY %']=l>0?pc(c/l-1):'';o['vs PW %']=w>0?pc(c/w-1):'';return o;});
-  const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),'Week '+WK+' summary');
+    const c=(per.cy.get(k)||{}).nsv||0;G.forEach(([p])=>{const w=(per[p].get(k)||{}).nsv||0;o[p==='ly'?'GOLY %':'vs '+L.s+' %']=w>0?pc(c/w-1):'';});return o;});
+  const wb=XLSX.utils.book_new(),tt=X.TT.replace(/[^A-Za-z0-9 -]+/g,'').slice(0,22);
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),tt+' summary');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(bd.length?bd:[{Brand:'No sale'}]),'Brand & Dept');
-  if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>[['NSV ₹ Lac',x=>x.nsv,null,'g']].forEach(([kn,f,_,kind])=>{const cv=x=>kind==='g'?r1(x):pc(x),V=k=>r[k]?f(r[k]):null,g=(a,b)=>a==null||b==null?'':kind==='g'?(b>0?pc(a/b-1):''):+((a-b)*100).toFixed(1);kn=kn+(kind!=='g'?' (%)':'');
-    st.push({Stores:n,KPI:kn,'This Week':V('cy')==null?'':cv(V('cy')),'Same Week LY':V('ly')==null?'':cv(V('ly')),'Previous Week':V('pw')==null?'':cv(V('pw')),'Growth vs LY %':g(V('cy'),V('ly')),'Growth vs PW %':g(V('cy'),V('pw'))});}));
+  if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>{const V=k=>r[k]?r[k].nsv:null,o={Stores:n,KPI:'NSV ₹ Lac'};
+    cols.forEach(([k,cn])=>{o[cn]=V(k)==null?'':r1(V(k));});G.forEach(([k,gn])=>{const a=V('cy'),b=V(k);o[gn+' %']=a==null||b==null||!(b>0)?'':pc(a/b-1);});st.push(o);});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(st),'LTL New Closed');}
-  XLSX.writeFile(wb,'BCL_Weekly_Review_'+X.path.replace(/[^A-Za-z0-9]+/g,'_')+(X.ltl?'_'+X.ltl.replace(/[^A-Za-z0-9]+/g,'_'):'')+'_FY'+FY+'_Week'+WK+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  XLSX.writeFile(wb,'BCL_'+{wtd:'Weekly',mtd:'MTD',ytd:'YTD'}[X.m]+'_Review_'+X.path.replace(/[^A-Za-z0-9]+/g,'_')+(X.ltl?'_'+X.ltl.replace(/[^A-Za-z0-9]+/g,'_'):'')+'_FY'+FY+'_'+X.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
 /* ── DATA CHECK: EANs not in the Item Master ── */
@@ -2124,7 +2162,7 @@ function dlUnmapped(){
 }
 
 PEND=(()=>{try{const s=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');return s&&!HOME&&s.brand===BRAND?s:null;}catch(e){return null;}})();
-if(PEND){if(PEND.fy)FY=PEND.fy;if(PEND.wk)WK=PEND.wk;if(PEND.level)LEVEL=PEND.level;
+if(PEND){if(PEND.fy)FY=PEND.fy;if(PEND.wk)WK=PEND.wk;if(PEND.wkm)WKM=PEND.wkm;if(PEND.wkmo!=null)WKMO=PEND.wkmo;if(PEND.level)LEVEL=PEND.level;
   YOY_IN=!!PEND.yoyIn;BASE_OTHER=PEND.baseOther?new Set(PEND.baseOther):null;BASE_YOY=PEND.baseYoy?new Set(PEND.baseYoy):null;}
 loadAll();
 </script>
