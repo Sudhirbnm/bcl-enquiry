@@ -32,8 +32,9 @@
   }
   function cellAt(tr,col){let c=0;for(const td of tr.cells){const cs=td.colSpan||1;if(col<c+cs)return cs===1?td:null;c+=cs;}return null;}
 
+  // − (the minus sign the reports print, e.g. GAP −1.2, growth −12.5%) reads as a minus, so those columns sort as numbers
   function parse(txt){
-    let s=(txt||'').replace(/ /g,' ').trim();
+    let s=(txt||'').replace(/ /g,' ').replace(/\u2212/g,'-').trim();
     if(!s||/^[-–—]+$/.test(s)||/^(n\/?a|nil)$/i.test(s))return {e:1};
     let m=s.match(/^(\d{1,2})[-\s/]([A-Za-z]{3})[a-z]*[-\s/,]*(\d{2,4})$/);
     if(m&&MON[m[2].toLowerCase()]!=null){let y=+m[3];if(y<100)y+=2000;return {n:new Date(y,MON[m[2].toLowerCase()],+m[1]).getTime(),d:1};}
