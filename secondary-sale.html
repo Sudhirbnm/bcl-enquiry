@@ -169,7 +169,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .toast.on{opacity:1}
 .md{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:250;padding:16px}
 .md.on{display:flex}
-.md-box{width:min(900px,100%);max-height:85vh;display:flex;flex-direction:column;margin:0}
+.md-box{width:min(900px,100%);max-height:85vh;display:flex;flex-direction:column;margin:0}.md-box.wide{width:min(1240px,100%)}
 .md-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-bottom:10px}
 .md-b{overflow:auto;flex:1}
 .md-b tr.pk th{padding:4px 10px;height:26px;box-sizing:border-box;border-bottom:0}.md-b tr.pk label{font-weight:500;cursor:pointer;white-space:nowrap}.md-b tr.pk input{cursor:pointer;margin:0;vertical-align:middle}
@@ -1309,7 +1309,7 @@ function showStores(id){
   rows.forEach((r,i)=>{const g=r.l>0?r.v/r.l-1:null;
     h+=`<tr><td class="lbl">${i+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n">${fQ(r.q)}</td><td class="n">${fL(r.v)}</td><td class="n">${r.mo}</td><td class="n">${r.mo?fL2(r.v/r.mo):'–'}</td>${stkPos()?`<td class="n">${fQ(r.sq)}</td>`:''}${hasLY?`<td class="n">${fL(r.l)}</td><td class="n ${gCls(g)}">${r.l>0?fG(g):'new'}</td>`:''}${gp2(r.gp,r.nr,'n')}</tr>`;});
   h+=`</tbody></table></div>`;
-  document.getElementById('mdBox').innerHTML=h;document.getElementById('md').classList.add('on');stSync();
+  document.getElementById('mdBox').innerHTML=h;document.getElementById('mdBox').classList.remove('wide');document.getElementById('md').classList.add('on');stSync();
 }
 function closeStores(){document.getElementById('md').classList.remove('on');}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeStores();});
@@ -1317,7 +1317,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeStores();});
 const ST_OFF=new Set();
 const stBase=k=>k.replace(/^LY (?=Sale Qty\.|NSV \(₹L\)$)/,'');
 // door list columns follow the Weekly review period type (WTD / MTD / YTD)
-function doorCols(){const X=WKX,L=X?X.L:WKLAB.wtd;return['Party','Location (POS)',...[L.cy,L.ly,...(L.pw?[L.pw]:[])].map(n=>n+' NSV (₹L)'),'Growth vs LY %',...(L.pw?['Growth vs '+L.s+' %']:[])];}
+function doorCols(){const X=WKX,L=X?X.L:WKLAB.wtd;return['Party','Location (POS)',...[L.cy,L.ly,...(L.pw?[L.pw]:[])].map(n=>n+' NSV (₹L)'),'GAP vs LY (₹L)',...(L.pw?['GAP vs '+L.s+' (₹L)']:[]),'Growth vs LY %',...(L.pw?['Growth vs '+L.s+' %']:[])];}
 function stCols(e){if(e.wk)return doorCols();const cl=e.c&&e.c.closed?'LY ':'',hasLY=e.c&&e.c.hasLY;
   return['Party','Location (POS)',cl+'Sale Qty.',cl+'NSV (₹L)','Months sold','Sale / POS (₹L/month)',...(stkPos()?['Stock Qty.']:[]),...(hasLY?['LY NSV (₹L)','GOLY %']:[]),...Object.keys(gpXl(0,1))];}
 function stPickRow(e){const cols=stCols(e),on=cols.filter(k=>!ST_OFF.has(stBase(k))).length;
@@ -1332,7 +1332,7 @@ function stPickAll(on){document.querySelectorAll('#mdBox tr.pk input[data-k]').f
 function stBook(){
   const e=STORELIST;if(!e)return null;const hasLY=e.c&&e.c.hasLY;
   if(e.wk){const keep=doorCols().filter(k=>!ST_OFF.has(k));if(!keep.length){const b=document.getElementById('stDl');if(b)b.textContent='Tick a column first';return null;}
-    const L=WKX.L,pc=g=>g==null?'':+(g*100).toFixed(1),out=doorRows().map(r=>({Party:r.party,'Location (POS)':r.loc,[L.cy+' NSV (₹L)']:+r.cy.toFixed(3),[L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),'Growth vs LY %':pc(r.gl),...(L.pw?{['Growth vs '+L.s+' %']:pc(r.gw)}:{})}));
+    const L=WKX.L,pc=g=>g==null?'':+(g*100).toFixed(1),out=doorRows().map(r=>({Party:r.party,'Location (POS)':r.loc,[L.cy+' NSV (₹L)']:+r.cy.toFixed(3),[L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),'GAP vs LY (₹L)':+(r.cy-r.ly).toFixed(3),...(L.pw?{['GAP vs '+L.s+' (₹L)']:+(r.cy-r.pw).toFixed(3)}:{}),'Growth vs LY %':pc(r.gl),...(L.pw?{['Growth vs '+L.s+' %']:pc(r.gw)}:{})}));
     const rows=out.map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;}),fl={all:'',neg:'_negative',pos:'_positive'}[DOORF];
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:keep}),'Doors');
     const name='BCL_'+WKX.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+e.name.replace(/[^A-Za-z0-9]+/g,'_')+'_doors'+fl+'_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+'_FY'+FY+'.xlsx';
@@ -2156,15 +2156,17 @@ function drawDoors(){
   const seg=(v,cur,fn,lbl)=>`<button class="btn btn-sm${v===cur?' btn-primary':''}" onclick="${fn}('${v}')">${lbl}</button>`;
   const tot=rows.reduce((t,r)=>{t.cy+=r.cy;t.ly+=r.ly;t.pw+=r.pw;return t;},{cy:0,ly:0,pw:0});
   const L=X.L,cols=X.cols,G=X.G,gk={ly:'gl',pw:'gw'};
+  // GAP = this period minus LY / last period, ₹ Lakhs (Sumit, 2026-12-16: "LY 15 TY 13 GAP 2"); shown signed, red when below
+  const gap=(a,b)=>{const d=Math.round(((a||0)-(b||0))*1e6)/1e6;const sm=Math.abs(d)<0.05;return`<td class="n ${sm?'':d>0?'up':'down'}">${!d?'–':sm?'0.0':(d>0?'+':'−')+fL(Math.abs(d))}</td>`;};
   let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${esc(e.name)} doors · ${esc(e.path)}</div>
     <div class="card-s">${rows.length.toLocaleString('en-IN')} of ${e.rows.length.toLocaleString('en-IN')} doors · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('all',DOORF,'doorF','All doors')}${seg('neg',DOORF,'doorF','Negative growth')}${seg('pos',DOORF,'doorF','Positive growth')}<span style="width:10px"></span>${seg('ly',DOORB,'doorB','Growth vs LY')}${L.pw?seg('pw',DOORB,'doorB','Growth vs '+L.s):''}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
-    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${cols.map(([k,n])=>`<th class="n">${n}<br><span class="card-s">${per(k)}</span></th>`).join('')}${G.map(([,n])=>`<th class="n">${n}</th>`).join('')}</tr></thead><tbody>`;
+    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${cols.map(([k,n])=>`<th class="n">${n}<br><span class="card-s">${per(k)}</span></th>`).join('')}${G.map(([k])=>`<th class="n">GAP vs ${k==='ly'?'LY':L.s}</th>`).join('')}${G.map(([,n])=>`<th class="n">${n}</th>`).join('')}</tr></thead><tbody>`;
   const gc=(g,v,b)=>`<td class="n ${gCls(g)}">${g!=null?fG(g):v>0&&!(b>0)?'new':'–'}</td>`;
-  rows.forEach((r,j)=>{h+=`<tr><td class="lbl">${j+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td>${cols.map(([k],i)=>`<td class="n">${i?fL(r[k]):'<b>'+fL(r[k])+'</b>'}</td>`).join('')}${G.map(([k])=>gc(r[gk[k]],r.cy,r[k])).join('')}</tr>`;});
-  h+=`<tr class="tot"><td class="lbl"></td><td class="lbl">Total</td><td class="lbl"></td>${cols.map(([k])=>`<td class="n">${fL(tot[k])}</td>`).join('')}${G.map(([k])=>gc(tot[k]>0?tot.cy/tot[k]-1:null,tot.cy,tot[k])).join('')}</tr></tbody></table></div>`;
-  document.getElementById('mdBox').innerHTML=h;document.getElementById('md').classList.add('on');stSync();
+  rows.forEach((r,j)=>{h+=`<tr><td class="lbl">${j+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td>${cols.map(([k],i)=>`<td class="n">${i?fL(r[k]):'<b>'+fL(r[k])+'</b>'}</td>`).join('')}${G.map(([k])=>gap(r.cy,r[k])).join('')}${G.map(([k])=>gc(r[gk[k]],r.cy,r[k])).join('')}</tr>`;});
+  h+=`<tr class="tot"><td class="lbl"></td><td class="lbl">Total</td><td class="lbl"></td>${cols.map(([k])=>`<td class="n">${fL(tot[k])}</td>`).join('')}${G.map(([k])=>gap(tot.cy,tot[k])).join('')}${G.map(([k])=>gc(tot[k]>0?tot.cy/tot[k]-1:null,tot.cy,tot[k])).join('')}</tr></tbody></table></div>`;
+  document.getElementById('mdBox').innerHTML=h;document.getElementById('mdBox').classList.add('wide');document.getElementById('md').classList.add('on');stSync();
 }
 function doorF(v){DOORF=v;drawDoors();}
 function doorB(v){DOORB=v;drawDoors();}
