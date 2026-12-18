@@ -302,6 +302,7 @@ body.inbrand .topbar,body.inbrand #asOf{display:none!important}
   <div class="fl" id="flYoyDim" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by</label><div class="ms" id="fYoyDim"></div></div>
   <div class="fl" id="flYoyCols" style="display:none" title="Pick the columns to show (and download)"><label>Columns</label><div class="ms" id="fYoyCols"></div></div>
   <div class="fl" id="flSumRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fSumRows"></div></div>
+  <div class="fl" id="flCatRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fCatRows"></div></div>
   <div class="fl" id="flSumCol" style="display:none" title="Pick one field to split the figures into columns (for example Month or Department), with a Total at the end of each group"><label>View by · columns</label><div class="ms" id="fSumCol"></div></div>
   <div class="fl" id="flSumMet" style="display:none" title="Pick the figures to show"><label>Columns</label><div class="ms" id="fSumMet"></div></div>
   <div class="fl"><label>Months</label><div class="ms" id="fMonth"></div></div>
@@ -1270,6 +1271,7 @@ function drawBrandBar(){
   document.getElementById('flBrand').style.display=BRAND||HOME?'none':'';
   document.getElementById('flLvl').style.display=!HOME&&VIEW==='sum'&&!sumOn()?'':'none';
   ['flSumRows','flSumCol','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()?'':'none';});
+  document.getElementById('flCatRows').style.display=catOn()?'':'none';
   document.getElementById('flAct').style.display=!HOME&&VIEW==='sum'?'':'none';
   // on a brand page the Show buttons are Party / + Dept
   const lb=document.querySelectorAll('#lvlSeg button');
@@ -1480,7 +1482,7 @@ function stMsg(t){const n=document.getElementById('stNote');if(n){n.style.color=
 /* ── RENDER ── */
 function render(){
   if(!SUM[FY])return;
-  scopeFilters();yoyStores();sumFilterBar();
+  scopeFilters();yoyStores();sumFilterBar();catFilterBar();
   const c=compute();LAST=c;POSREG=[];saveState();
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
@@ -1608,38 +1610,63 @@ function dlStyles(){
   XLSX.writeFile(wb,'BCL_Style_Performance_'+STYLES.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
-/* ── CATEGORY PERFORMANCE: Item Master Category, click a category for its sub-categories ── */
-let CATS=null;
+/* ── CATEGORY PERFORMANCE: rows follow "View by · rows" (Sumit, 2026-12-18), default Category › Sub-category ──
+   same fields as Year on year / Summary, ticked in order: the first is the main row, click a row for the next level */
+let CATS=null;const CAT_SEP='\u0001';
+function catOn(){return !!(PAGE==='card'&&!HOME&&VIEW==='cat'&&MASTER&&MASTER.map);}
+function catFilterBar(){
+  if(!catOn())return;
+  const all=yoyDims().filter(([d])=>hasDim(d)),dims=all.map(([,t])=>t),old=MS.fCatRows;
+  if(!old||old.vals.join('\t')!==dims.join('\t')){
+    const sel=old?new Set([...old.sel].filter(t=>dims.includes(t))):new Set();
+    // default = Category › Sub-category, as the tab has always shown
+    if(!sel.size){sel.add('Category');const at=(MASTER&&MASTER.attrs)||[],i=at.findIndex(a=>a.f===6),
+      t=i>=0?(at[i].t||'Column '+(at[i].c+1)):(all.find(([d])=>d==='subcat')||[])[1];if(t&&dims.includes(t))sel.add(t);}
+    MS.fCatRows={vals:dims,sel,ordered:true,emptyLabel:'Category'};msDraw('fCatRows');}
+}
+function catSel(){
+  const byT=new Map(yoyDims().filter(([d])=>hasDim(d)).map(([d,t])=>[t,d]));
+  const ids=[...((MS.fCatRows||{}).sel||[])].map(t=>byT.get(t)).filter(Boolean);return ids.length?ids:['cat'];}
+function catAll(on){TGL=new Set([...TGL].filter(k=>!k.startsWith('cat\t')));if(on&&CATS)CATS.keys.forEach(k=>TGL.add(k));render();}
 function catHtml(c,path){
   if(c.closed||!MASTER||!MASTER.map)return'';
   const {from,to,months}=monthSel();
   const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY,...gpOpt(),...stkOpt()},ly=c.hasLY?SUM[lyFY()]:null;
-  const NC='(no category)',cat=m=>m?(m[5]||NC):ENGINE.UNMAPPED;
-  const cats=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>[cat(m),'']});
-  const subs=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>[cat(m)+'\t'+(m?(m[6]||'—'):'—'),'']});
-  const shown=cats.filter(x=>x.nsv||x.ly||x.stk);if(!shown.length)return'';const hasS=!!STOCK&&(stkPos()||!c.ltl);
-  if(!shown.some(x=>x.code!==NC&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Category performance</div><p class="note">The Item Master has no CATEGORY column, so categories can’t be shown.</p></div>`;
-  const tot=shown.reduce((a,x)=>a+Math.max(0,x.nsv),0),lyTot=shown.reduce((a,x)=>a+x.ly,0);CATS={cats:shown,subs,path};
-  const row=(x,label,cls,click)=>{const g=x.ly>0?x.nsv/x.ly-1:null,d=x.mrp>0?1-x.nsvM/x.mrp:null;
-    return`<tr class="${cls}"${click?` data-k="${esc(click)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(x.posN)}</td><td class="tree">${label}</td><td>${fQ(x.qty)}</td><td>${fL(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>
-      <td>${c.hasLY?fL(x.ly):'…'}</td><td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td>${hasS?`<td>${fQ(x.stk)}</td>`:''}<td>${fP(d)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}</tr>`;};
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Category performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${shown.length} categories · click a category for its sub-categories · NSV in ₹ Lakhs</div>${rangeLine(c)}</div>
-    <div><button class="btn btn-sm" onclick="dlCats()">⬇ Excel</button></div></div>
-    <div class="tw"><table class="rep"><thead><tr><th>Active POS</th><th class="lbl">Category / Sub-category</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th><th>GOLY</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${GP2_TH()}</tr></thead><tbody>`;
-  shown.forEach(x=>{const k='cat\t'+x.code,op=TGL.has(k);
-    h+=row(x,`<span class="xp">${op?'▾':'▸'}</span>${esc(x.code)}`,'lb',k);
-    if(op)subs.filter(y=>y.code.split('\t')[0]===x.code&&(y.nsv||y.ly||y.stk)).forEach(y=>{h+=row(y,esc(y.code.split('\t')[1]),'lp',null);});});
-  const T={posN:null,qty:shown.reduce((a,x)=>a+x.qty,0),nsv:shown.reduce((a,x)=>a+x.nsv,0),ly:lyTot,mrp:shown.reduce((a,x)=>a+x.mrp,0),nsvM:shown.reduce((a,x)=>a+x.nsvM,0),gp:shown.reduce((a,x)=>a+(x.gp||0),0),gpNR:shown.reduce((a,x)=>a+(x.gpNR||0),0),stk:shown.reduce((a,x)=>a+(x.stk||0),0)};
-  h+=row(T,'Total','tot',null).replace('<td class="pos">–</td>','<td class="pos"></td>');
-  h+=`</tbody></table></div><p class="note" style="margin-top:8px">Category and Sub-category come from the Item Master. Active POS = stores with a net sale of that category. GOLY = NSV vs last year on the same days.${hasS?' Stock Qty = current stock (latest stock file)'+(c.ltl?' in the '+c.ltl+' stores':'')+'.':''}</p></div>`;
+  const ids=catSel(),F=dimFns(ids),T=F.map(x=>x[0]),val=(f,m,r)=>{const v=f(m,r);return v==null||v===''?'(blank)':String(v);};
+  // one pass per level: the key of a row is its values down to that level
+  const lv=F.map((x,d)=>ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:(m,r)=>{const p=F.slice(0,d+1).map(f=>val(f[1],m,r));return[p.join(CAT_SEP),p[d]];}}).filter(x=>x.nsv||x.ly||x.stk));
+  const shown=lv[0];if(!shown.length)return'';const hasS=!!STOCK&&(stkPos()||!c.ltl)&&!ids.includes('month');   // stock is today's position, not by month
+  if(ids.length===1&&ids[0]==='cat'&&!shown.some(x=>x.code!=='(no category)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Category performance</div><p class="note">The Item Master has no CATEGORY column, so categories can’t be shown.</p></div>`;
+  const kids=lv.map(a=>{const m=new Map();a.forEach(x=>{const k=x.code.split(CAT_SEP).slice(0,-1).join(CAT_SEP);if(!m.has(k))m.set(k,[]);m.get(k).push(x);});return m;});
+  const byMonth=(a,d)=>ids[d]==='month'?a.slice().sort((x,y)=>(MONTH_I.get(x.name)??99)-(MONTH_I.get(y.name)??99)):a;
+  const tot=shown.reduce((a,x)=>a+Math.max(0,x.nsv),0),lyTot=shown.reduce((a,x)=>a+x.ly,0);
+  const keys=new Set();CATS={lv,kids,ids,T,path,keys,hasS,byMonth};
+  const pad=d=>d>1?` style="padding-left:${28+(d-1)*22}px"`:'';
+  const row=(x,label,cls,click,d)=>{const g=x.ly>0?x.nsv/x.ly-1:null,dc=x.mrp>0?1-x.nsvM/x.mrp:null;
+    return`<tr class="${cls}"${click?` data-k="${esc(click)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(x.posN)}</td><td class="tree"${pad(d||0)}>${label}</td><td>${fQ(x.qty)}</td><td>${fL(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>
+      <td>${c.hasLY?fL(x.ly):'…'}</td><td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td>${hasS?`<td>${fQ(x.stk)}</td>`:''}<td>${fP(dc)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}</tr>`;};
+  const head=ids.length===1&&ids[0]==='cat'?'Category':T.join(' / ');
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">${esc(T[0])} performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+    <div class="card-s">${shown.length} rows by ${esc(T[0].toLowerCase())}${ids.length>1?' · click a row for its '+esc(T[1].toLowerCase()):''} · NSV in ₹ Lakhs</div>${rangeLine(c)}</div>
+    <div><button class="btn btn-sm" onclick="dlCats()">⬇ Excel</button></div></div>`;
+  if(ids.length>1)h+=`<div class="note" style="margin:0 0 8px"><a href="#" onclick="catAll(true);return false">Expand all</a> · <a href="#" onclick="catAll(false);return false">Collapse all</a></div>`;
+  h+=`<div class="tw"><table class="rep"><thead><tr><th>Active POS</th><th class="lbl">${esc(head)}</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th><th>GOLY</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${GP2_TH()}</tr></thead><tbody>`;
+  const walk=(a,d)=>byMonth(a,d).forEach(x=>{const has=d+1<ids.length&&(kids[d+1].get(x.code)||[]).length>0,k='cat\t'+ids.join('|')+'\t'+x.code,op=has&&TGL.has(k);
+    h+=row(x,(has?`<span class="xp">${op?'▾':'▸'}</span>`:'')+esc(x.name),['lb','lp','ld'][Math.min(d,2)],has?k:null,d);
+    if(op)walk(kids[d+1].get(x.code),d+1);});
+  walk(shown,0);
+  if(ids.length>1)(function all(a,d){a.forEach(x=>{const ch=kids[d+1]&&kids[d+1].get(x.code);if(ch&&ch.length){const k='cat\t'+ids.join('|')+'\t'+x.code;keys.add(k);if(d+2<ids.length)all(ch,d+1);}});})(shown,0);
+  const T0={posN:null,qty:shown.reduce((a,x)=>a+x.qty,0),nsv:shown.reduce((a,x)=>a+x.nsv,0),ly:lyTot,mrp:shown.reduce((a,x)=>a+x.mrp,0),nsvM:shown.reduce((a,x)=>a+x.nsvM,0),gp:shown.reduce((a,x)=>a+(x.gp||0),0),gpNR:shown.reduce((a,x)=>a+(x.gpNR||0),0),stk:shown.reduce((a,x)=>a+(x.stk||0),0)};
+  h+=row(T0,'Total','tot',null).replace('<td class="pos">–</td>','<td class="pos"></td>');
+  h+=`</tbody></table></div><p class="note" style="margin-top:8px">${esc(T.join(', '))} come from the Item Master and the billing files. Active POS = stores with a net sale in that row. GOLY = NSV vs last year on the same days.${hasS?' Stock Qty = current stock (latest stock file)'+(c.ltl?' in the '+c.ltl+' stores':'')+'.':''}</p></div>`;
   return h;
 }
 function dlCats(){
-  if(!CATS)return;const out=[];
-  const line=(x,c,sc)=>({Category:c,'Sub-category':sc,'Active POS':x.posN,'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),
-    'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):'',...(STOCK?{'Stock Qty.':Math.round(x.stk||0)}:{}),...gpXl(x.gp,x.gpNR)});
-  CATS.cats.forEach(x=>{out.push(line(x,x.code,''));CATS.subs.filter(y=>y.code.split('\t')[0]===x.code&&(y.nsv||y.ly||y.stk)).forEach(y=>out.push(line(y,x.code,y.code.split('\t')[1])));});
+  if(!CATS)return;const out=[],{lv,kids,ids,T,hasS,byMonth}=CATS;
+  const line=(x,p)=>{const o={};T.forEach((t,i)=>{o[t]=p[i]||'';});return{...o,'Active POS':x.posN,'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),
+    'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):'',...(hasS?{'Stock Qty.':Math.round(x.stk||0)}:{}),...gpXl(x.gp,x.gpNR)};};
+  const walk=(a,d)=>byMonth(a,d).forEach(x=>{out.push(line(x,x.code.split(CAT_SEP)));if(d+1<ids.length)walk(kids[d+1].get(x.code)||[],d+1);});
+  walk(lv[0],0);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Category');
   XLSX.writeFile(wb,'BCL_Category_Performance_'+CATS.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
