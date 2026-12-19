@@ -174,6 +174,9 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .md-b{overflow:auto;flex:1}
 .md-b tr.pk th{padding:4px 10px;height:26px;box-sizing:border-box;border-bottom:0}.md-b tr.pk label{font-weight:500;cursor:pointer;white-space:nowrap}.md-b tr.pk input{cursor:pointer;margin:0;vertical-align:middle}
 .md-b tr.pk+tr th{top:26px}.md-b .off{opacity:.35}
+.md-b tr.ttop th{height:30px;box-sizing:border-box;color:var(--text);font-weight:700;background:var(--s2,#f2f2f5)}.md-b tr.ttop+tr th{top:56px}
+.md-b th.srt{cursor:pointer;user-select:none}.md-b th.srt:hover{color:var(--text)}.md-b th.srt .ar{color:var(--blue,#0071e3);margin-left:3px}
+.md-h .topn{width:64px;padding:4px 6px;font:inherit;font-size:12px;border:1px solid var(--bd);border-radius:6px}
 .rep .sg{font-size:11px;font-weight:500}
 .poslink{color:var(--accent);text-decoration:none;font-weight:600}.poslink.nslink{color:var(--red)}.poslink:hover{text-decoration:underline}
 .kclick{cursor:pointer}.kclick:hover{box-shadow:0 0 0 2px var(--accent)}
@@ -1427,7 +1430,7 @@ function stBook(){
     const title=WKX.TT+' · '+e.name+' doors with no sale · '+e.path+' · FY '+FY;
     return{wb,name,keep,rows,title};}
   if(e.wk){const keep=doorCols().filter(k=>!ST_OFF.has(k));if(!keep.length){const b=document.getElementById('stDl');if(b)b.textContent='Tick a column first';return null;}
-    const L=WKX.L,pc=g=>g==null?'':+(g*100).toFixed(1),out=doorRows().map(r=>({Party:r.party,'Location (POS)':r.loc,[L.cy+' NSV (₹L)']:+r.cy.toFixed(3),[L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),'GAP vs LY (₹L)':+(r.cy-r.ly).toFixed(3),...(L.pw?{['GAP vs '+L.s+' (₹L)']:+(r.cy-r.pw).toFixed(3)}:{}),'Growth vs LY %':pc(r.gl),...(L.pw?{['Growth vs '+L.s+' %']:pc(r.gw)}:{})}));
+    const L=WKX.L,pc=g=>g==null?'':+(g*100).toFixed(1),out=doorShown().map(r=>({Party:r.party,'Location (POS)':r.loc,[L.cy+' NSV (₹L)']:+r.cy.toFixed(3),[L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),'GAP vs LY (₹L)':+(r.cy-r.ly).toFixed(3),...(L.pw?{['GAP vs '+L.s+' (₹L)']:+(r.cy-r.pw).toFixed(3)}:{}),'Growth vs LY %':pc(r.gl),...(L.pw?{['Growth vs '+L.s+' %']:pc(r.gw)}:{})}));
     const rows=out.map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;}),fl={all:'',neg:'_negative',pos:'_positive'}[DOORF];
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:keep}),'Doors');
     const name='BCL_'+WKX.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+e.name.replace(/[^A-Za-z0-9]+/g,'_')+'_doors'+fl+'_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+'_FY'+FY+'.xlsx';
@@ -2420,7 +2423,19 @@ const WK_OPEN=new Set();
 function wkToggle(d){WK_OPEN.has(d)?WK_OPEN.delete(d):WK_OPEN.add(d);render();}
 // Door-wise list of one store type (LTL / New / Closed doors): NSV per store for the three weeks, with growth;
 // All / Negative / Positive filter and the same Excel share as the Active POS list
-let DOORF='all',DOORB='ly';
+let DOORF='all',DOORB='ly',DOORS=null,DOORN=0;
+// heading sort of the door list (Sumit, 2026-12-19): # stays 1, 2, 3… in the order shown; numbers sort largest first on the first click,
+// smallest first on the second, back to the default (this period's NSV) on the third; "–" / "new" growth always go last
+const DOORK={party:r=>r.party,loc:r=>r.loc,cy:r=>r.cy,ly:r=>r.ly,pw:r=>r.pw,gly:r=>r.cy-r.ly,gpw:r=>r.cy-r.pw,gl:r=>r.gl,gw:r=>r.gw};
+function doorSort(k){const txt=k==='party'||k==='loc',first=txt?1:-1;
+  DOORS=!DOORS||DOORS.k!==k?{k,dir:first}:DOORS.dir===first?{k,dir:-first}:null;drawDoors();}
+// rows on screen and in the Excel: filter, then heading sort, then the top N of that order
+function doorShown(){let rows=doorRows();
+  if(DOORS){const f=DOORK[DOORS.k],d=DOORS.dir;rows=rows.map((r,i)=>[r,i]).sort(([a,i],[b,j])=>{const x=f(a),y=f(b);
+    if(x==null||y==null)return(x==null)-(y==null)||i-j;return(typeof x==='string'?x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'}):x-y)*d||i-j;}).map(([r])=>r);}
+  return DOORN>0?rows.slice(0,DOORN):rows;}
+function doorTop(v){const n=Math.max(0,Math.floor(+v||0));if(n===DOORN)return;DOORN=n;drawDoors();
+  const i=document.getElementById('doorTopN');if(i){i.focus();const t=i.value;i.value='';i.value=t;}}
 function showDoors(i){
   const S=WKST,X=WKX;if(!S||!X||!S.sets[i])return;const P=X.P,M=new Map();
   ['cy','ly','pw'].forEach(k=>{const p=P[k];if(!p||!SUM[p.fy])return;wkAgg(p.fy,p.a,p.b,(m,r)=>[r[0]+'\t'+(r[5]||''),''],S.sets[i]).forEach(x=>{
@@ -2431,20 +2446,25 @@ function showDoors(i){
 function doorRows(){const e=STORELIST,g=r=>DOORB==='ly'?r.gl:r.gw;
   return e.rows.filter(r=>DOORF==='all'||(DOORF==='neg'?(g(r)!=null?g(r)<0:(DOORB==='ly'?r.ly>0&&!r.cy:r.pw>0&&!r.cy)):g(r)!=null&&g(r)>=0));}
 function drawDoors(){
-  const e=STORELIST,rows=doorRows(),X=WKX,per=k=>X.P[k]?wkLbl(X.P[k].K,X.P[k].a,X.P[k].b):'–';
+  const e=STORELIST,all=doorRows(),rows=doorShown(),X=WKX,per=k=>X.P[k]?wkLbl(X.P[k].K,X.P[k].a,X.P[k].b):'–';
   const seg=(v,cur,fn,lbl)=>`<button class="btn btn-sm${v===cur?' btn-primary':''}" onclick="${fn}('${v}')">${lbl}</button>`;
   const tot=rows.reduce((t,r)=>{t.cy+=r.cy;t.ly+=r.ly;t.pw+=r.pw;return t;},{cy:0,ly:0,pw:0});
   const L=X.L,cols=X.cols,G=X.G,gk={ly:'gl',pw:'gw'};
   // GAP = this period minus LY / last period, ₹ Lakhs (Sumit, 2026-12-16: "LY 15 TY 13 GAP 2"); shown signed, red when below
   const gap=(a,b)=>{const d=Math.round(((a||0)-(b||0))*1e6)/1e6;const sm=Math.abs(d)<0.05;return`<td class="n ${sm?'':d>0?'up':'down'}">${!d?'–':sm?'0.0':(d>0?'+':'−')+fL(Math.abs(d))}</td>`;};
   let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${esc(e.name)} doors · ${esc(e.path)}</div>
-    <div class="card-s">${rows.length.toLocaleString('en-IN')} of ${e.rows.length.toLocaleString('en-IN')} doors · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('all',DOORF,'doorF','All doors')}${seg('neg',DOORF,'doorF','Negative growth')}${seg('pos',DOORF,'doorF','Positive growth')}<span style="width:10px"></span>${seg('ly',DOORB,'doorB','Growth vs LY')}${L.pw?seg('pw',DOORB,'doorB','Growth vs '+L.s):''}</div></div>
+    <div class="card-s">${DOORN>0&&rows.length<all.length?'Top '+rows.length.toLocaleString('en-IN')+' of ':''}${all.length.toLocaleString('en-IN')} of ${e.rows.length.toLocaleString('en-IN')} doors · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('all',DOORF,'doorF','All doors')}${seg('neg',DOORF,'doorF','Negative growth')}${seg('pos',DOORF,'doorF','Positive growth')}<span style="width:10px"></span>${seg('ly',DOORB,'doorB','Growth vs LY')}${L.pw?seg('pw',DOORB,'doorB','Growth vs '+L.s):''}<span style="width:10px"></span><label class="card-s" style="display:flex;align-items:center;gap:5px" title="Show only the first N doors in the order on screen (click a heading to sort). Blank = all doors. The Excel follows the same rows.">Show top <input id="doorTopN" class="topn" type="number" min="1" step="1" placeholder="All" value="${DOORN||''}" oninput="doorTop(this.value)"> doors</label>${DOORN?`<button class="btn btn-sm" onclick="doorTop(0)">Show all</button>`:''}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
-    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${cols.map(([k,n])=>`<th class="n">${n}<br><span class="card-s">${per(k)}</span></th>`).join('')}${G.map(([k])=>`<th class="n">GAP vs ${k==='ly'?'LY':L.s}</th>`).join('')}${G.map(([,n])=>`<th class="n">${n}</th>`).join('')}</tr></thead><tbody>`;
+    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}`;
+  const sh=(k,cls,lbl)=>`<th class="${cls} srt" onclick="doorSort('${k}')" title="Sort">${lbl}<span class="ar">${DOORS&&DOORS.k===k?(DOORS.dir<0?'▼':'▲'):''}</span></th>`;
   const gc=(g,v,b)=>`<td class="n ${gCls(g)}">${g!=null?fG(g):v>0&&!(b>0)?'new':'–'}</td>`;
+  // totals of the doors on screen, on top of the headings (Sumit, 2026-12-19)
+  const gcH=(g,v,b)=>`<th class="n ${gCls(g)}">${g!=null?fG(g):v>0&&!(b>0)?'new':'–'}</th>`,gapH=(a,b)=>gap(a,b).replace(/^<td/,'<th').replace(/td>$/,'th>');
+  h+=`<tr class="ttop"><th class="lbl"></th><th class="lbl">Total</th><th class="lbl">${rows.length.toLocaleString('en-IN')} doors</th>${cols.map(([k])=>`<th class="n">${fL(tot[k])}</th>`).join('')}${G.map(([k])=>gapH(tot.cy,tot[k])).join('')}${G.map(([k])=>gcH(tot[k]>0?tot.cy/tot[k]-1:null,tot.cy,tot[k])).join('')}</tr>`;
+  h+=`<tr><th class="lbl">#</th>${sh('party','lbl','Party')}${sh('loc','lbl','Location (POS)')}${cols.map(([k,n])=>sh(k,'n',`${n}<br><span class="card-s">${per(k)}</span>`)).join('')}${G.map(([k])=>sh(k==='ly'?'gly':'gpw','n','GAP vs '+(k==='ly'?'LY':L.s))).join('')}${G.map(([k,n])=>sh(gk[k],'n',n)).join('')}</tr></thead><tbody>`;
   rows.forEach((r,j)=>{h+=`<tr><td class="lbl">${j+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td>${cols.map(([k],i)=>`<td class="n">${i?fL(r[k]):'<b>'+fL(r[k])+'</b>'}</td>`).join('')}${G.map(([k])=>gap(r.cy,r[k])).join('')}${G.map(([k])=>gc(r[gk[k]],r.cy,r[k])).join('')}</tr>`;});
-  h+=`<tr class="tot"><td class="lbl"></td><td class="lbl">Total</td><td class="lbl"></td>${cols.map(([k])=>`<td class="n">${fL(tot[k])}</td>`).join('')}${G.map(([k])=>gap(tot.cy,tot[k])).join('')}${G.map(([k])=>gc(tot[k]>0?tot.cy/tot[k]-1:null,tot.cy,tot[k])).join('')}</tr></tbody></table></div>`;
+  h+=`</tbody></table></div>`;
   document.getElementById('mdBox').innerHTML=h;document.getElementById('mdBox').classList.add('wide');document.getElementById('md').classList.add('on');stSync();
 }
 function doorF(v){DOORF=v;drawDoors();}
