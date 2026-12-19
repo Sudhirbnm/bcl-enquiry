@@ -1390,14 +1390,19 @@ function storeRows(e){
   return e.n.stores.map(([k,q,v,l,mo,gp,nr,sq])=>{const i=k.indexOf('\t');return{party:k.slice(0,i),loc:k.slice(i+1)||'—',q,v,l,mo,gp:gp||0,nr:nr||0,sq:sq||0};})
     .sort((a,b)=>b.v-a.v||a.party.localeCompare(b.party)||a.loc.localeCompare(b.loc));
 }
-function showStores(id){
-  const e=POSREG[id];if(!e)return;STORELIST=e;
-  const rows=storeRows(e),hasLY=e.c&&e.c.hasLY,{from,to,months}=monthSel();
+function showStores(id){const e=POSREG[id];if(!e)return;STORELIST=e;LTOP=0;drawStores();}
+const POSK={party:r=>r.party,loc:r=>r.loc,q:r=>r.q,v:r=>r.v,mo:r=>r.mo,spp:r=>r.mo?r.v/r.mo:null,sq:r=>r.sq,l:r=>r.l,goly:r=>r.l>0?r.v/r.l-1:null,gp:r=>r.nr?r.gp:null,gpp:r=>r.nr>0?r.gp/r.nr:null};
+const posShown=e=>lsShown(storeRows(e),POSK);
+function drawStores(){
+  const e=STORELIST,all=storeRows(e),rows=posShown(e),hasLY=e.c&&e.c.hasLY;
+  const tot=rows.reduce((t,r)=>{t.q+=r.q;t.v+=r.v;t.mo+=r.mo;t.sq+=r.sq;t.l+=r.l;t.gp+=r.gp;t.nr+=r.nr;return t;},{q:0,v:0,mo:0,sq:0,l:0,gp:0,nr:0}),tg=tot.l>0?tot.v/tot.l-1:null;
   const per='FY '+FY+' · '+monthSel().label;
   let h=`<div class="md-h"><div><div class="card-t">Active POS · ${esc(e.path)}${e.c&&e.c.ltl?' · '+e.c.ltl+' stores':''}</div>
-    <div class="card-s">${rows.length.toLocaleString('en-IN')} stores · ${esc(per)} · NSV in ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div></div>
+    <div class="card-s">${lsCount(rows.length,all.length,'stores')} · ${esc(per)} · NSV in ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${lsTopBox('stores')}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
-    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th>${e.c&&e.c.closed?'<th class="n">LY Sale Qty.</th><th class="n">LY NSV</th>':'<th class="n">Sale Qty.</th><th class="n">NSV</th>'}<th class="n">Months sold</th><th class="n">Sale / POS (₹L/month)</th>${stkPos()?'<th class="n">Stock Qty.</th>':''}${hasLY?'<th class="n">LY NSV</th><th class="n">GOLY</th>':''}${GP2_TH().replace(/<th/g,'<th class="n"')}</tr></thead><tbody>`;
+    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr class="ttop"><th class="lbl"></th><th class="lbl">Total</th><th class="lbl">${rows.length.toLocaleString('en-IN')} stores</th><th class="n">${fQ(tot.q)}</th><th class="n">${fL(tot.v)}</th><th class="n">${fQ(tot.mo)}</th><th class="n">${tot.mo?fL2(tot.v/tot.mo):'–'}</th>${stkPos()?`<th class="n">${fQ(tot.sq)}</th>`:''}${hasLY?`<th class="n">${fL(tot.l)}</th><th class="n ${gCls(tg)}">${tot.l>0?fG(tg):'new'}</th>`:''}${gp2(tot.gp,tot.nr,'n').replace(/<td/g,'<th').replace(/<\/td>/g,'</th>')}</tr>
+    <tr><th class="lbl">#</th>${lsTh('party','lbl','Party',1)}${lsTh('loc','lbl','Location (POS)',1)}${lsTh('q','n',(e.c&&e.c.closed?'LY ':'')+'Sale Qty.')}${lsTh('v','n',(e.c&&e.c.closed?'LY ':'')+'NSV')}${lsTh('mo','n','Months sold')}${lsTh('spp','n','Sale / POS (₹L/month)')}${stkPos()?lsTh('sq','n','Stock Qty.'):''}${hasLY?lsTh('l','n','LY NSV')+lsTh('goly','n','GOLY'):''}${HAS_GP()?lsTh('gp','n','GP')+lsTh('gpp','n','GP%'):''}</tr></thead><tbody>`;
   rows.forEach((r,i)=>{const g=r.l>0?r.v/r.l-1:null;
     h+=`<tr><td class="lbl">${i+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n">${fQ(r.q)}</td><td class="n">${fL(r.v)}</td><td class="n">${r.mo}</td><td class="n">${r.mo?fL2(r.v/r.mo):'–'}</td>${stkPos()?`<td class="n">${fQ(r.sq)}</td>`:''}${hasLY?`<td class="n">${fL(r.l)}</td><td class="n ${gCls(g)}">${r.l>0?fG(g):'new'}</td>`:''}${gp2(r.gp,r.nr,'n')}</tr>`;});
   h+=`</tbody></table></div>`;
@@ -1405,6 +1410,22 @@ function showStores(id){
 }
 function closeStores(){document.getElementById('md').classList.remove('on');}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeStores();});
+// Store lists (Active POS, LTL / New / Closed doors, no-sale doors), Sumit 2026-12-19: click a heading to sort (numbers largest first,
+// then smallest first, then the default order; "–" / "new" always last); # stays 1, 2, 3… in the order shown; "Show top N" keeps the
+// first N rows of that order; a Total row of the rows shown sits above the headings. The Excel / share follows the same rows.
+const LSRT={};let LTOP=0;
+const lsKind=()=>{const e=STORELIST;return!e?'':e.ns?'ns':e.wk?'door':'pos';};
+function lsRedraw(){const e=STORELIST;if(!e)return;e.ns?drawNoSale():e.wk?drawDoors():drawStores();}
+function lsSort(k,txt){const K=lsKind(),first=txt?1:-1,S=LSRT[K];LSRT[K]=!S||S.k!==k?{k,dir:first}:S.dir===first?{k,dir:-first}:null;lsRedraw();}
+function lsShown(rows,keys){const S=LSRT[lsKind()];
+  if(S&&keys[S.k]){const f=keys[S.k],d=S.dir;rows=rows.map((r,i)=>[r,i]).sort(([a,i],[b,j])=>{const x=f(a),y=f(b);
+    if(x==null||y==null)return(x==null)-(y==null)||i-j;return(typeof x==='string'?x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'}):x-y)*d||i-j;}).map(([r])=>r);}
+  return LTOP>0?rows.slice(0,LTOP):rows;}
+function lsTop(v){const n=Math.max(0,Math.floor(+v||0));if(n===LTOP)return;LTOP=n;lsRedraw();
+  const i=document.getElementById('lsTopN');if(i){i.focus();const t=i.value;i.value='';i.value=t;}}
+const lsTh=(k,cls,lbl,txt)=>{const S=LSRT[lsKind()];return`<th class="${cls} srt" onclick="lsSort('${k}',${txt?1:0})" title="Sort">${lbl}<span class="ar">${S&&S.k===k?(S.dir<0?'▼':'▲'):''}</span></th>`;};
+const lsTopBox=w=>`<label class="card-s" style="display:flex;align-items:center;gap:5px" title="Show only the first N ${w} in the order on screen (click a heading to sort). Blank = all. The Excel follows the same rows.">Show top <input id="lsTopN" class="topn" type="number" min="1" step="1" placeholder="All" value="${LTOP||''}" oninput="lsTop(this.value)"> ${w}</label>${LTOP?`<button class="btn btn-sm" onclick="lsTop(0)">Show all</button>`:''}`;
+const lsCount=(shown,all,w)=>(LTOP>0&&shown<all?'Top '+shown.toLocaleString('en-IN')+' of ':'')+all.toLocaleString('en-IN')+' '+w;
 // Store list: a tick box above each column picks which columns go into the Excel (remembered while the page is open)
 const ST_OFF=new Set();
 const stBase=k=>k.replace(/^LY (?=Sale Qty\.|NSV \(₹L\)$)/,'');
@@ -1434,10 +1455,10 @@ function stBook(){
     const rows=out.map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;}),fl={all:'',neg:'_negative',pos:'_positive'}[DOORF];
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:keep}),'Doors');
     const name='BCL_'+WKX.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+e.name.replace(/[^A-Za-z0-9]+/g,'_')+'_doors'+fl+'_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+'_FY'+FY+'.xlsx';
-    const title=WKX.TT+' · '+e.name+' doors'+(DOORF==='all'?'':DOORF==='neg'?' (negative growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')':' (positive growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')')+(DOORN>0&&rows.length<doorRows().length?' · top '+rows.length:'')+' · '+e.path+' · FY '+FY;
+    const title=WKX.TT+' · '+e.name+' doors'+(DOORF==='all'?'':DOORF==='neg'?' (negative growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')':' (positive growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')')+(LTOP>0&&rows.length<doorRows().length?' · top '+rows.length:'')+' · '+e.path+' · FY '+FY;
     return{wb,name,keep,rows,title};}
   const cl=e.c&&e.c.closed?'LY ':'';
-  const out=storeRows(e).map(r=>({Party:r.party,'Location (POS)':r.loc,[cl+'Sale Qty.']:Math.round(r.q),[cl+'NSV (₹L)']:+r.v.toFixed(3),'Months sold':r.mo,'Sale / POS (₹L/month)':r.mo?+(r.v/r.mo).toFixed(3):'','Stock Qty.':Math.round(r.sq),
+  const out=posShown(e).map(r=>({Party:r.party,'Location (POS)':r.loc,[cl+'Sale Qty.']:Math.round(r.q),[cl+'NSV (₹L)']:+r.v.toFixed(3),'Months sold':r.mo,'Sale / POS (₹L/month)':r.mo?+(r.v/r.mo).toFixed(3):'','Stock Qty.':Math.round(r.sq),
     ...(hasLY?{'LY NSV (₹L)':+r.l.toFixed(3),'GOLY %':r.l>0?+((r.v/r.l-1)*100).toFixed(1):'new'}:{}),...gpXl(r.gp,r.nr)}));
   const keep=stCols(e).filter(k=>!ST_OFF.has(stBase(k)));if(!keep.length){const b=document.getElementById('stDl');if(b)b.textContent='Tick a column first';return null;}
   const rows=out.map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;});
@@ -2403,45 +2424,39 @@ function showNoSale(i){
   const end=P.cy.K.date(P.cy.b).getTime();
   const rows=[...M.values()].map(o=>({...o,days:o.last==null?null:Math.round((end-o.last)/864e5)}))
     .sort((a,b)=>b.ly-a.ly||b.pw-a.pw||(b.last||0)-(a.last||0)||a.party.localeCompare(b.party));
-  STORELIST={wk:true,ns:true,i,rows,name:S.ST[i][1],path:X.path};drawNoSale();
+  STORELIST={wk:true,ns:true,i,rows,name:S.ST[i][1],path:X.path};LTOP=0;drawNoSale();
 }
 function nsCols(){const L=WKX.L;return['Party','Location (POS)','Last sale date','Days since last sale',L.ly+' NSV (₹L)',...(L.pw?[L.pw+' NSV (₹L)']:[]),...(stkPos()?['Stock Qty.']:[])];}
-function nsOut(){const L=WKX.L;return STORELIST.rows.map(r=>({Party:r.party,'Location (POS)':r.loc,'Last sale date':r.last==null?'':fDt(r.last),'Days since last sale':r.days==null?'':r.days,
+const NSK={party:r=>r.party,loc:r=>r.loc,last:r=>r.last,days:r=>r.days,ly:r=>r.ly,pw:r=>r.pw,stk:r=>r.stk};
+const nsShown=()=>lsShown(STORELIST.rows,NSK);
+function nsOut(){const L=WKX.L;return nsShown().map(r=>({Party:r.party,'Location (POS)':r.loc,'Last sale date':r.last==null?'':fDt(r.last),'Days since last sale':r.days==null?'':r.days,
   [L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),...(stkPos()?{'Stock Qty.':Math.round(r.stk)}:{})}));}
 function drawNoSale(){
-  const e=STORELIST,rows=e.rows,X=WKX,L=X.L,per=k=>X.P[k]?wkLbl(X.P[k].K,X.P[k].a,X.P[k].b):'–';
+  const e=STORELIST,rows=nsShown(),X=WKX,L=X.L,per=k=>X.P[k]?wkLbl(X.P[k].K,X.P[k].a,X.P[k].b):'–';
   const tot=rows.reduce((t,r)=>{t.ly+=r.ly;t.pw+=r.pw;t.stk+=r.stk;return t;},{ly:0,pw:0,stk:0});
   let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${esc(e.name)} doors with no sale · ${esc(e.path)}</div>
-    <div class="card-s"><b style="color:var(--red)">${rows.length.toLocaleString('en-IN')}</b> doors with no sale in ${esc(L.cy.toLowerCase())} (${esc(per('cy'))}) · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div></div>
+    <div class="card-s">${LTOP>0&&rows.length<e.rows.length?'Top '+rows.length.toLocaleString('en-IN')+' of ':''}<b style="color:var(--red)">${e.rows.length.toLocaleString('en-IN')}</b> doors with no sale in ${esc(L.cy.toLowerCase())} (${esc(per('cy'))}) · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${lsTopBox('doors')}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
-    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr><th class="lbl">#</th><th class="lbl">Party</th><th class="lbl">Location (POS)</th><th class="n">Last sale date</th><th class="n">Days since last sale</th><th class="n">${L.ly} NSV<br><span class="card-s">${per('ly')}</span></th>${L.pw?`<th class="n">${L.pw} NSV<br><span class="card-s">${per('pw')}</span></th>`:''}${stkPos()?'<th class="n">Stock Qty.</th>':''}</tr></thead><tbody>`;
+    <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr class="ttop"><th class="lbl"></th><th class="lbl">Total</th><th class="lbl">${rows.length.toLocaleString('en-IN')} doors</th><th class="n"></th><th class="n"></th><th class="n">${fL(tot.ly)}</th>${L.pw?`<th class="n">${fL(tot.pw)}</th>`:''}${stkPos()?`<th class="n">${fQ(tot.stk)}</th>`:''}</tr>
+    <tr><th class="lbl">#</th>${lsTh('party','lbl','Party',1)}${lsTh('loc','lbl','Location (POS)',1)}${lsTh('last','n','Last sale date')}${lsTh('days','n','Days since last sale')}${lsTh('ly','n',`${L.ly} NSV<br><span class="card-s">${per('ly')}</span>`)}${L.pw?lsTh('pw','n',`${L.pw} NSV<br><span class="card-s">${per('pw')}</span>`):''}${stkPos()?lsTh('stk','n','Stock Qty.'):''}</tr></thead><tbody>`;
   rows.forEach((r,j)=>{h+=`<tr><td class="lbl">${j+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td><td class="n">${fDt(r.last)}</td><td class="n">${r.days==null?'–':r.days===0?'0':fQ(r.days)}</td><td class="n">${fL(r.ly)}</td>${L.pw?`<td class="n">${fL(r.pw)}</td>`:''}${stkPos()?`<td class="n">${fQ(r.stk)}</td>`:''}</tr>`;});
-  h+=`<tr class="tot"><td class="lbl"></td><td class="lbl">Total</td><td class="lbl"></td><td class="n"></td><td class="n"></td><td class="n">${fL(tot.ly)}</td>${L.pw?`<td class="n">${fL(tot.pw)}</td>`:''}${stkPos()?`<td class="n">${fQ(tot.stk)}</td>`:''}</tr></tbody></table></div>`;
+  h+=`</tbody></table></div>`;
   document.getElementById('mdBox').innerHTML=h;document.getElementById('mdBox').classList.add('wide');document.getElementById('md').classList.add('on');stSync();
 }
 const WK_OPEN=new Set();
 function wkToggle(d){WK_OPEN.has(d)?WK_OPEN.delete(d):WK_OPEN.add(d);render();}
 // Door-wise list of one store type (LTL / New / Closed doors): NSV per store for the three weeks, with growth;
 // All / Negative / Positive filter and the same Excel share as the Active POS list
-let DOORF='all',DOORB='ly',DOORS=null,DOORN=0;
-// heading sort of the door list (Sumit, 2026-12-19): # stays 1, 2, 3… in the order shown; numbers sort largest first on the first click,
-// smallest first on the second, back to the default (this period's NSV) on the third; "–" / "new" growth always go last
+let DOORF='all',DOORB='ly';
 const DOORK={party:r=>r.party,loc:r=>r.loc,cy:r=>r.cy,ly:r=>r.ly,pw:r=>r.pw,gly:r=>r.cy-r.ly,gpw:r=>r.cy-r.pw,gl:r=>r.gl,gw:r=>r.gw};
-function doorSort(k){const txt=k==='party'||k==='loc',first=txt?1:-1;
-  DOORS=!DOORS||DOORS.k!==k?{k,dir:first}:DOORS.dir===first?{k,dir:-first}:null;drawDoors();}
-// rows on screen and in the Excel: filter, then heading sort, then the top N of that order
-function doorShown(){let rows=doorRows();
-  if(DOORS){const f=DOORK[DOORS.k],d=DOORS.dir;rows=rows.map((r,i)=>[r,i]).sort(([a,i],[b,j])=>{const x=f(a),y=f(b);
-    if(x==null||y==null)return(x==null)-(y==null)||i-j;return(typeof x==='string'?x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'}):x-y)*d||i-j;}).map(([r])=>r);}
-  return DOORN>0?rows.slice(0,DOORN):rows;}
-function doorTop(v){const n=Math.max(0,Math.floor(+v||0));if(n===DOORN)return;DOORN=n;drawDoors();
-  const i=document.getElementById('doorTopN');if(i){i.focus();const t=i.value;i.value='';i.value=t;}}
+function doorShown(){return lsShown(doorRows(),DOORK);}
 function showDoors(i){
   const S=WKST,X=WKX;if(!S||!X||!S.sets[i])return;const P=X.P,M=new Map();
   ['cy','ly','pw'].forEach(k=>{const p=P[k];if(!p||!SUM[p.fy])return;wkAgg(p.fy,p.a,p.b,(m,r)=>[r[0]+'\t'+(r[5]||''),''],S.sets[i]).forEach(x=>{
     let o=M.get(x.code);if(!o){const j=x.code.indexOf('\t');o={party:x.code.slice(0,j),loc:x.code.slice(j+1)||'—',cy:0,ly:0,pw:0};M.set(x.code,o);}o[k]+=x.nsv;});});
   const rows=[...M.values()].filter(o=>o.cy||o.ly||o.pw).map(o=>({...o,gl:o.ly>0?Math.round((o.cy/o.ly-1)*1e6)/1e6:null,gw:o.pw>0?Math.round((o.cy/o.pw-1)*1e6)/1e6:null})).sort((a,b)=>b.cy-a.cy||b.ly-a.ly||a.party.localeCompare(b.party));
-  STORELIST={wk:true,i,rows,name:S.ST[i][1],path:X.path};drawDoors();
+  STORELIST={wk:true,i,rows,name:S.ST[i][1],path:X.path};LTOP=0;drawDoors();
 }
 function doorRows(){const e=STORELIST,g=r=>DOORB==='ly'?r.gl:r.gw;
   return e.rows.filter(r=>DOORF==='all'||(DOORF==='neg'?(g(r)!=null?g(r)<0:(DOORB==='ly'?r.ly>0&&!r.cy:r.pw>0&&!r.cy)):g(r)!=null&&g(r)>=0));}
@@ -2453,11 +2468,11 @@ function drawDoors(){
   // GAP = this period minus LY / last period, ₹ Lakhs (Sumit, 2026-12-16: "LY 15 TY 13 GAP 2"); shown signed, red when below
   const gap=(a,b)=>{const d=Math.round(((a||0)-(b||0))*1e6)/1e6;const sm=Math.abs(d)<0.05;return`<td class="n ${sm?'':d>0?'up':'down'}">${!d?'–':sm?'0.0':(d>0?'+':'−')+fL(Math.abs(d))}</td>`;};
   let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${esc(e.name)} doors · ${esc(e.path)}</div>
-    <div class="card-s">${DOORN>0&&rows.length<all.length?'Top '+rows.length.toLocaleString('en-IN')+' of ':''}${all.length.toLocaleString('en-IN')} of ${e.rows.length.toLocaleString('en-IN')} doors · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('all',DOORF,'doorF','All doors')}${seg('neg',DOORF,'doorF','Negative growth')}${seg('pos',DOORF,'doorF','Positive growth')}<span style="width:10px"></span>${seg('ly',DOORB,'doorB','Growth vs LY')}${L.pw?seg('pw',DOORB,'doorB','Growth vs '+L.s):''}<span style="width:10px"></span><label class="card-s" style="display:flex;align-items:center;gap:5px" title="Show only the first N doors in the order on screen (click a heading to sort). Blank = all doors. The Excel follows the same rows.">Show top <input id="doorTopN" class="topn" type="number" min="1" step="1" placeholder="All" value="${DOORN||''}" oninput="doorTop(this.value)"> doors</label>${DOORN?`<button class="btn btn-sm" onclick="doorTop(0)">Show all</button>`:''}</div></div>
+    <div class="card-s">${lsCount(rows.length,all.length,'of '+e.rows.length.toLocaleString('en-IN')+' doors')} · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('all',DOORF,'doorF','All doors')}${seg('neg',DOORF,'doorF','Negative growth')}${seg('pos',DOORF,'doorF','Positive growth')}<span style="width:10px"></span>${seg('ly',DOORB,'doorB','Growth vs LY')}${L.pw?seg('pw',DOORB,'doorB','Growth vs '+L.s):''}<span style="width:10px"></span>${lsTopBox('doors')}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
     <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}`;
-  const sh=(k,cls,lbl)=>`<th class="${cls} srt" onclick="doorSort('${k}')" title="Sort">${lbl}<span class="ar">${DOORS&&DOORS.k===k?(DOORS.dir<0?'▼':'▲'):''}</span></th>`;
+  const sh=(k,cls,lbl)=>lsTh(k,cls,lbl,k==='party'||k==='loc');
   const gc=(g,v,b)=>`<td class="n ${gCls(g)}">${g!=null?fG(g):v>0&&!(b>0)?'new':'–'}</td>`;
   // totals of the doors on screen, on top of the headings (Sumit, 2026-12-19)
   const gcH=(g,v,b)=>`<th class="n ${gCls(g)}">${g!=null?fG(g):v>0&&!(b>0)?'new':'–'}</th>`,gapH=(a,b)=>gap(a,b).replace(/^<td/,'<th').replace(/td>$/,'th>');
