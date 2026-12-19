@@ -1434,7 +1434,7 @@ function stBook(){
     const rows=out.map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;}),fl={all:'',neg:'_negative',pos:'_positive'}[DOORF];
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:keep}),'Doors');
     const name='BCL_'+WKX.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+e.name.replace(/[^A-Za-z0-9]+/g,'_')+'_doors'+fl+'_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+'_FY'+FY+'.xlsx';
-    const title=WKX.TT+' · '+e.name+' doors'+(DOORF==='all'?'':DOORF==='neg'?' (negative growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')':' (positive growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')')+' · '+e.path+' · FY '+FY;
+    const title=WKX.TT+' · '+e.name+' doors'+(DOORF==='all'?'':DOORF==='neg'?' (negative growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')':' (positive growth vs '+(DOORB==='ly'?'LY':WKX.L.s)+')')+(DOORN>0&&rows.length<doorRows().length?' · top '+rows.length:'')+' · '+e.path+' · FY '+FY;
     return{wb,name,keep,rows,title};}
   const cl=e.c&&e.c.closed?'LY ':'';
   const out=storeRows(e).map(r=>({Party:r.party,'Location (POS)':r.loc,[cl+'Sale Qty.']:Math.round(r.q),[cl+'NSV (₹L)']:+r.v.toFixed(3),'Months sold':r.mo,'Sale / POS (₹L/month)':r.mo?+(r.v/r.mo).toFixed(3):'','Stock Qty.':Math.round(r.sq),
