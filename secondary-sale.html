@@ -306,7 +306,6 @@ body.inbrand .topbar,body.inbrand #asOf{display:none!important}
   <div class="fl" id="flYoyCols" style="display:none" title="Pick the columns to show (and download)"><label>Columns</label><div class="ms" id="fYoyCols"></div></div>
   <div class="fl" id="flSumRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fSumRows"></div></div>
   <div class="fl" id="flCatRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fCatRows"></div></div>
-  <div class="fl" id="flSumCol" style="display:none" title="Pick one field to split the figures into columns (for example Month or Department), with a Total at the end of each group"><label>View by · columns</label><div class="ms" id="fSumCol"></div></div>
   <div class="fl" id="flSumMet" style="display:none" title="Pick the figures to show"><label>Columns</label><div class="ms" id="fSumMet"></div></div>
   <div class="fl"><label>Months</label><div class="ms" id="fMonth"></div></div>
   <div class="fl"><label>Party</label><div class="ms" id="fParty"></div></div>
@@ -1273,7 +1272,7 @@ function drawBrandBar(){
   // filters that only make sense on the Summary table
   document.getElementById('flBrand').style.display=BRAND||HOME?'none':'';
   document.getElementById('flLvl').style.display=!HOME&&VIEW==='sum'&&!sumOn()?'':'none';
-  ['flSumRows','flSumCol','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()?'':'none';});
+  ['flSumRows','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()?'':'none';});
   document.getElementById('flCatRows').style.display=catOn()?'':'none';
   document.getElementById('flAct').style.display=!HOME&&VIEW==='sum'?'':'none';
   // on a brand page the Show buttons are Party / + Dept
@@ -1718,8 +1717,6 @@ function sumFilterBar(){
     // default = Party › Department (the Item Master's department column), as the Summary has always shown
     if(!sel.size){sel.add('Party');const at=(MASTER&&MASTER.attrs)||[],i=at.findIndex(a=>a.f===1),t=i>=0?(at[i].t||'Column '+(at[i].c+1)):null;if(t&&dims.includes(t))sel.add(t);}
     MS.fSumRows={vals:dims,sel,ordered:true,emptyLabel:'Party'};msDraw('fSumRows');}
-  const oc=MS.fSumCol;
-  if(!oc||oc.vals.join('\t')!==dims.join('\t')){MS.fSumCol={vals:dims,sel:oc?new Set([...oc.sel].filter(t=>dims.includes(t))):new Set(),ordered:true,single:true,emptyLabel:'None'};msDraw('fSumCol');}
   const mv=sumMetVals(),om=MS.fSumMet;
   if(!om||om.vals.join('\t')!==mv.join('\t')){
     const sel=!om||om.sel.size===om.vals.length?new Set(mv):new Set(mv.filter(t=>om.sel.has(t)||!om.vals.includes(t)));
@@ -1728,7 +1725,7 @@ function sumFilterBar(){
 function sumSel(){
   const byT=new Map(yoyDims().filter(([d])=>hasDim(d)).map(([d,t])=>[t,d]));
   let rows=[...((MS.fSumRows||{}).sel||[])].map(t=>byT.get(t)).filter(Boolean);if(!rows.length)rows=['party'];
-  const col=[...((MS.fSumCol||{}).sel||[])].map(t=>byT.get(t)).filter(Boolean)[0]||null;
+  const col=null; // "View by · columns" filter removed (Sumit 2026-12-19); the Columns filter picks the figures
   return{rows,col};}
 // the fields as label functions for ENGINE.card (party, location, brand, dept, item, month)
 function sumDimOpt(){
@@ -1819,7 +1816,7 @@ function renderBrand(c){
   });
   h+=`<tr class="tot">${posTd(B,BRAND)}<td class="tree">${esc(BRAND)} Total</td>${nums(B)}</tr></tbody></table></div>`;
   }
-  h+=`<p class="note" style="margin-top:8px">${ST?(ST.deep?'Click a row with ▸ to open the '+esc(ST.T.slice(1).join(' › '))+' under it. ':'')+'View by · rows: tick fields in the order you want (first = main row). View by · columns: one field splits every figure into columns, with a Total at the end of each group'+(ST.cut?' (first '+SUM_COL_MAX+' by NSV shown; '+ST.cut+' more are in the Totals)':'')+'.':'Click a party to see its departments.'} Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand and department: a POS that sold only another brand, or only another department of this brand, last year is New for that line, so every LTL line has last year's sale in the same brand and department. The Closed view shows their sale this year next to last year's.${c.ltl&&!stkPos()?' Stock is not shown in the '+c.ltl+' view.':''}${stkPos()?' Stock Qty = current stock (latest stock file) of the stores in each line'+(c.ltl?' ('+c.ltl+' stores only)':'')+'.':''}</p>`;
+  h+=`<p class="note" style="margin-top:8px">${ST?(ST.deep?'Click a row with ▸ to open the '+esc(ST.T.slice(1).join(' › '))+' under it. ':'')+'View by · rows: tick fields in the order you want (first = main row).':'Click a party to see its departments.'} Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. GOLY = NSV growth over last year, same months and (in the latest month) the same days. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS; LY is worked out the same way on the same days. Stores: Overall = all POS; Closed = POS that sold earlier (last year's YTD or earlier this FY) but have no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand and department: a POS that sold only another brand, or only another department of this brand, last year is New for that line, so every LTL line has last year's sale in the same brand and department. The Closed view shows their sale this year next to last year's.${c.ltl&&!stkPos()?' Stock is not shown in the '+c.ltl+' view.':''}${stkPos()?' Stock Qty = current stock (latest stock file) of the stores in each line'+(c.ltl?' ('+c.ltl+' stores only)':'')+'.':''}</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`;
   document.getElementById('view').innerHTML=h;notesDown();
