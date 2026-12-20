@@ -865,9 +865,9 @@ const ENGINE=(function(){
       if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
       const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
       const kn=opt.keyOf?opt.keyOf(m,r):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
-      if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set()};S.set(code,x);}
+      if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set(),sea:new Map()};S.set(code,x);}
       if(isLY){x.ly+=r[4];x.lyQ+=r[3];continue;}
-      x.qty+=r[3];x.nsv+=r[4];x.eans.add(r[1]);gpAdd(x,opt,r[0],brand,dept,r[1],r[3],r[4]);if(opt.margin){const mg=opt.margin(r[0],brand,dept);if(mg!=null){x.nr+=r[4]*(1-mg);x.nsvMg+=r[4];}}if(m&&m[2]>0){x.mrp+=m[2]*r[3]/1e5;x.nsvM+=r[4];}x.pos.set(pk,(x.pos.get(pk)||0)+r[3]);}};
+      x.qty+=r[3];x.nsv+=r[4];x.eans.add(r[1]);if(m&&m[8])x.sea.set(m[8],(x.sea.get(m[8])||0)+Math.max(0,r[3])+1e-6);gpAdd(x,opt,r[0],brand,dept,r[1],r[3],r[4]);if(opt.margin){const mg=opt.margin(r[0],brand,dept);if(mg!=null){x.nr+=r[4]*(1-mg);x.nsvMg+=r[4];}}if(m&&m[2]>0){x.mrp+=m[2]*r[3]/1e5;x.nsvM+=r[4];}x.pos.set(pk,(x.pos.get(pk)||0)+r[3]);}};
     run(cy,false);if(ly)run(ly,true);
     // stock (today's position) by the same key, within the same filters and store set; per POS when the file has locations
     if(opt.stock&&(opt.stock.byPos||!only)){
@@ -877,10 +877,10 @@ const ENGINE=(function(){
           if(opt.keep&&!opt.keep(party||null,brand,dept,m))continue;
           if(only&&!only.has(only.byBrand?k+'\t'+brand+'\t'+dept:k))continue;
           const kn=opt.keyOf?opt.keyOf(m,[party,ean,0,0,0,loc,1]):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
-          if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set()};S.set(code,x);}
-          x.stk+=q;}}
+          if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set(),sea:new Map()};S.set(code,x);}
+          x.stk+=q;if(m&&m[8]&&!x.sea.has(m[8]))x.sea.set(m[8],0);}}
     }
-    const out=[...S.values()].map(x=>{let p=0;x.pos.forEach(q=>{if(q>0)p++;});x.posN=p;x.eanN=x.eans.size;delete x.pos;delete x.eans;return x;});
+    const out=[...S.values()].map(x=>{let p=0;x.pos.forEach(q=>{if(q>0)p++;});x.posN=p;x.eanN=x.eans.size;x.seasons=[...x.sea].sort((a,b)=>b[1]-a[1]||String(a[0]).localeCompare(String(b[0]))).map(e=>e[0]);delete x.pos;delete x.eans;delete x.sea;return x;});
     return out.sort((a,b)=>b.nsv-a.nsv||a.code.localeCompare(b.code));
   }
   // ---- EBO review (Sumit, 2026-12-20): every EBO store, line by line (Brand × Dept), month by month ----
@@ -1736,8 +1736,8 @@ function styleHtml(c,path){
     return`<td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${totV?(val(x)/totV*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${cumV==null?'':Math.round(cumV*100)+'%'}</td>`:''}
       <td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td><td>${fP(d)}</td><td>${fQ(x.posN)}</td>${hasS?`<td>${fQ(x.stk)}</td><td>${stv(x)==null?'–':Math.round(stv(x)*100)+'%'}</td>`:''}<td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}`;};
   const row=(x,i,showCum)=>{const k='sty\t'+x.code,op=TGL.has(k),ks=(kids.get(x.code)||[]).filter(y=>y.nsv||y.ly||y.stk);
-    let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cumR)}</tr>`;
-    if(op)ks.forEach(y=>{h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px">${esc(y.name)}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
+    let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}${seaTxt(x)?' · '+esc(seaTxt(x)):''}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cumR)}</tr>`;
+    if(op)ks.forEach(y=>{const ys=y.seasons&&y.seasons.join(',')!==(x.seasons||[]).join(',')?seaTxt(y):'';h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px">${esc(y.name)}${ys?` <span class="sg">${esc(ys)}</span>`:''}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
     return h;};
   const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of ${byQ?'Qty':'NSV'}</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th><th title="Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty)">Sell-through</th>':''}<th>NSV ASP</th>${GP2_TH()}</tr></thead>`;
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
@@ -1754,6 +1754,8 @@ function styleHtml(c,path){
   return h;
 }
 let STY_BY='nsv',STY_N=20;
+// season shown beside the style (Sumit, 2026-12-20: "ROMOLA · 3 colours · FW26"); a style in several seasons lists the biggest seller first
+const seaTxt=x=>{const a=(x&&x.seasons)||[];return a.length>2?a.slice(0,2).join(', ')+' +'+(a.length-2):a.join(', ');};
 // Season filter on the Style tab (Sumit, 2026-12-20): lists the seasons of the items sold for the other filters
 function styOn(){return !!(PAGE==='card'&&!HOME&&VIEW==='style'&&MASTER&&MASTER.map);}
 const seasonOf=m=>m?(m[8]||'(no season)'):ENGINE.UNMAPPED;
@@ -1772,8 +1774,8 @@ function dlStyles(){
     'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),'GOLY %':x.ly>0?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','POS selling':x.posN,...(STYLES.hasS?{'Stock Qty.':Math.round(x.stk||0),'Sell-through %':x.qty>0&&x.qty+(x.stk||0)>0?+(x.qty/(x.qty+(x.stk||0))*100).toFixed(1):''}:{}),'NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):'',...gpXl(x.gp,x.gpNR),'EANs sold':x.eanN});
   const lv=STYLES.hasColor?'Colour':'Style code';
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.st.map((x,i)=>({'#':i+1,Style:x.name,Brand:x.brand,Dept:x.dept,...line(x)}))),'Styles');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.sub.map(x=>({Style:x.code.split('\t')[0],[lv]:x.name,Brand:x.brand,Dept:x.dept,...line(x)}))),'Style by '+lv.toLowerCase());
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.st.map((x,i)=>({'#':i+1,Style:x.name,Season:(x.seasons||[]).join(', '),Brand:x.brand,Dept:x.dept,...line(x)}))),'Styles');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.sub.map(x=>({Style:x.code.split('\t')[0],[lv]:x.name,Season:(x.seasons||[]).join(', '),Brand:x.brand,Dept:x.dept,...line(x)}))),'Style by '+lv.toLowerCase());
   XLSX.writeFile(wb,'BCL_Style_Performance_'+STYLES.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
