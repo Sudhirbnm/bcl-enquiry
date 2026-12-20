@@ -322,7 +322,6 @@ body.inbrand .topbar,body.inbrand #asOf{display:none!important}
   <div class="fl" id="flCatRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fCatRows"></div></div>
   <div class="fl" id="flEboRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fEboRows"></div></div>
   <div class="fl" id="flEboCol" style="display:none" title="Pick one field to split the figures into columns (for example Month or Brand), with a Total at the end of each group"><label>View by · columns</label><div class="ms" id="fEboCol"></div></div>
-  <div class="fl" id="flSeason" style="display:none" title="Style tab: the seasons (Item Master SEASON) of the items that sold for the other filters"><label>Season</label><div class="ms" id="fSeason"></div></div>
   <div class="fl" id="flSumMet" style="display:none" title="Pick the figures to show"><label>Columns</label><div class="ms" id="fSumMet"></div></div>
   <div class="fl"><label>Months</label><div class="ms" id="fMonth"></div></div>
   <div class="fl" id="flParty"><label>Party</label><div class="ms" id="fParty"></div></div>
@@ -1257,7 +1256,7 @@ function saveState(){
 function msDraw(id){
   if(PEND&&PEND.ms&&PEND.ms[id]&&MS[id]){const m=MS[id],v=PEND.ms[id].filter(x=>m.vals.includes(x));delete PEND.ms[id];
     if(v.length||m.emptyAll||m.ordered)m.sel=new Set(v);}
-  const m=MS[id],el=document.getElementById(id),q=(el.querySelector('.ms-q')||{}).value||'';
+  const m=MS[id],el=document.getElementById(id);if(!el)return;const q=(el.querySelector('.ms-q')||{}).value||'';
   const wasOpen=el.classList.contains('open');
   const shown=m.vals.filter(v=>!q||v.toLowerCase().includes(q.toLowerCase()));
   const allOn=shown.length>0&&shown.every(v=>m.sel.has(v));
@@ -1385,7 +1384,6 @@ function drawBrandBar(){
   ['flLines','flStype'].forEach(id=>{document.getElementById(id).style.display=eboOn()?'':'none';});
   document.getElementById('flLvl').style.display=!HOME&&VIEW==='sum'&&!sumOn()?'':'none';
   ['flSumRows','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()||(id==='flSumMet'&&eboStoreOn())?'':'none';});
-  document.getElementById('flSeason').style.display=styOn()?'':'none';
   ['flEboRows','flEboCol'].forEach(id=>{document.getElementById(id).style.display=eboStoreOn()?'':'none';});
   document.getElementById('flCatRows').style.display=catOn()?'':'none';
   document.getElementById('flAct').style.display=!HOME&&VIEW==='sum'?'':'none';
@@ -1745,12 +1743,13 @@ function styleHtml(c,path){
     <div><button class="btn btn-sm" onclick="dlStyles()">⬇ Excel (all styles)</button></div></div>
     <div class="card-s" style="margin:6px 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span><b>Top ${N} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl}</span>
       <span style="display:inline-flex;align-items:center;gap:5px">Rank by <span class="seg small"><button class="${by==='nsv'?'active':''}" onclick="styBy('nsv')">NSV</button><button class="${byQ?'active':''}" onclick="styBy('qty')">Qty</button>${hasS?`<button class="${by==='st'?'active':''}" onclick="styBy('st')">Sell-through</button>`:''}</span></span>
+      <span class="fl" style="flex-direction:row;align-items:center;gap:5px" title="The seasons (Item Master SEASON) of the items that sold for the other filters">Season <div class="ms" id="fSeason"></div></span>
       <label style="display:inline-flex;align-items:center;gap:5px">Show top <select class="plain" onchange="styN(this.value)">${[10,20,30,50,100].map(n=>`<option value="${n}"${n===STY_N?' selected':''}>${n}</option>`).join('')}</select></label></div>
     <div class="tw" data-nosort><table class="rep">${th(true)}<tbody>${top.map((x,i)=>row(x,i+1,true)).join('')}</tbody></table></div>`;
   if(bot.length)h+=`<div class="card-s" style="margin:12px 0 4px"><b>Bottom ${bot.length} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl} (styles with a sale; lowest first)</div>
     <div class="tw" data-nosort><table class="rep">${th(false)}<tbody>${bot.map((x,i)=>row(x,rk.length-i,false)).join('')}</tbody></table></div>`;
   const dead=st.filter(x=>!(x.nsv>0)&&x.ly>0).length,idle=hasS?st.filter(x=>!(x.nsv>0)&&x.stk>0):[],idleQ=idle.reduce((a,x)=>a+x.stk,0);
-  h+=`<p class="note" style="margin-top:8px">${dead?dead.toLocaleString('en-IN')+' styles sold last year (same days) but have no sale now. ':''}${hasS?'Stock Qty = current stock (latest stock file)'+(c.ltl?' in the '+c.ltl+' stores':'')+'. ':''}${idle.length?idle.length.toLocaleString('en-IN')+' styles hold '+fQ(idleQ)+' pcs of stock with no sale in the period. ':''}${hasS?'Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty), for the months and stores picked; ranked by sell-through, the % and Cum. % columns are of NSV. ':''}${STOCK?'':'Stock position by style will be added once the stock file is connected. '}Season filter: only the seasons of items that sold for the other filters. The Excel download has every style and every ${hasColor?'colour':'style code'} with LY figures.</p></div>`;
+  h+=`<p class="note" style="margin-top:8px">${dead?dead.toLocaleString('en-IN')+' styles sold last year (same days) but have no sale now. ':''}${hasS?'Stock Qty = current stock (latest stock file)'+(c.ltl?' in the '+c.ltl+' stores':'')+'. ':''}${idle.length?idle.length.toLocaleString('en-IN')+' styles hold '+fQ(idleQ)+' pcs of stock with no sale in the period. ':''}${hasS?'Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty), for the months and stores picked; ranked by sell-through, the % and Cum. % columns are of NSV. ':''}${STOCK?'':'Stock position by style will be added once the stock file is connected. '}Season (beside Rank by): only the seasons of items that sold for the other filters. The Excel download has every style and every ${hasColor?'colour':'style code'} with LY figures.</p></div>`;
   return h;
 }
 let STY_BY='nsv',STY_N=20;
@@ -2011,7 +2010,7 @@ function renderView(c){
   else if(VIEW==='wk')h=weeklyHtml(c,path)||msg('No weekly data','The billing file for FY '+esc(FY)+' has no dates.');
   else if(VIEW==='eoss')h=eossHtml(c,path)||msg('No EOSS sale','Nothing sold in '+esc(path)+' in December or January for these filters.');
   else if(VIEW==='yoy')h=yoyHtml(c,path)||msg('No sale for these filters','Nothing sold in '+esc(path)+' for these filters in any year.');
-  document.getElementById('view').innerHTML=h;notesDown();
+  document.getElementById('view').innerHTML=h;notesDown();if(MS.fSeason&&document.getElementById('fSeason'))msDraw('fSeason');
 }
 
 /* ── EBO STORES (Sumit, 2026-12-20): a page of its own, like a brand, for party EBO (all brands) ──
