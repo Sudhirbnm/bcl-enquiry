@@ -107,50 +107,32 @@ const EXTRA_IMAGES = [
   "https://cdn.shopify.com/s/files/1/0642/9927/0400/files/8903496304336_1_4d63e648-ba81-49a1-b42c-d1b325b07739.jpg"
  ]
 ];
+// Shops read live; Shopify variant SKU = EAN. The brand's own Indian site comes first, so its picture wins (Sumit, 2026-12-20:
+// JC pictures from juicycouture.in, Off-White from off---white.in); bagline.com covers the other brands.
+const SHOPS = ['https://juicycouture.in', 'https://www.off---white.in', 'https://www.bagline.com'];
 function bagline() {
   const rows = [], seen = {};
-  for (let start = 1; start < 200; start += 10) {
-    const reqs = [];
-    for (let pg = start; pg < start + 10; pg++) reqs.push({ url: 'https://www.bagline.com/products.json?limit=250&page=' + pg, muteHttpExceptions: true });
-    const res = UrlFetchApp.fetchAll(reqs);
-    let empty = false;
-    res.forEach(r => {
-      if (r.getResponseCode() !== 200) { empty = true; return; }
-      const ps = JSON.parse(r.getContentText()).products || [];
-      if (!ps.length) empty = true;
-      ps.forEach(p => {
-        const i0 = p.images && p.images[0] && p.images[0].src;
-        (p.variants || []).forEach(v => {
-          const sku = String(v.sku || '').trim(), im = (v.featured_image && v.featured_image.src) || i0;
-          if (sku && im && !seen[sku]) { seen[sku] = 1; rows.push([sku, String(im).split('?')[0]]); }
+  SHOPS.forEach(site => {
+    try {
+      for (let start = 1; start < 200; start += 10) {
+        const reqs = [];
+        for (let pg = start; pg < start + 10; pg++) reqs.push({ url: site + '/products.json?limit=250&page=' + pg, muteHttpExceptions: true });
+        let empty = false;
+        UrlFetchApp.fetchAll(reqs).forEach(r => {
+          if (r.getResponseCode() !== 200) { empty = true; return; }
+          const ps = JSON.parse(r.getContentText()).products || [];
+          if (!ps.length) empty = true;
+          ps.forEach(p => {
+            const i0 = p.images && p.images[0] && p.images[0].src;
+            (p.variants || []).forEach(v => {
+              const sku = String(v.sku || '').trim(), im = (v.featured_image && v.featured_image.src) || i0;
+              if (sku && im && !seen[sku]) { seen[sku] = 1; rows.push([sku, String(im).split('?')[0]]); }
+            });
+          });
         });
-      });
-    });
-    if (empty) break;
-  }
-  return { status: 'ok', rows: rows, extra: EXTRA_IMAGES, codes: ukCodes(), fetchedAt: new Date().toISOString() };
-}
-// Juicy Couture apparel pictures from juicycouture.co.uk: [Style ID e.g. JCWBJ226319-755, picture]; the report matches the
-// Item Master STYLE CODE (same JC style number + colour number) (Sumit, 2026-12-20)
-function ukCodes() {
-  const out = [];
-  try {
-    for (let start = 1; start < 60; start += 10) {
-      const reqs = [];
-      for (let pg = start; pg < start + 10; pg++) reqs.push({ url: 'https://www.juicycouture.co.uk/products.json?limit=250&page=' + pg, muteHttpExceptions: true });
-      let empty = false;
-      UrlFetchApp.fetchAll(reqs).forEach(r => {
-        if (r.getResponseCode() !== 200) { empty = true; return; }
-        const ps = JSON.parse(r.getContentText()).products || [];
-        if (!ps.length) empty = true;
-        ps.forEach(p => {
-          const m = String(p.body_html || '').match(/Style ID:\s*([A-Z0-9-]+)/i) || String(p.handle || '').match(/(jc[a-z]{3,4}\d{3,6}[a-z]?-\d+)$/i);
-          const im = p.images && p.images[0] && p.images[0].src;
-          if (m && im) out.push([m[1].toUpperCase(), String(im).split('?')[0]]);
-        });
-      });
-      if (empty) break;
-    }
-  } catch (e) {}
-  return out;
+        if (empty) break;
+      }
+    } catch (e) {}
+  });
+  return { status: 'ok', rows: rows, extra: EXTRA_IMAGES, fetchedAt: new Date().toISOString() };
 }
