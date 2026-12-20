@@ -333,6 +333,7 @@ td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
   <div class="fl" id="flEboCol" style="display:none" title="Pick one field to split the figures into columns (for example Month or Brand), with a Total at the end of each group"><label>View by · columns</label><div class="ms" id="fEboCol"></div></div>
   <div class="fl" id="flSumMet" style="display:none" title="Pick the figures to show"><label>Columns</label><div class="ms" id="fSumMet"></div></div>
   <div class="fl"><label>Months</label><div class="ms" id="fMonth"></div></div>
+  <div class="fl" id="flWeek" title="FY weeks as in the Weekly review: Week 1 = 1 Apr to the first Sunday, then Monday to Sunday. Last year = the same week numbers; a running week is compared on the same weekdays."><label>Weeks</label><div class="ms" id="fWeek"></div></div>
   <div class="fl" id="flParty"><label>Party</label><div class="ms" id="fParty"></div></div>
   <div class="fl" id="flBrand"><label>Brand</label><div class="ms" id="fBrand"></div></div>
   <div class="fl"><label>Dept</label><div class="ms" id="fDept"></div></div>
@@ -687,8 +688,8 @@ const ENGINE=(function(){
     };
     for(const s of sum){
       const [party,ean,mi,qty,nsv,loc,dom]=s;const pk=party+'\t'+(loc||'');
-      if(!inM(opt,mi))continue;
-      if(opt.cutMain&&opt.cut&&(mi>opt.cut.mi||(mi===opt.cut.mi&&(dom||1)>opt.cut.dom)))continue;   // Closed view runs on LY rows
+      if(!inM(opt,mi,dom,!!opt.cutMain))continue;
+      if(opt.cutMain&&opt.cut&&!opt.days&&(mi>opt.cut.mi||(mi===opt.cut.mi&&(dom||1)>opt.cut.dom)))continue;   // Closed view runs on LY rows
       const m=mp[ean];
       const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED,mrp=m?m[2]:0;
       const ok=only?(only.byBrand?pk+'\t'+brand+'\t'+dept:pk):null;   // stores are classed per POS × Brand × Dept
@@ -708,7 +709,7 @@ const ENGINE=(function(){
       const cut=opt.cut||{mi:11,dom:31};
       for(const r of opt.ly){
         const [party,ean,mi,qty,nsv,loc,dom]=r;
-        if(!inM(opt,mi)||mi>cut.mi||(mi===cut.mi&&(dom||1)>cut.dom))continue;
+        if(!inM(opt,mi,dom,true)||(!opt.days&&(mi>cut.mi||(mi===cut.mi&&(dom||1)>cut.dom))))continue;
         const m=mp[ean];const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
         if(opt.keep&&!opt.keep(party,brand,dept,m))continue;
         const pk=party+'\t'+(loc||''),ok=only?(only.byBrand?pk+'\t'+brand+'\t'+dept:pk):null;
@@ -768,21 +769,23 @@ const ENGINE=(function(){
   // opt: {brand, from, to (FY month idx), cut:{mi,dom} = last sale day of this year, keep(party,brand,dept)}
   // Both years use the same window: months from..to, and in the latest month only days up to cut.dom.
   // months: opt.months (Set of FY month indexes) when months were picked one by one, else the from..to range
-  function inM(o,mi){return o.months?o.months.has(mi):(mi>=o.from&&mi<=o.to);}
+  // o.days / o.daysLY (Weeks filter, Sumit 2026-12-20): Sets of mi*32+day; when set, only those days count and the
+  // same-days cut is not used (the weeks carry their own same-weekday rule)
+  function inM(o,mi,dom,isLY){if(o.days){const D=isLY?o.daysLY:o.days;return!!D&&D.has(mi*32+(dom||1));}return o.months?o.months.has(mi):(mi>=o.from&&mi<=o.to);}
   function cutOf(t){return t==null?{mi:11,dom:31}:{mi:fyMonthIdx(t),dom:new Date(t).getUTCDate()};}
   function prevFY(fy){const m=String(fy).match(/^(\d{2})-(\d{2})$/);if(!m)return null;const p=n=>String((+n+99)%100).padStart(2,'0');return p(m[1])+'-'+p(m[2]);}
   function analyse(cy,ly,master,opt){
     const mp=(master&&master.map)||{},cut=opt.cut||{mi:11,dom:31};
-    const to=Math.min(opt.to,cut.mi),from=opt.from;
+    const to=opt.days?opt.to:Math.min(opt.to,cut.mi),from=opt.from;
     const mk=()=>({qty:0,nsv:0,mrp:0,nsvM:0,posQ:new Map()});
     const side=()=>({tot:mk(),mtd:mk(),party:new Map(),dept:new Map(),month:new Array(12).fill(0)});
     const out={cy:side(),ly:ly?side():null,from,to,cut,hasLY:!!ly};
     const add=(n,q,v,mrpV,pk,g)=>{n.qty+=q;n.nsv+=v;if(mrpV>0){n.mrp+=mrpV;n.nsvM+=v;}n.posQ.set(pk,(n.posQ.get(pk)||0)+q);if(g){n.gp=(n.gp||0)+g[0];n.gpNR=(n.gpNR||0)+g[1];}};
-    const run=(sum,S)=>{
+    const run=(sum,S,isLY)=>{
       for(const r of sum){
         const mi=r[2],dom=r[6]||1;
-        if(mi>to||!inM(opt,mi))continue;
-        if(mi===cut.mi&&dom>cut.dom)continue;
+        if(mi>to||!inM(opt,mi,dom,isLY))continue;
+        if(!opt.days&&mi===cut.mi&&dom>cut.dom)continue;
         const m=mp[r[1]];const brand=m?(m[0]||'—'):UNMAPPED;if(brand!==opt.brand)continue;
         const dept=m?(m[1]||'—'):UNMAPPED;
         if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
@@ -795,14 +798,14 @@ const ENGINE=(function(){
         S.month[mi]+=v;
       }
     };
-    run(cy,out.cy);if(ly)run(ly,out.ly);
+    run(cy,out.cy,false);if(ly)run(ly,out.ly,true);
     const act=n=>{const s=new Set();n.posQ.forEach((q,k)=>{if(q>0)s.add(k);});return s;};
     const fin=n=>{n.posSet=act(n);n.pos=n.posSet.size;};
     [out.cy,out.ly].forEach(S=>{if(!S)return;fin(S.tot);fin(S.mtd);S.party.forEach(fin);S.dept.forEach(fin);});
     // like-for-like: POS that sold the brand in both years
     if(ly){
       const both=[...out.cy.tot.posSet].filter(k=>out.ly.tot.posSet.has(k));
-      const sumOf=(sum,set,cyYear)=>{let v=0;for(const r of sum){const mi=r[2],dom=r[6]||1;if(mi>to||!inM(opt,mi)||(mi===cut.mi&&dom>cut.dom))continue;
+      const sumOf=(sum,set,cyYear)=>{let v=0;for(const r of sum){const mi=r[2],dom=r[6]||1;if(mi>to||!inM(opt,mi,dom,sum===ly)||(!opt.days&&mi===cut.mi&&dom>cut.dom))continue;
         const m=mp[r[1]];if((m?(m[0]||'—'):UNMAPPED)!==opt.brand)continue;if(opt.keep&&!opt.keep(r[0],opt.brand,m?(m[1]||'—'):UNMAPPED,m))continue;
         if(set.has(r[0]+'\t'+(r[5]||'')))v+=r[4];}return v;};
       const B=new Set(both);
@@ -888,7 +891,7 @@ const ENGINE=(function(){
   function styles(cy,ly,master,opt){
     const mp=(master&&master.map)||{},cut=opt.cut||{mi:11,dom:31},only=opt.only||null,S=new Map();
     const run=(sum,isLY)=>{for(const r of sum){const mi=r[2];
-      if(!inM(opt,mi)||(!cut.monthOnly&&mi>cut.mi)||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+      if(!inM(opt,mi,r[6],isLY)||(!opt.days&&((!cut.monthOnly&&mi>cut.mi)||(mi===cut.mi&&(r[6]||1)>cut.dom))))continue;
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
       if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
       const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
@@ -919,7 +922,7 @@ const ENGINE=(function(){
     const line=(pk,brand,dept)=>{let L=S.get(pk);if(!L){L=new Map();S.set(pk,L);}const k=brand+'\t'+dept;let x=L.get(k);
       if(!x){const z=()=>new Array(12).fill(0);x={brand,dept,cy:z(),ly:z(),q:z(),lq:z(),gp:z(),nr:z(),stk:0};L.set(k,x);}return x;};
     const run=(sum,isLY)=>{for(const r of sum){if(r[0]!==opt.party)continue;const mi=r[2];
-      if(mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+      if(opt.days?!inM(opt,mi,r[6],isLY):(mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom)))continue;
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
       if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
       const x=line(r[0]+'\t'+(r[5]||''),brand,dept);
@@ -1327,7 +1330,34 @@ function toggleRow(k){TGL.has(k)?TGL.delete(k):TGL.add(k);render();}
 // Stores: any mix of LTL / New / Closed; none or all three = Overall
 function baseModes(){const m=MS.fBase;if(!m)return['LTL'];const v=m.vals.filter(x=>m.sel.has(x));return v.length===m.vals.length||!v.length?[]:v;}
 // Months: picked one by one; none or all = the whole year
+/* Weeks filter (Sumit, 2026-12-20): Week 1, 2, 3 … of the FY on the Weekly review calendar, listed for the months picked.
+   Picking weeks narrows every tab (except Weekly review and EOSS, which have their own week picker) to those days; last year
+   = the same week numbers in last year's calendar, and a week still running is compared on the same weekdays (Mon to today). */
+function wkPicked(){const m=MS.fWeek;if(HOME||!m||!m.sel.size||m.sel.size===m.vals.length||!wkOn())return null;return[...m.sel].map(v=>+String(v).replace(/\D/g,'')).sort((a,b)=>a-b);}
+function wkOn(){return !(PAGE==='card'&&!HOME&&(VIEW==='wk'||VIEW==='eoss'));}
+function wkDaySet(fy,weeks){
+  const K=wkCal(fy),KC=wkCal(FY);if(!K||!KC||UPTO[FY]==null)return null;
+  const last=KC.idxOf(UPTO[FY]),latest=KC.wkOf(last),run=KC.end(latest)>last,cutDow=run?KC.dow(last):6,S=new Set();
+  weeks.forEach(w=>{if(w>K.weeks)return;const a=K.start(w);let b=K.end(w);
+    if(fy===FY)b=Math.min(b,last);else if(w===latest&&run)while(b>a&&K.dow(b)>cutDow)b--;
+    for(let i=a;i<=b;i++){const d=K.date(i);S.add(((d.getUTCMonth()+9)%12)*32+d.getUTCDate());}});
+  return S;
+}
+function wkFilterBar(){
+  const K=wkCal(FY);if(!K||UPTO[FY]==null)return;const last=K.idxOf(UPTO[FY]),latest=K.wkOf(last),mm=MS.fMonth,M=ENGINE.FY_MONTHS;
+  const allM=!mm||!mm.sel.size||mm.sel.size===M.length,mOk=i=>{if(allM)return true;let mi=0;while(mi<11&&K.mStart[mi+1]<=i)mi++;return mm.sel.has(M[mi]);};
+  const vals=[],note={};for(let w=1;w<=latest;w++){const a=K.start(w),b=Math.min(K.end(w),last);let hit=false;for(let i=a;i<=b&&!hit;i++)hit=mOk(i);
+    if(hit){const v='Week '+w;vals.push(v);note[v]=wkLbl(K,a,b);}}
+  const old=MS.fWeek,key=FY+'\t'+vals.join('|');if(old&&old.key===key){old.note=note;msDraw('fWeek');return;}
+  const part=old&&old.sel.size&&old.sel.size<old.vals.length;let sel=part?new Set(vals.filter(v=>old.sel.has(v))):new Set(vals);if(!sel.size)sel=new Set(vals);
+  MS.fWeek={vals,sel,emptyAll:true,note,key,labelFn:()=>{const w=wkPicked();if(!w)return'All';return w.length===1?'Week '+w[0]:w.every((x,i)=>!i||x===w[i-1]+1)?'Week '+w[0]+'–'+w[w.length-1]:w.length+' weeks';}};msDraw('fWeek');
+}
 function monthSel(){
+  const W=wkPicked();
+  if(W){const days=wkDaySet(FY,W),daysLY=wkDaySet(lyFY(),W),ms=new Set([...days].map(k=>Math.floor(k/32))),ix=[...ms].sort((a,b)=>a-b);
+    const run=W.every((x,i)=>!i||x===W[i-1]+1),K=wkCal(FY),last=K.idxOf(UPTO[FY]);
+    return{months:ms,from:ix[0],to:ix[ix.length-1],days,daysLY,weeks:W,
+      label:(run?(W.length===1?'Week '+W[0]:'Week '+W[0]+'–'+W[W.length-1]):'Weeks '+W.join(', '))+' ('+wkLbl(K,K.start(W[0]),Math.min(K.end(W[W.length-1]),last))+')'};}
   const m=MS.fMonth,M=ENGINE.FY_MONTHS,all=!m||!m.sel.size||m.sel.size===M.length;
   const idx=all?M.map((x,i)=>i):M.map((x,i)=>m.sel.has(x)?i:-1).filter(i=>i>=0);
   const run=idx.every((v,i)=>!i||v===idx[i-1]+1);
@@ -1377,7 +1407,7 @@ function homeFY(list){const c=curFY();return list.includes(c)?c:list.slice().sor
 function brandDefaults(){if(MS.fBase){MS.fBase.sel=new Set(['LTL']);msDraw('fBase');}YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;}
 function homeDefaults(){
   YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;
-  if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);
+  if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);delete MS.fWeek;
   if(MS.fBase)MS.fBase.sel=new Set(MS.fBase.vals);   // cards: overall sale, every store (Sumit, 2026-12-10)
   ['fParty','fDept','fCat','fDisc','fBrand','fStype'].forEach(id=>{delete MS[id];});if(MS.fLines)MS.fLines.sel=new Set(MS.fLines.vals);SCOPE_KEY=null;
   const fys=[...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))];
@@ -1421,6 +1451,7 @@ function drawBrandBar(){
   document.getElementById('flParty').style.display=EBO?'none':'';
   ['flLines','flStype'].forEach(id=>{document.getElementById(id).style.display=eboOn()?'':'none';});
   document.getElementById('flLvl').style.display=!HOME&&VIEW==='sum'&&!sumOn()?'':'none';
+  document.getElementById('flWeek').style.display=wkOn()&&!(HOME&&PAGE==='card')?'':'none';
   ['flSumRows','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()||(id==='flSumMet'&&eboStoreOn())?'':'none';});
   ['flEboRows','flEboCol'].forEach(id=>{document.getElementById(id).style.display=eboStoreOn()?'':'none';});
   document.getElementById('flCatRows').style.display=catOn()?'':'none';
@@ -1472,7 +1503,7 @@ const GP_TH=()=>'<th title="GP = Net Realisation − COGS, COGS = Sale Qty × GR
 const gpCells=n=>`<td class="${n.gp<0?'down':''}">${n.gpNR?fL(n.gp)+(n.nsvC<n.nsv-1e-9?'<span class="sg" title="Part of this NSV has no purchase cost">*</span>':''):'–'}</td><td class="${n.gp<0?'down':''}">${fP(gpPct(n))}</td>`;
 let ONLY=null;
 function compute(){
-  const {from:f,to:t,months}=monthSel();
+  const {from:f,to:t,months,days,daysLY}=monthSel();
   const ly=SUM[lyFY()],cut=ENGINE.cutOf(UPTO[FY]),modes=baseModes();
   let only=null;
   if(modes.length&&ly){
@@ -1486,11 +1517,11 @@ function compute(){
   EBOX=EBO&&!HOME?eboData():null;
   if(EBOX&&eboOn()){only=EBOX.only;ONLY=only;
     const lyN=modes.includes('Closed')||!!(EBOX.lm&&(EBOX.lm.has('Closed')||EBOX.lm.has('None')));
-    const c=ENGINE.card(SUM[FY],MASTER,STOCK,{...eboDimOpt(),from:f,to:t,months,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:lyN,ltlFrom:only.from});
+    const c=ENGINE.card(SUM[FY],MASTER,STOCK,{...eboDimOpt(),from:f,to:t,months,days,daysLY,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:lyN,ltlFrom:only.from});
     c.ltl=modes.join(' + ');return c;}
   ONLY=only;
   // Closed view: this year's sale (until they stopped) next to last year's on the same days, incl. stores that sold only last year
-  const c=ENGINE.card(SUM[FY],MASTER,only&&!stkPos()?null:STOCK,{...sumDimOpt(),from:f,to:t,months,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:!!only&&modes.includes('Closed'),ltlFrom:only&&modes.includes('LTL')?only.from:null});
+  const c=ENGINE.card(SUM[FY],MASTER,only&&!stkPos()?null:STOCK,{...sumDimOpt(),from:f,to:t,months,days,daysLY,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:!!only&&modes.includes('Closed'),ltlFrom:only&&modes.includes('LTL')?only.from:null});
   c.ltl=only?modes.join(' + '):'';return c;
 }
 // stock joined per POS (the stock file has PARTY + Location): stock then follows the LTL / New / Closed store sets too
@@ -1507,7 +1538,11 @@ function keepFn(){
 /* ── the dates each year covers (this year vs last year), shown under the title of every tab that compares with LY ── */
 function cmpDates(lyOnly){
   const t=UPTO[FY],m=String(FY).match(/^(\d{2})-(\d{2})$/);if(t==null||!m)return null;
-  const {from,to,months}=monthSel(),cut=ENGINE.cutOf(t),end=Math.min(to,cut.mi);if(from>cut.mi)return null;
+  const ms=monthSel();if(ms.days){const r=fy=>{const K=wkCal(fy),S=fy===FY?ms.days:ms.daysLY;if(!K||!S||!S.size)return'–';
+      const ix=[...S].map(k=>{const mi=Math.floor(k/32);return K.mStart[mi]+(k-mi*32)-1;}).sort((a,b)=>a-b),y=i=>' '+K.date(i).getUTCFullYear();
+      return wkLbl(K,ix[0],ix[ix.length-1])+y(ix[ix.length-1]);};
+    return{cy:r(FY)+' ('+ms.label.replace(/ \(.*$/,'')+')',ly:r(lyFY())+' (same weeks)'};}
+  const {from,to,months}=ms,cut=ENGINE.cutOf(t),end=Math.min(to,cut.mi);if(from>cut.mi)return null;
   const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],y0=2000+(+m[1]);
   const cal=mi=>(mi+3)%12,yr=(mi,b)=>y0-b+(mi>=9?1:0),dim=(mi,b)=>new Date(Date.UTC(yr(mi,b),cal(mi)+1,0)).getUTCDate();
   const one=b=>{const ys=yr(from,b),ye=yr(end,b),de=end===cut.mi?Math.min(cut.dom,dim(end,b)):dim(end,b);
@@ -1665,7 +1700,7 @@ function stMsg(t){const n=document.getElementById('stNote');if(n){n.style.color=
 /* ── RENDER ── */
 function render(){
   if(!SUM[FY])return;
-  scopeFilters();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();
+  scopeFilters();wkFilterBar();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();
   const c=compute();LAST=c;POSREG=[];saveState();
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
@@ -1751,16 +1786,16 @@ let STYLES=null;
 // (Item Master COLOR; without a colour column, the style codes under that style)
 function styleHtml(c,path){
   if(c.closed||!MASTER||!MASTER.map)return'';
-  const {from,to,months}=monthSel(),ly=c.hasLY?SUM[lyFY()]:null;
+  const {from,to,months,days,daysLY}=monthSel(),ly=c.hasLY?SUM[lyFY()]:null;
   const hasColor=Object.values(MASTER.map).some(m=>m[7]);
-  styFilterBar({from,to,months,cut:ENGINE.cutOf(UPTO[FY]),only:ONLY});
-  const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:styKeep(),only:ONLY,...gpOpt(),...stkOpt()},hasS=!!STOCK&&(stkPos()||!c.ltl);
+  styFilterBar({from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),only:ONLY});
+  const o={from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),keep:styKeep(),only:ONLY,...gpOpt(),...stkOpt()},hasS=!!STOCK&&(stkPos()||!c.ltl);
   const sty=m=>m?((m[4]||m[3]||'(no style)').trim().toUpperCase()):ENGINE.UNMAPPED;
   const st=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m);return[k,k];}});
   const sub=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m),v=m?(hasColor?(m[7]||'(no colour)'):(m[3]||'(no style code)')):'';return[k+'\t'+v,v];}});
   const kids=new Map();sub.forEach(x=>{const k=x.code.split('\t')[0];if(!kids.has(k))kids.set(k,[]);kids.get(k).push(x);});
   const subK=m=>{const k=sty(m),v=m?(hasColor?(m[7]||'(no colour)'):(m[3]||'(no style code)')):'';return k+'\t'+v;};
-  const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,sub,path,hasColor,hasS,sty,subK,o:{from,to,months,cut:o.cut,only:ONLY},c};
+  const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,sub,path,hasColor,hasS,sty,subK,o:{from,to,months,days,cut:o.cut,only:ONLY},c};
   if(!sold.length&&!st.length&&!msPicked('fSeason'))return'';
   if(sold.length&&!sold.some(x=>x.code!=='(NO STYLE)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE NAME / STYLE CODE column, so styles can’t be shown.</p></div>`;
   let cum=0,n80=0;sold.forEach(x=>{cum+=x.nsv;x.cum=tot?cum/tot:0;if(x.cum-x.nsv/tot<0.8)n80++;});
@@ -1865,7 +1900,7 @@ function styStores(code){
   const X=STYLES;if(!X)return;const isSub=code.includes('\t'),kf=isSub?X.subK:X.sty,o=X.o,cut=o.cut||{mi:11,dom:31},mp=MASTER.map,k0=keepFn(),k1=styKeep(),only=o.only;
   const inM=mi=>!(o.months?!o.months.has(mi):(o.from!=null&&(mi<o.from||mi>o.to)));
   const P=new Map(),scope=new Map(),get=pk=>{let r=P.get(pk);if(!r){r={q:0,v:0,mo:new Set(),gp:0,nr:0,sq:0};P.set(pk,r);}return r;};
-  for(const r of SUM[FY]){const mi=r[2];if(!inM(mi)||(!cut.monthOnly&&mi>cut.mi)||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+  for(const r of SUM[FY]){const mi=r[2];if(o.days?!o.days.has(mi*32+(r[6]||1)):(!inM(mi)||(!cut.monthOnly&&mi>cut.mi)||(mi===cut.mi&&(r[6]||1)>cut.dom)))continue;
     const m=mp[r[1]],brand=m?(m[0]||'—'):ENGINE.UNMAPPED,dept=m?(m[1]||'—'):ENGINE.UNMAPPED,pk=r[0]+'\t'+(r[5]||'');
     if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
     if(k0&&!k0(r[0],brand,dept,m))continue;scope.set(pk,(scope.get(pk)||0)+r[3]);
@@ -1916,8 +1951,8 @@ function catSel(){
 function catAll(on){TGL=new Set([...TGL].filter(k=>!k.startsWith('cat\t')));if(on&&CATS)CATS.keys.forEach(k=>TGL.add(k));render();}
 function catHtml(c,path){
   if(c.closed||!MASTER||!MASTER.map)return'';
-  const {from,to,months}=monthSel();
-  const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY,...gpOpt(),...stkOpt()},ly=c.hasLY?SUM[lyFY()]:null;
+  const {from,to,months,days,daysLY}=monthSel();
+  const o={from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY,...gpOpt(),...stkOpt()},ly=c.hasLY?SUM[lyFY()]:null;
   const ids=catSel(),F=dimFns(ids),T=F.map(x=>x[0]),val=(f,m,r)=>{const v=f(m,r);return v==null||v===''?'(blank)':String(v);};
   // one pass per level: the key of a row is its values down to that level
   const lv=F.map((x,d)=>ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:(m,r)=>{const p=F.slice(0,d+1).map(f=>val(f[1],m,r));return[p.join(CAT_SEP),p[d]];}}).filter(x=>x.nsv||x.ly||x.stk));
@@ -2193,7 +2228,7 @@ function eboData(){
   const cls=(S,k)=>S.ltl.has(k)?'LTL':S.new.has(k)?'New':S.closed.has(k)?'Closed':'None';
   const fromOf=(S,k)=>S.ltl.has(k)&&S.ltl.from?S.ltl.from.get(k)||0:0;
   const inW=mi=>ms.months?ms.months.has(mi):mi>=ms.from&&mi<=ms.to;
-  const lines=ENGINE.eboLines(cyE,lyE,MASTER,STOCK,{party:EBO_PARTY,keep,cut,...gpOpt()});
+  const lines=ENGINE.eboLines(cyE,lyE,MASTER,STOCK,{party:EBO_PARTY,keep,cut,days:ms.days,daysLY:ms.daysLY,...gpOpt()});
   const M=ENGINE.FY_MONTHS,stores=[];
   lines.forEach((L,pk)=>{
     const loc=pk.slice(pk.indexOf('\t')+1),s={pk,loc,info:(LOCM&&LOCM.pos&&LOCM.pos[pk])||{},type:eboType(loc),cls:cls(SS,pk),from:fromOf(SS,pk),lines:[]};
@@ -2488,7 +2523,8 @@ function yoyHtml(c,path){
   const onlyOf=fy=>{if(!modes.length)return null;const ly=SUM[ENGINE.prevFY(fy)],cf=fy===cutFY?ENGINE.cutOf(UPTO[fy]):{mi:11,dom:31},s=new Set();
     modes.forEach(md=>ENGINE.ltlStores(SUM[fy],ly,{from,to,months,cut:cf,mode:md.toLowerCase(),fy,lastT:UPTO[fy],posStatus:posStat(fy),master:MASTER,keep:o.keep}).forEach(k=>s.add(k)));
     s.byBrand=!!(MASTER&&MASTER.map);return s;};
-  const leaf={};ys.forEach(fy=>{leaf[fy]=ENGINE.styles(SUM[fy],null,MASTER,{...o,only:onlyOf(fy),keyOf:(m,r)=>[dimDefs.map(d=>d[1](m,r)).join(SEP),'']});});
+  const WY=wkPicked();
+  const leaf={};ys.forEach(fy=>{leaf[fy]=ENGINE.styles(SUM[fy],null,MASTER,{...o,...(WY?{days:wkDaySet(fy,WY)}:{}),only:onlyOf(fy),keyOf:(m,r)=>[dimDefs.map(d=>d[1](m,r)).join(SEP),'']});});
   // years with no sale for these filters (e.g. before a brand started) are left out
   const empty=ys.filter(fy=>!leaf[fy].some(x=>x.qty||x.nsv));ys=ys.filter(fy=>!empty.includes(fy));if(!ys.length)return'';
   // clubbed rows (main level only): summed line by line, so Discount %, GP %, ASP and cost factor come from the summed bases
