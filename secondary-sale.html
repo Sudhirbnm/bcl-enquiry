@@ -1791,7 +1791,7 @@ let BAGLINE=null,BLMAP=null;
 async function loadBagline(fresh){
   try{
     let d=fresh?null:await cacheGet(CACHE_VER+'bagline');
-    if(!d||Date.now()-(d.savedAt||0)>7*864e5){const j=await relay({action:'bagline'});d={rows:j.rows||[],extra:j.extra||[],savedAt:Date.now()};await cachePut(CACHE_VER+'bagline',d);}
+    if(!d||!d.codes||Date.now()-(d.savedAt||0)>7*864e5){const j=await relay({action:'bagline'});d={rows:j.rows||[],extra:j.extra||[],codes:j.codes||[],savedAt:Date.now()};await cachePut(CACHE_VER+'bagline',d);}
     BAGLINE=d;BLMAP=null;if(styOn())render();
   }catch(e){console.error('bagline pictures',e);}
 }
@@ -1800,10 +1800,47 @@ function blMap(){
   const c={},st={},u={};for(const [e,url] of BAGLINE.rows)u[e]=url;
   for(const e in u){const m=MASTER.map[e];if(!m)continue;const sk=IMG_K(m[0])+'\t'+IMG_K(m[4]||m[3]),ck=sk+'\t'+IMG_K(m[7]);
     if(!c[ck])c[ck]=u[e];if(!st[sk])st[sk]=u[e];}
+  // Juicy Couture apparel: juicycouture.co.uk "Style ID" (JC style number + colour number) vs the Item Master STYLE CODE
+  const uk={};for(const [id,url] of BAGLINE.codes||[]){const k=jcKey(id);if(!k)continue;if(!uk[k[0]+'-'+k[1]])uk[k[0]+'-'+k[1]]=url;if(!uk[k[0]])uk[k[0]]=url;}
+  for(const e in MASTER.map){const m=MASTER.map[e];if(IMG_K(m[0])!=='JUICY COUTURE')continue;const k=jcKey(m[3]);if(!k)continue;
+    const sk=IMG_K(m[0])+'\t'+IMG_K(m[4]||m[3]),ck=sk+'\t'+IMG_K(m[7]),uc=k[1]&&uk[k[0]+'-'+k[1]],us=uk[k[0]];
+    if(uc&&!c[ck])c[ck]=uc;if((uc||us)&&!st[sk])st[sk]=uc||us;}
   for(const [b,sy,co,url] of BAGLINE.extra||[]){const sk=IMG_K(b)+'\t'+IMG_K(sy);if(co&&!c[sk+'\t'+IMG_K(co)])c[sk+'\t'+IMG_K(co)]=url;if(!st[sk])st[sk]=url;}
   return BLMAP={c,s:st};
 }
+// JC style number (+ optional letter) and colour number, e.g. JCWBJ126309-379-XS → [JCWBJ126309, 379]; JCDIJ126960A1096S → [JCDIJ126960A, 1096]
+function jcKey(code){const m=String(code||'').toUpperCase().match(/(JC[A-Z]{3,4}\d{6}[A-Z]?)-?(\d{2,4})?/);return m?[m[1],m[2]?String(+m[2]):'']:null;}
+// Off-White: pictures on off---white.com are named STYLE_COLOURCODE_0.jpg. The colour code comes from the Item Master style
+// (20-character codes end in it) or the colour name ("1000 WHITE"); otherwise the usual codes are tried. Each picture is
+// checked once in the background and remembered in this browser for 7 days; a row gets the 📷 only when a picture exists.
+const OW_B='https://www.off---white.com/dw/image/v2/BGDG_PRD/on/demandware.static/-/Sites-51/default/images/zoom/';
+const OW_TOP=['1001','0001','1000','0110','2050','0410','2070','1010','3032','0009','6083','4001'];
+let OWI=null,OWQ=new Map(),OW_RUN=false;
+function owCands(style,colour){
+  const s=IMG_K(style).replace(/\s/g,''),c=IMG_K(colour),L=[],add=(b,t)=>{const u=OW_B+b+'_'+t+'_0.jpg?sw=480';if(!L.includes(u))L.push(u);};
+  const base=s.length>=16?s.slice(0,16):s,m=c.match(/^(\d{4})\b/);
+  if(m)add(base,m[1]);
+  if(s.length===20&&/^\d{4}$/.test(s.slice(16)))add(base,s.slice(16));
+  if(s.length===18&&/^\d\d$/.test(s.slice(16))){const t=s.slice(16);[t+'00','00'+t,'0'+t+'0',t+'10',t+'01'].forEach(x=>add(base,x));}
+  if(!L.length)OW_TOP.forEach(x=>add(s,x));
+  return L;}
+function owImg(style,colour){
+  if(!OWI)return null;const k=IMG_K(style)+'|'+IMG_K(colour);
+  if(k in OWI.m)return OWI.m[k]||null;
+  if(!OWQ.has(k)){OWQ.set(k,owCands(style,colour));setTimeout(owRun,0);}
+  return null;}
+async function owRun(){
+  if(OW_RUN)return;OW_RUN=true;let found=false;
+  const one=u=>new Promise(r=>{const i=new Image();i.onload=()=>r(i.naturalWidth>1);i.onerror=()=>r(false);i.src=u;});
+  while(OWQ.size){const batch=[...OWQ].slice(0,6);batch.forEach(([k])=>OWQ.delete(k));
+    await Promise.all(batch.map(async([k,L])=>{let hit='';for(const u of L){if(await one(u)){hit=u;break;}}OWI.m[k]=hit;if(hit){found=true;const sk=k.slice(0,k.indexOf('|')+1);if(!OWI.m[sk])OWI.m[sk]=hit;}}));}
+  await cachePut(CACHE_VER+'owimg',OWI);OW_RUN=false;if(found&&styOn())render();}
+(async()=>{const d=await cacheGet(CACHE_VER+'owimg');OWI=d&&Date.now()-(d.t||0)<7*864e5?d:{t:Date.now(),m:{}};})();
 function imgOf(brand,style,colour){
+  if(IMG_K(brand)==='OFF-WHITE'&&!(IMGS&&IMGS.s[IMG_K(brand)+'\t'+IMG_K(style)])){
+    const u=owImg(style,colour);if(u)return{u,t:''};
+    if(colour){const v=owImg(style,'');if(v)return{u:v,t:'other colour'};}
+    return null;}
   const srcs=[IMGS,blMap()].filter(Boolean);if(!srcs.length)return null;const sk=IMG_K(brand)+'\t'+IMG_K(style);
   if(colour)for(const S of srcs){const u=S.c[sk+'\t'+IMG_K(colour)];if(u)return{u,t:''};}
   for(const S of srcs){const u=S.s[sk];if(u)return{u,t:colour?'other colour':''};}
