@@ -1724,26 +1724,34 @@ function styleHtml(c,path){
   if(!sold.length)return'';
   if(!sold.some(x=>x.code!=='(NO STYLE)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE NAME / STYLE CODE column, so styles can’t be shown.</p></div>`;
   let cum=0,n80=0;sold.forEach(x=>{cum+=x.nsv;x.cum=tot?cum/tot:0;if(x.cum-x.nsv/tot<0.8)n80++;});
-  const N=Math.min(20,sold.length),top=sold.slice(0,N),bot=sold.length>N?sold.slice(-Math.min(20,sold.length-N)).reverse():[];
+  // top / bottom N styles ranked by NSV or Sale Qty (Sumit, 2026-12-20): N = 10, 20, 30, 50 or 100; share and Cum. % follow the same measure
+  const byQ=STY_BY==='qty',val=x=>byQ?x.qty:x.nsv,totV=sold.reduce((a,x)=>a+Math.max(0,val(x)),0);
+  const rk=sold.slice().sort((a,b)=>val(b)-val(a)||b.nsv-a.nsv);let cv=0;rk.forEach(x=>{cv+=Math.max(0,val(x));x.cumR=totV?cv/totV:0;});
+  const N=Math.min(STY_N,rk.length),top=rk.slice(0,N),bot=rk.length>N?rk.slice(-Math.min(STY_N,rk.length-N)).reverse():[],mLbl=byQ?'Sale Qty':'NSV';
   const cells=(x,showCum,cumV)=>{const g=x.ly>0?x.nsv/x.ly-1:null,d=x.mrp>0?1-x.nsvM/x.mrp:null;
-    return`<td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${cumV==null?'':Math.round(cumV*100)+'%'}</td>`:''}
+    return`<td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${totV?(val(x)/totV*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${cumV==null?'':Math.round(cumV*100)+'%'}</td>`:''}
       <td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td><td>${fP(d)}</td><td>${fQ(x.posN)}</td>${hasS?`<td>${fQ(x.stk)}</td>`:''}<td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}`;};
   const row=(x,i,showCum)=>{const k='sty\t'+x.code,op=TGL.has(k),ks=(kids.get(x.code)||[]).filter(y=>y.nsv||y.ly||y.stk);
-    let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cum)}</tr>`;
+    let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cumR)}</tr>`;
     if(op)ks.forEach(y=>{h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px">${esc(y.name)}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
     return h;};
-  const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th>':''}<th>NSV ASP</th>${GP2_TH()}</tr></thead>`;
+  const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of ${byQ?'Qty':'NSV'}</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th>':''}<th>NSV ASP</th>${GP2_TH()}</tr></thead>`;
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV · NSV in ₹ Lakhs · click a style for its ${hasColor?'colours':'style codes (the Item Master has no colour column)'}</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlStyles()">⬇ Excel (all styles)</button></div></div>
-    <div class="card-s" style="margin:6px 0 4px"><b>Top ${N} styles</b> by NSV</div>
+    <div class="card-s" style="margin:6px 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span><b>Top ${N} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl}</span>
+      <span style="display:inline-flex;align-items:center;gap:5px">Rank by <span class="seg small"><button class="${byQ?'':'active'}" onclick="styBy('nsv')">NSV</button><button class="${byQ?'active':''}" onclick="styBy('qty')">Qty</button></span></span>
+      <label style="display:inline-flex;align-items:center;gap:5px">Show top <select class="plain" onchange="styN(this.value)">${[10,20,30,50,100].map(n=>`<option value="${n}"${n===STY_N?' selected':''}>${n}</option>`).join('')}</select></label></div>
     <div class="tw" data-nosort><table class="rep">${th(true)}<tbody>${top.map((x,i)=>row(x,i+1,true)).join('')}</tbody></table></div>`;
-  if(bot.length)h+=`<div class="card-s" style="margin:12px 0 4px"><b>Bottom ${bot.length} styles</b> by NSV (styles with a sale; lowest first)</div>
-    <div class="tw" data-nosort><table class="rep">${th(false)}<tbody>${bot.map((x,i)=>row(x,sold.length-i,false)).join('')}</tbody></table></div>`;
+  if(bot.length)h+=`<div class="card-s" style="margin:12px 0 4px"><b>Bottom ${bot.length} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl} (styles with a sale; lowest first)</div>
+    <div class="tw" data-nosort><table class="rep">${th(false)}<tbody>${bot.map((x,i)=>row(x,rk.length-i,false)).join('')}</tbody></table></div>`;
   const dead=st.filter(x=>!(x.nsv>0)&&x.ly>0).length,idle=hasS?st.filter(x=>!(x.nsv>0)&&x.stk>0):[],idleQ=idle.reduce((a,x)=>a+x.stk,0);
   h+=`<p class="note" style="margin-top:8px">${dead?dead.toLocaleString('en-IN')+' styles sold last year (same days) but have no sale now. ':''}${hasS?'Stock Qty = current stock (latest stock file)'+(c.ltl?' in the '+c.ltl+' stores':'')+'. ':''}${idle.length?idle.length.toLocaleString('en-IN')+' styles hold '+fQ(idleQ)+' pcs of stock with no sale in the period. ':''}${STOCK?'':'Stock position by style will be added once the stock file is connected. '}The Excel download has every style and every ${hasColor?'colour':'style code'} with LY figures.</p></div>`;
   return h;
 }
+let STY_BY='nsv',STY_N=20;
+function styBy(v){STY_BY=v;render();}
+function styN(v){STY_N=Math.max(1,+v||20);render();}
 function dlStyles(){
   if(!STYLES)return;const tot=STYLES.st.reduce((a,x)=>a+Math.max(0,x.nsv),0);
   const line=x=>({'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'% of NSV':tot?+(x.nsv/tot*100).toFixed(2):'',
