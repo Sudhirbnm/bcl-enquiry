@@ -1277,7 +1277,7 @@ function saveState(){
   const ms={};Object.keys(MS).forEach(id=>{ms[id]=[...MS[id].sel];});
   // a filter not built yet in this visit keeps what was saved
   if(PEND&&PEND.ms)Object.keys(PEND.ms).forEach(id=>{if(!(id in ms))ms[id]=PEND.ms[id];});
-  try{sessionStorage.setItem(ST_KEY,JSON.stringify({brand:BRAND,ebo:EBO,fy:FY,wk:WK,wkm:WKM,wkmo:WKMO,eossM:EOSS_M,eossD:EOSS_D,level:LEVEL,ms,yoyIn:YOY_IN,baseOther:BASE_OTHER&&[...BASE_OTHER],baseYoy:BASE_YOY&&[...BASE_YOY]}));}catch(e){}
+  try{sessionStorage.setItem(ST_KEY,JSON.stringify({brand:BRAND,ebo:EBO,fy:FY,wk:WK,wkm:WKM,wkmo:WKMO,eossM:EOSS_M,eossD:EOSS_D,eossW:EOSS_W,level:LEVEL,ms,yoyIn:YOY_IN,baseOther:BASE_OTHER&&[...BASE_OTHER],baseYoy:BASE_YOY&&[...BASE_YOY]}));}catch(e){}
 }
 function msDraw(id){
   if(PEND&&PEND.ms&&PEND.ms[id]&&MS[id]){const m=MS[id],v=PEND.ms[id].filter(x=>m.vals.includes(x));delete PEND.ms[id];
@@ -2650,6 +2650,36 @@ function wkPer(){
   if(mi>0)P.pw={fy:FY,K,...cut(K,mi-1)};else if(KL)P.pw={fy:ly,K:KL,...cut(KL,11)};
   return P;
 }
+/* Day-wise NSV (Sumit, 2026-12-20): click the NSV of the Management Summary. WTD = Mon to Sun, this week vs the same week LY
+   and the previous week side by side by weekday; MTD = day 1, 2, 3 … of the month vs the same days LY and last month;
+   YTD = month by month (Apr … Mar) vs last year. Same filters and stores as the summary. */
+let WKD=null;
+function wkDays(){
+  const X=WKX;if(!X)return;const P=X.P,cols=X.cols,G=X.G,m=X.m,R=new Map();
+  const slot=(p,i)=>m==='wtd'?p.K.dow(i):m==='mtd'?i-p.a:(()=>{let mi=0;while(mi<11&&p.K.mStart[mi+1]<=i)mi++;return mi;})();
+  cols.forEach(([k])=>{const p=P[k];if(!p||!SUM[p.fy])return;
+    for(let i=p.a;i<=p.b;i++){const sl=slot(p,i);let o=R.get(sl);if(!o){o={sl,v:{},d:{}};R.set(sl,o);}if(o.d[k]==null)o.d[k]=i;o.v[k]=o.v[k]||0;}
+    wkAgg(p.fy,p.a,p.b,(mm,r)=>[String(p.K.mStart[r[2]]+(r[6]||1)-1),'']).forEach(x=>{const i=+x.code;if(!(i>=p.a&&i<=p.b))return;const o=R.get(slot(p,i));if(o)o.v[k]+=x.nsv;});});
+  const DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],rows=[...R.values()].sort((a,b)=>a.sl-b.sl);
+  const dl=(k,i)=>{const p=P[k];if(i==null||!p)return'';const d=p.K.date(i);return m==='ytd'?'':d.getUTCDate()+' '+WK_M[d.getUTCMonth()];};
+  const lbl=o=>m==='wtd'?DN[o.sl]:m==='mtd'?'Day '+(o.sl+1):(()=>{const p=P.cy;return WK_M[p.K.date(p.K.mStart[o.sl]).getUTCMonth()];})();
+  const tot={v:{}};rows.forEach(o=>cols.forEach(([k])=>{if(o.v[k]!=null)tot.v[k]=(tot.v[k]||0)+o.v[k];}));
+  const gc=(a,b)=>{if(!(b>0)||a==null)return'<td class="n z">–</td>';const g=Math.round((a/b-1)*1e6)/1e6;return`<td class="n ${gCls(g)}">${fG(g)}</td>`;};
+  const per=k=>P[k]?wkLbl(P[k].K,P[k].a,P[k].b):'–',unit=m==='wtd'?'Day':m==='mtd'?'Day of month':'Month';
+  WKD={rows,cols,G,lbl,dl,tot,unit,X};
+  let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${m==='ytd'?'Month':'Day'}-wise NSV · ${esc(X.path)}${X.ltl?' · '+esc(X.ltl)+' stores':''}</div>
+    <div class="card-s">NSV ₹ Lakhs · ${m==='wtd'?'Monday to Sunday, each column on its own dates':m==='mtd'?'day 1, 2, 3 … of each month':'April to March'} · same filters as the summary</div></div>
+    <div><button class="btn btn-sm" onclick="dlWkDays()">⬇ Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
+    <div class="tw md-b"><table class="rep dt"><thead><tr><th class="lbl">${unit}</th>${cols.map(([k,n])=>`<th class="n">${n}<br><span class="card-s">${per(k)}</span></th>`).join('')}${G.map(([,n])=>`<th class="n">${n}</th>`).join('')}</tr></thead><tbody>`;
+  rows.forEach(o=>{h+=`<tr><td class="lbl"><b>${lbl(o)}</b></td>${cols.map(([k],i)=>`<td class="n">${o.v[k]==null?'<span class="z">–</span>':(i?fL(o.v[k]):'<b>'+fL(o.v[k])+'</b>')}${o.d[k]!=null&&m!=='ytd'?` <span class="card-s">${dl(k,o.d[k])}</span>`:''}</td>`).join('')}${G.map(([k])=>gc(o.v.cy,o.v[k])).join('')}</tr>`;});
+  h+=`<tr class="tot"><td class="lbl">Total</td>${cols.map(([k])=>`<td class="n">${fL(tot.v[k])}</td>`).join('')}${G.map(([k])=>gc(tot.v.cy,tot.v[k])).join('')}</tr></tbody></table></div>`;
+  STORELIST=null;document.getElementById('mdBox').innerHTML=h;document.getElementById('mdBox').classList.add('wide');document.getElementById('md').classList.add('on');
+}
+function dlWkDays(){const W=WKD;if(!W)return;const X=W.X,P=X.P,pc=(a,b)=>b>0&&a!=null?+((a/b-1)*100).toFixed(1):'';
+  const out=W.rows.map(o=>{const r={[W.unit]:W.lbl(o)};W.cols.forEach(([k,n])=>{if(X.m!=='ytd')r[n+' date']=o.d[k]!=null?W.dl(k,o.d[k]):'';r[n+' NSV (₹L)']=o.v[k]==null?'':+o.v[k].toFixed(3);});W.G.forEach(([k,n])=>{r[n+' %']=pc(o.v.cy,o.v[k]);});return r;});
+  const t={[W.unit]:'Total'};W.cols.forEach(([k,n])=>{if(X.m!=='ytd')t[n+' date']=P[k]?wkLbl(P[k].K,P[k].a,P[k].b):'';t[n+' NSV (₹L)']=+(W.tot.v[k]||0).toFixed(3);});W.G.forEach(([k,n])=>{t[n+' %']=pc(W.tot.v.cy,W.tot.v[k]);});out.push(t);
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Day-wise NSV');
+  XLSX.writeFile(wb,'BCL_'+X.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_daywise_'+String(X.path).replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'.xlsx');}
 function wkMode(m){WKM=m;if(m==='ytd')DOORB='ly';saveState();render();}
 function weeklyHtml(c,path){
   const K=wkCal(FY),ly=lyFY();if(!K||UPTO[FY]==null)return'';
@@ -2678,8 +2708,8 @@ function weeklyHtml(c,path){
     <div class="card-t" style="margin:6px 0 8px">${TT} | Management Summary${P.cy.run?' <span class="card-s">('+L.run+')</span>':''}</div>
     <div class="tw"><table class="rep dt"><thead><tr class="wkper"><th class="lbl">Period</th>${cols.map(([k])=>`<th class="n">${per(k)}</th>`).join('')}${G.map(()=>'<th></th>').join('')}</tr>
     <tr>${thd('KPI')}</tr></thead><tbody>`;
-  KPI.forEach(([n,v,f,kind])=>{const V=k=>T[k]?v(T[k]):null;
-    h+=`<tr><td class="lbl">${n}</td>${cols.map(([k],i)=>`<td class="n">${i?f(V(k)):'<b>'+f(V(k))+'</b>'}</td>`).join('')}${G.map(([k])=>chg(kind,V('cy'),V(k))).join('')}</tr>`;});
+  KPI.forEach(([n,v,f,kind],ki)=>{const V=k=>T[k]?v(T[k]):null,lk=x=>ki===0&&V('cy')!=null?`<a class="poslink" href="javascript:void 0" onclick="wkDays()" title="Day-wise NSV${WKM==='ytd'?' (month-wise for YTD)':''}">${x}</a>`:x;
+    h+=`<tr><td class="lbl">${n}</td>${cols.map(([k],i)=>`<td class="n">${lk(i?f(V(k)):'<b>'+f(V(k))+'</b>')}</td>`).join('')}${G.map(([k])=>chg(kind,V('cy'),V(k))).join('')}</tr>`;});
   // Stock Qty, last line (Sumit, 2026-12-16): today's stock for the same filters and stores; there is no stock for LY or the previous week
   if(STOCK&&(stkPos()||!c.ltl)){const N=BRAND?c.root.kids.get(BRAND):c.root;
     h+=`<tr><td class="lbl" title="Current stock (pieces) for the same filters; past stock is not known">Stock Qty</td>${cols.map((k,i)=>`<td class="n">${i?'–':'<b>'+fQ(N?N.stk:0)+'</b>'}</td>`).join('')}${G.map(()=>'<td class="n z">–</td>').join('')}</tr>`;}
@@ -2752,7 +2782,8 @@ function weeklyHtml(c,path){
    Qty / Value switch: Value = NSV ₹ Lac, and stock at MRP less the offer (same rule as the Weekly review offer table).
    A month still running is compared on the same days last year (1st to the latest day). Stores / Party / Dept / Category
    / Discount filters apply; the Months filter does not. ── */
-let EOSS_M='qty',EOSS_D=null,EOSSX=null;
+let EOSS_M='qty',EOSS_D=null,EOSSX=null,EOSS_W=null;   // EOSS_W: week picked (Sumit, 2026-12-20); null = Dec / Jan month view
+function eossWeek(v){EOSS_W=v===''?null:+v;saveState();render();}
 function eossMode(m){EOSS_M=m;saveState();render();}
 function eossDept(d){EOSS_D=d;saveState();render();}
 const EOSS_SLG=[['BELT','Belts'],['WALLET','Wallets']];
@@ -2766,13 +2797,25 @@ function eossHtml(c,path){
   const lyWait=!SUM[ly]&&FILES.some(x=>x.type==='secondary'&&x.fy===ly)&&LYLOAD[ly]!=='failed';
   if(lyWait){ensureLY();return`<div class="card"><div class="state"><div class="spinner"></div><div class="t">Loading FY ${esc(ly)}…</div><div>The EOSS tab compares December and January with last year.</div></div></div>`;}
   const lm=String(ly).match(/^(\d{2})-(\d{2})$/),up=new Date(UPTO[FY]),upMi=(up.getUTCMonth()+9)%12,upDay=up.getUTCDate();
-  // columns: Dec LY, Jan LY, Dec this year, Jan this year (FY month 8 = Dec, 9 = Jan)
-  const P=[['dly',ly,8,'Dec-'+(lm?lm[1]:'')],['jly',ly,9,'Jan-'+(lm?lm[2]:'')],['dcy',FY,8,'Dec-'+m[1]],['jcy',FY,9,'Jan-'+m[2]]];
   const run=mi=>mi===upMi?upDay:null;   // this year's month still running: compare on the same days
+  // Month view columns: Dec LY, Jan LY, Dec this year, Jan this year (FY month 8 = Dec, 9 = Jan).
+  // Week view (Sumit, 2026-12-20): Same Week LY, Previous Week, This Week, on the Weekly review calendar and rules
+  // (Week 1 = 1 Apr to the first Sunday, then Mon–Sun; a running week is compared on the same weekdays).
+  // P: [key, FY, row filter, heading]; GR: growth columns [heading, this, base, not yet]
+  const KC=wkCal(FY),latW=KC?KC.wkOf(KC.idxOf(UPTO[FY])):0;if(EOSS_W!=null&&(EOSS_W>latW||EOSS_W<1))EOSS_W=latW||null;
+  const WM=EOSS_W!=null,mF=(fy,mi)=>{const cut=fy===FY?null:run(mi);return r=>r[2]===mi&&(cut==null||(r[6]||1)<=cut);};
+  const dF=p=>{const K=p.K;return r=>{const i=K.mStart[r[2]]+(r[6]||1)-1;return i>=p.a&&i<=p.b;};};
+  let P,GR,WP=null;
+  if(!WM){P=[['dly',ly,mF(ly,8),'Dec-'+(lm?lm[1]:'')+(run(8)!=null?' <span class="card-s">(1–'+upDay+')</span>':'')],['jly',ly,mF(ly,9),'Jan-'+(lm?lm[2]:'')+(run(9)!=null?' <span class="card-s">(1–'+upDay+')</span>':'')],['dcy',FY,mF(FY,8),'Dec-'+m[1]],['jcy',FY,mF(FY,9),'Jan-'+m[2]]];
+    GR=[['Dec','dcy','dly',upMi<8],['Jan','jcy','jly',upMi<9]];}
+  else{WP=wkPeriods(EOSS_W);const hd=(n,p)=>n+'<br><span class="card-s">'+wkLbl(p.K,p.a,p.b)+(p.fy!==FY?' (FY '+esc(p.fy)+')':'')+'</span>';
+    P=[...(WP.ly?[['ly',WP.ly.fy,dF(WP.ly),hd('Same Week LY',WP.ly)]]:[]),...(WP.pw?[['pw',WP.pw.fy,dF(WP.pw),hd('Previous Week',WP.pw)]]:[]),['cy',FY,dF(WP.cy),hd('This Week',WP.cy)]];
+    GR=[...(WP.ly?[['vs LY','cy','ly']]:[]),...(WP.pw?[['vs PW','cy','pw']]:[])];}
+  const isCy=k=>k==='dcy'||k==='jcy'||k==='cy';
   const SEP='\u0001',G=new Map(),DEPTS=new Map(),mp=(MASTER&&MASTER.map)||{};
   const cell=(d,g,b)=>{let D=G.get(d);if(!D){D=new Map();G.set(d,D);}let X=D.get(g);if(!X){X=new Map();D.set(g,X);}let n=X.get(b);if(!n){n={b,v:{},q:{},sq:0,sv:0,nv:0};X.set(b,n);}return n;};
-  P.forEach(([k,fy,mi])=>{const S=SUM[fy];if(!S)return;const cut=fy===FY?null:run(mi);
-    const rows=S.filter(r=>r[2]===mi&&(cut==null||(r[6]||1)<=cut));if(!rows.length)return;
+  P.forEach(([k,fy,flt])=>{const S=SUM[fy];if(!S)return;
+    const rows=S.filter(flt);if(!rows.length)return;
     ENGINE.styles(rows,null,MASTER,{from:0,to:11,months:null,cut:{mi:11,dom:31},keep:keepFn(),only:ONLY,keyOf:(mm,r)=>{const d=mm?(mm[1]||'—'):ENGINE.UNMAPPED;return[d+SEP+eossGroup(d,mm)+SEP+eossBand(r,mm),''];}})
       .forEach(x=>{const [d,g,b]=x.code.split(SEP),n=cell(d,g,b);n.q[k]=(n.q[k]||0)+x.qty;n.v[k]=(n.v[k]||0)+x.nsv;DEPTS.set(d,(DEPTS.get(d)||0)+x.qty);});});
   // stock today, in the band of this season's offer file
@@ -2789,39 +2832,41 @@ function eossHtml(c,path){
   const add=(t,n)=>{P.forEach(([k])=>{if(n.q[k])t.q[k]=(t.q[k]||0)+n.q[k];if(n.v[k])t.v[k]=(t.v[k]||0)+n.v[k];});t.sq+=n.sq;t.sv+=n.sv;t.nv+=n.nv;return t;};
   const tot0=()=>({v:{},q:{},sq:0,sv:0,nv:0});
   const gr=(a,b)=>{if(!(b>0)||a==null)return'<td class="n z">–</td>';const g=a/b-1;return`<td class="n ${gCls(g)}">${fG(g)}</td>`;};
-  const sameDays=run(8)!=null||run(9)!=null,dd=(mi,lbl,fy)=>fy===ly&&run(mi)!=null?lbl+' <span class="card-s">(1–'+upDay+')</span>':lbl;
+  const sameDays=WM?WP.cy.run:run(8)!=null||run(9)!=null;
   const stH=hasS?`<th class="n" rowspan="2" title="${isV?'Stock at MRP less the offer in the EOSS offer file; flat offer = flat price × qty; B1G1 = 50% off':'Current stock (pieces)'}. Stock is in the band of this season’s offer file, not a sale discount.">${isV?'Stock Value ₹ Lac':'Stock'}</th>`:'';
   const live=n=>(isV?n.sv:n.sq)||P.some(([k])=>Math.abs(isV?n.v[k]||0:n.q[k]||0)>(isV?5e-4:0));   // a band with nothing to show in this mode is left out
   const blk=(g,X)=>{const rows=[...X.values()].filter(live).sort((a,b)=>eossOrd(a.b)-eossOrd(b.b)),T=rows.reduce(add,tot0());
     const tr=(n,lbl,cls)=>{const v=val(n),cy=k=>v(k)||0;
-      return`<tr${cls?` class="${cls}"`:''}><td class="lbl">${esc(lbl)}</td>${P.map(([k],i)=>`<td class="n">${i>1?'<b>'+f(v(k))+'</b>':f(v(k))}</td>`).join('')}${gr(upMi<8?null:cy('dcy'),v('dly'))}${gr(upMi<9?null:cy('jcy'),v('jly'))}${hasS?`<td class="n">${isV?fL(n.sv)+(n.nv?'<span class="sg" title="'+fQ(n.nv)+' pieces with an offer that has no price rule are valued at MRP">*</span>':''):fQ(n.sq)}</td>`:''}</tr>`;};
-    return`<div class="tw" style="margin-bottom:14px"><table class="rep dt"><thead><tr><th class="lbl"></th><th class="n" colspan="4" style="text-align:center">${isV?'NSV ₹ Lac':'Sale Qty'}</th><th class="n" colspan="2" style="text-align:center">GOLY</th>${stH}</tr>
-      <tr><th class="lbl" style="font-size:13px;text-transform:none">${esc(g)}</th>${P.map(([,fy,mi,l])=>`<th class="n">${dd(mi,l,fy)}</th>`).join('')}<th class="n">Dec</th><th class="n">Jan</th></tr></thead><tbody>
+      return`<tr${cls?` class="${cls}"`:''}><td class="lbl">${esc(lbl)}</td>${P.map(([k])=>`<td class="n">${isCy(k)?'<b>'+f(v(k))+'</b>':f(v(k))}</td>`).join('')}${GR.map(([,a,b,no])=>gr(no?null:cy(a),v(b))).join('')}${hasS?`<td class="n">${isV?fL(n.sv)+(n.nv?'<span class="sg" title="'+fQ(n.nv)+' pieces with an offer that has no price rule are valued at MRP">*</span>':''):fQ(n.sq)}</td>`:''}</tr>`;};
+    return`<div class="tw" style="margin-bottom:14px"><table class="rep dt"><thead><tr><th class="lbl"></th><th class="n" colspan="${P.length}" style="text-align:center">${isV?'NSV ₹ Lac':'Sale Qty'}</th>${GR.length?`<th class="n" colspan="${GR.length}" style="text-align:center">${WM?'Growth':'GOLY'}</th>`:''}${stH}</tr>
+      <tr><th class="lbl" style="font-size:13px;text-transform:none">${esc(g)}</th>${P.map(([,,,l])=>`<th class="n">${l}</th>`).join('')}${GR.map(([l])=>`<th class="n">${l}</th>`).join('')}</tr></thead><tbody>
       ${rows.map(n=>tr(n,n.b)).join('')}${tr(T,'Total','tot')}</tbody></table></div>`;};
-  const gs=[...D.entries()],gq=X=>[...X.values()].reduce((s,n)=>s+(n.q.dcy||0)+(n.q.dly||0)+n.sq,0);
+  const gs=[...D.entries()],gq=X=>[...X.values()].reduce((s,n)=>s+P.reduce((a,[k])=>a+(isCy(k)||k==='dly'||k==='ly'?n.q[k]||0:0),0)+n.sq,0);
   gs.sort((a,b)=>{const o=x=>{const i=EOSS_SLG.findIndex(([,l])=>l===x);return i<0?(x==='Other'?50:10):i;};
     return EOSS_D.toUpperCase()==='SLG'?o(a[0])-o(b[0]):gq(b[1])-gq(a[1])||a[0].localeCompare(b[0]);});
   const seg=(on,js,n,tip)=>`<button class="btn btn-sm${on?' btn-primary':''}" onclick="${js}" title="${tip||''}">${esc(n)}</button>`;
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Dec EOSS · ${esc(path)} · ${esc(EOSS_D)}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div>
-    <div class="card-s">Discount bands from the sale itself: 1 − NSV ÷ MRP value of each bill line, to the nearest 10%, for both years${sameDays?' · the running month is compared on the same days LY':''}${hasS?' · Stock is today’s stock, in the band of the EOSS offer file':''}</div></div>
+  const wOpt=KC?Array.from({length:latW},(_,i)=>latW-i).map(w=>`<option value="${w}"${w===EOSS_W?' selected':''}>Week ${w} · ${wkLbl(KC,KC.start(w),Math.min(KC.end(w),KC.idxOf(UPTO[FY])))}</option>`).join(''):'';
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Dec EOSS${WM?' · Week '+EOSS_W:''} · ${esc(path)} · ${esc(EOSS_D)}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div>
+    <div class="card-s">Discount bands from the sale itself: 1 − NSV ÷ MRP value of each bill line, to the nearest 10%, for both years${sameDays?(WM?' · the running week is compared on the same weekdays':' · the running month is compared on the same days LY'):''}${hasS?' · Stock is today’s stock, in the band of the EOSS offer file':''}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="display:inline-flex;gap:4px">${dl.map(d=>seg(d===EOSS_D,`eossDept(${esc(JSON.stringify(d))})`,d,d.toUpperCase()==='SLG'?'Belts, Wallets and Other':'All categories')).join('')}</span>
+    <select class="btn btn-sm" onchange="eossWeek(this.value)" title="Dec / Jan months, or one week (same weeks as the Weekly review)"><option value=""${WM?'':' selected'}>Dec &amp; Jan (months)</option>${wOpt}</select>
     <span style="display:inline-flex;gap:4px">${seg(!isV,"eossMode('qty')",'Qty','Sale Qty and stock pieces')}${seg(isV,"eossMode('val')",'Value','NSV ₹ Lac and stock value ₹ Lac')}</span>
     <button class="btn btn-sm" onclick="dlEoss()">⬇ Excel</button></div></div>`;
   gs.forEach(([g,X])=>{h+=blk(g,X);});
   h+=`</div>`;
-  EOSSX={P,gs,isV,hasS,dept:EOSS_D,path};
+  EOSSX={P,GR,gs,isV,hasS,dept:EOSS_D,path,wk:WM?EOSS_W:null};
   return h;
 }
 function dlEoss(){const X=EOSSX;if(!X)return;const aoa=[];
   X.gs.forEach(([g,M])=>{const rows=[...M.values()].filter(n=>(X.isV?n.sv:n.sq)||X.P.some(([k])=>Math.abs(X.isV?n.v[k]||0:n.q[k]||0)>(X.isV?5e-4:0))).sort((a,b)=>eossOrd(a.b)-eossOrd(b.b));
-    aoa.push([g,...X.P.map(p=>p[3]),'GOLY Dec %','GOLY Jan %',...(X.hasS?[X.isV?'Stock Value ₹ Lac':'Stock']:[])]);
+    aoa.push([g,...X.P.map(p=>String(p[3]).replace(/<br>/,' ').replace(/<[^>]+>/g,'')),...X.GR.map(([l])=>(X.wk?'Growth ':'GOLY ')+l+' %'),...(X.hasS?[X.isV?'Stock Value ₹ Lac':'Stock']:[])]);
     const T={v:{},q:{},sq:0,sv:0};
     rows.forEach(n=>{X.P.forEach(([k])=>{T.q[k]=(T.q[k]||0)+(n.q[k]||0);T.v[k]=(T.v[k]||0)+(n.v[k]||0);});T.sq+=n.sq;T.sv+=n.sv;});
     const line=(n,l)=>{const v=k=>(X.isV?n.v[k]:n.q[k])||0,g=(a,b)=>b>0?+((a/b-1)*100).toFixed(1):'';
-      return[l,...X.P.map(([k])=>X.isV?+v(k).toFixed(3):Math.round(v(k))),g(v('dcy'),v('dly')),g(v('jcy'),v('jly')),...(X.hasS?[X.isV?+n.sv.toFixed(3):Math.round(n.sq)]:[])];};
+      return[l,...X.P.map(([k])=>X.isV?+v(k).toFixed(3):Math.round(v(k))),...X.GR.map(([,a,b,no])=>no?'':g(v(a),v(b))),...(X.hasS?[X.isV?+n.sv.toFixed(3):Math.round(n.sq)]:[])];};
     rows.forEach(n=>aoa.push(line(n,n.b)));aoa.push(line(T,'Total'));aoa.push([]);});
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'EOSS '+String(X.dept).slice(0,20));
-  XLSX.writeFile(wb,'BCL_EOSS_'+String(X.path).replace(/[^A-Za-z0-9]+/g,'_')+'_'+String(X.dept).replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+(X.isV?'Value':'Qty')+'.xlsx');}
+  XLSX.writeFile(wb,'BCL_EOSS_'+String(X.path).replace(/[^A-Za-z0-9]+/g,'_')+'_'+String(X.dept).replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+(X.wk?'_Week'+X.wk:'')+'_'+(X.isV?'Value':'Qty')+'.xlsx');}
 // stores in a class (Party + Location), whether the class is kept per brand + dept or per store
 function doorCount(s){const u=new Set();s.forEach(k=>{const p=String(k).split('\t');u.add(p[0]+'\t'+(p[1]||''));});return u.size;}
 // doors (Party + Location) of a store class with no sale in period p, within the class's brand + dept and the filters.
@@ -3047,7 +3092,7 @@ function dlUnmapped(){
 }
 
 PEND=(()=>{try{const s=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');return s&&!HOME&&s.brand===BRAND&&!!s.ebo===EBO?s:null;}catch(e){return null;}})();
-if(PEND){if(PEND.fy)FY=PEND.fy;if(PEND.wk)WK=PEND.wk;if(PEND.wkm)WKM=PEND.wkm;if(PEND.wkmo!=null)WKMO=PEND.wkmo;if(PEND.eossM)EOSS_M=PEND.eossM;if(PEND.eossD)EOSS_D=PEND.eossD;if(PEND.level)LEVEL=PEND.level;
+if(PEND){if(PEND.fy)FY=PEND.fy;if(PEND.wk)WK=PEND.wk;if(PEND.wkm)WKM=PEND.wkm;if(PEND.wkmo!=null)WKMO=PEND.wkmo;if(PEND.eossM)EOSS_M=PEND.eossM;if(PEND.eossD)EOSS_D=PEND.eossD;if(PEND.eossW!=null)EOSS_W=PEND.eossW;if(PEND.level)LEVEL=PEND.level;
   YOY_IN=!!PEND.yoyIn;BASE_OTHER=PEND.baseOther?new Set(PEND.baseOther):null;BASE_YOY=PEND.baseYoy?new Set(PEND.baseYoy):null;}
 loadAll();
 </script>
