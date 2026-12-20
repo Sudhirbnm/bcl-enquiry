@@ -1627,7 +1627,7 @@ function stMsg(t){const n=document.getElementById('stNote');if(n){n.style.color=
 /* ── RENDER ── */
 function render(){
   if(!SUM[FY])return;
-  scopeFilters();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();styFilterBar();
+  scopeFilters();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();
   const c=compute();LAST=c;POSREG=[];saveState();
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
@@ -1715,14 +1715,15 @@ function styleHtml(c,path){
   if(c.closed||!MASTER||!MASTER.map)return'';
   const {from,to,months}=monthSel(),ly=c.hasLY?SUM[lyFY()]:null;
   const hasColor=Object.values(MASTER.map).some(m=>m[7]);
+  styFilterBar({from,to,months,cut:ENGINE.cutOf(UPTO[FY]),only:ONLY});
   const o={from,to,months,cut:ENGINE.cutOf(UPTO[FY]),keep:styKeep(),only:ONLY,...gpOpt(),...stkOpt()},hasS=!!STOCK&&(stkPos()||!c.ltl);
   const sty=m=>m?((m[4]||m[3]||'(no style)').trim().toUpperCase()):ENGINE.UNMAPPED;
   const st=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m);return[k,k];}});
   const sub=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m),v=m?(hasColor?(m[7]||'(no colour)'):(m[3]||'(no style code)')):'';return[k+'\t'+v,v];}});
   const kids=new Map();sub.forEach(x=>{const k=x.code.split('\t')[0];if(!kids.has(k))kids.set(k,[]);kids.get(k).push(x);});
   const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,sub,path,hasColor,hasS};
-  if(!sold.length)return'';
-  if(!sold.some(x=>x.code!=='(NO STYLE)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE NAME / STYLE CODE column, so styles can’t be shown.</p></div>`;
+  if(!sold.length&&!st.length&&!msPicked('fSeason'))return'';
+  if(sold.length&&!sold.some(x=>x.code!=='(NO STYLE)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE NAME / STYLE CODE column, so styles can’t be shown.</p></div>`;
   let cum=0,n80=0;sold.forEach(x=>{cum+=x.nsv;x.cum=tot?cum/tot:0;if(x.cum-x.nsv/tot<0.8)n80++;});
   // top / bottom N styles ranked by NSV or Sale Qty (Sumit, 2026-12-20): N = 10, 20, 30, 50 or 100; share and Cum. % follow the same measure
   // Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty) (Sumit, 2026-12-20)
@@ -1739,13 +1740,13 @@ function styleHtml(c,path){
     return h;};
   const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of ${byQ?'Qty':'NSV'}</th>${cum?'<th>Cum. %</th>':''}<th>GOLY</th><th>Disc%</th><th>POS selling</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th><th title="Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty)">Sell-through</th>':''}<th>NSV ASP</th>${GP2_TH()}</tr></thead>`;
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV · NSV in ₹ Lakhs · click a style for its ${hasColor?'colours':'style codes (the Item Master has no colour column)'}</div>${rangeLine(c)}</div>
+    <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold${sold.length?` · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV`:''} · NSV in ₹ Lakhs · click a style for its ${hasColor?'colours':'style codes (the Item Master has no colour column)'}</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlStyles()">⬇ Excel (all styles)</button></div></div>
     <div class="card-s" style="margin:6px 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span><b>Top ${N} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl}</span>
       <span style="display:inline-flex;align-items:center;gap:5px">Rank by <span class="seg small"><button class="${by==='nsv'?'active':''}" onclick="styBy('nsv')">NSV</button><button class="${byQ?'active':''}" onclick="styBy('qty')">Qty</button>${hasS?`<button class="${by==='st'?'active':''}" onclick="styBy('st')">Sell-through</button>`:''}</span></span>
       <span class="fl" style="flex-direction:row;align-items:center;gap:5px" title="The seasons (Item Master SEASON) of the items that sold for the other filters">Season <div class="ms" id="fSeason"></div></span>
       <label style="display:inline-flex;align-items:center;gap:5px">Show top <select class="plain" onchange="styN(this.value)">${[10,20,30,50,100].map(n=>`<option value="${n}"${n===STY_N?' selected':''}>${n}</option>`).join('')}</select></label></div>
-    <div class="tw" data-nosort><table class="rep">${th(true)}<tbody>${top.map((x,i)=>row(x,i+1,true)).join('')}</tbody></table></div>`;
+    <div class="tw" data-nosort><table class="rep">${th(true)}<tbody>${top.map((x,i)=>row(x,i+1,true)).join('')||`<tr><td colspan="20" style="text-align:center;padding:18px;color:var(--muted)">No data for these filters${msPicked('fSeason')?' (season '+esc([...msPicked('fSeason')].join(', '))+')':''}. Change a pick above.</td></tr>`}</tbody></table></div>`;
   if(bot.length)h+=`<div class="card-s" style="margin:12px 0 4px"><b>Bottom ${bot.length} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl} (styles with a sale; lowest first)</div>
     <div class="tw" data-nosort><table class="rep">${th(false)}<tbody>${bot.map((x,i)=>row(x,rk.length-i,false)).join('')}</tbody></table></div>`;
   const dead=st.filter(x=>!(x.nsv>0)&&x.ly>0).length,idle=hasS?st.filter(x=>!(x.nsv>0)&&x.stk>0):[],idleQ=idle.reduce((a,x)=>a+x.stk,0);
@@ -1758,11 +1759,14 @@ const seaTxt=x=>{const a=(x&&x.seasons)||[];return a.length>2?a.slice(0,2).join(
 // Season filter on the Style tab (Sumit, 2026-12-20): lists the seasons of the items sold for the other filters
 function styOn(){return !!(PAGE==='card'&&!HOME&&VIEW==='style'&&MASTER&&MASTER.map);}
 const seasonOf=m=>m?(m[8]||'(no season)'):ENGINE.UNMAPPED;
-let STY_SK=null;
-function styFilterBar(){
-  if(!styOn())return;const k=keepFn(),mp=MASTER.map,key=FY+'\t'+BRAND+'\t'+EBO+'\t'+JSON.stringify(['fBrand','fDept','fCat','fDisc','fParty'].map(id=>MS[id]?[...MS[id].sel].sort().join('|'):''))+SUM[FY].length;
-  if(key===STY_SK&&MS.fSeason)return;STY_SK=key;
-  const v=new Set();for(const r of SUM[FY]){const m=mp[r[1]];if(k&&!k(r[0],m?(m[0]||'—'):ENGINE.UNMAPPED,m?(m[1]||'—'):ENGINE.UNMAPPED,m))continue;v.add(seasonOf(m));}
+// Season list = seasons of the items that sold for the table's own months, stores and filters (not the Season pick itself);
+// a season already picked stays in the list even when nothing sold in it, so the pick shows and can be changed (Sumit, 2026-12-20)
+function styFilterBar(o){
+  if(!styOn())return;
+  const v=new Set(ENGINE.styles(SUM[FY],null,MASTER,{...o,keep:keepFn(),keyOf:m=>{const k=seasonOf(m);return[k,k];}}).filter(x=>x.qty>0||x.nsv>0).map(x=>x.code));
+  const old=MS.fSeason;if(old&&old.sel.size&&old.sel.size<old.vals.length)old.sel.forEach(x=>v.add(x));
+  if(!v.size&&old)old.vals.forEach(x=>v.add(x));
+  if(old&&old.vals.length===v.size&&old.vals.every(x=>v.has(x)))return;
   setMS('fSeason',v,true);}
 function styKeep(){const k=keepFn(),S=msPicked('fSeason');if(!S)return k;return(p,b,d,m)=>(!k||k(p,b,d,m))&&S.has(seasonOf(m));}
 function styBy(v){STY_BY=v;render();}
