@@ -128,5 +128,29 @@ function bagline() {
     });
     if (empty) break;
   }
-  return { status: 'ok', rows: rows, extra: EXTRA_IMAGES, fetchedAt: new Date().toISOString() };
+  return { status: 'ok', rows: rows, extra: EXTRA_IMAGES, codes: ukCodes(), fetchedAt: new Date().toISOString() };
+}
+// Juicy Couture apparel pictures from juicycouture.co.uk: [Style ID e.g. JCWBJ226319-755, picture]; the report matches the
+// Item Master STYLE CODE (same JC style number + colour number) (Sumit, 2026-12-20)
+function ukCodes() {
+  const out = [];
+  try {
+    for (let start = 1; start < 60; start += 10) {
+      const reqs = [];
+      for (let pg = start; pg < start + 10; pg++) reqs.push({ url: 'https://www.juicycouture.co.uk/products.json?limit=250&page=' + pg, muteHttpExceptions: true });
+      let empty = false;
+      UrlFetchApp.fetchAll(reqs).forEach(r => {
+        if (r.getResponseCode() !== 200) { empty = true; return; }
+        const ps = JSON.parse(r.getContentText()).products || [];
+        if (!ps.length) empty = true;
+        ps.forEach(p => {
+          const m = String(p.body_html || '').match(/Style ID:\s*([A-Z0-9-]+)/i) || String(p.handle || '').match(/(jc[a-z]{3,4}\d{3,6}[a-z]?-\d+)$/i);
+          const im = p.images && p.images[0] && p.images[0].src;
+          if (m && im) out.push([m[1].toUpperCase(), String(im).split('?')[0]]);
+        });
+      });
+      if (empty) break;
+    }
+  } catch (e) {}
+  return out;
 }
