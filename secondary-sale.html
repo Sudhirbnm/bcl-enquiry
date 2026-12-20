@@ -1043,6 +1043,7 @@ async function loadAll(refresh){
     // Refresh keeps the filters, tab and week on screen (Sumit, 2026-12-14)
     if(refresh&&had){saveState();try{PEND=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');}catch(e){PEND=null;}}
     build(had);
+    loadBagline(!!refresh);
     if(USE_SAVED)setTimeout(checkNewFiles,0);   // opened from saved data: still pick up files newly added to the relay (e.g. margin, purchase)
   }catch(e){
     console.error(e);
@@ -1098,7 +1099,7 @@ async function fetchFiles(files,showRows){
   if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
 }
 function store(g){
-  if(g.type==='master')MASTER=g.data;
+  if(g.type==='master'){MASTER=g.data;BLMAP=null;}
   else if(g.type==='stock')STOCK=g.data;
   else if(g.type==='margin')setMargin(g.data);
   else if(g.type==='discount')DISC=g.data;
@@ -1784,10 +1785,29 @@ let STY_BY='nsv',STY_N=20;
 // product picture on hover (Sumit, 2026-12-20): links from Style Images.xlsx (Dropbox, relay type "images"), collected from bagline.com.
 // A colour row shows that colour's picture; a style row (or a colour not online) shows the style's picture, marked "other colour".
 const IMG_K=v=>String(v==null?'':v).trim().toUpperCase().replace(/\s+/g,' ');
+// bagline.com pictures come straight from the relay (action "bagline": EAN → picture, read live from bagline.com) and are
+// matched to Brand · Style · Colour through the Item Master; Style Images.xlsx rows (Sumit's own links) win over them.
+let BAGLINE=null,BLMAP=null;
+async function loadBagline(fresh){
+  try{
+    let d=fresh?null:await cacheGet(CACHE_VER+'bagline');
+    if(!d||Date.now()-(d.savedAt||0)>7*864e5){const j=await relay({action:'bagline'});d={rows:j.rows||[],extra:j.extra||[],savedAt:Date.now()};await cachePut(CACHE_VER+'bagline',d);}
+    BAGLINE=d;BLMAP=null;if(styOn())render();
+  }catch(e){console.error('bagline pictures',e);}
+}
+function blMap(){
+  if(BLMAP||!BAGLINE||!MASTER||!MASTER.map)return BLMAP;
+  const c={},st={},u={};for(const [e,url] of BAGLINE.rows)u[e]=url;
+  for(const e in u){const m=MASTER.map[e];if(!m)continue;const sk=IMG_K(m[0])+'\t'+IMG_K(m[4]||m[3]),ck=sk+'\t'+IMG_K(m[7]);
+    if(!c[ck])c[ck]=u[e];if(!st[sk])st[sk]=u[e];}
+  for(const [b,sy,co,url] of BAGLINE.extra||[]){const sk=IMG_K(b)+'\t'+IMG_K(sy);if(co&&!c[sk+'\t'+IMG_K(co)])c[sk+'\t'+IMG_K(co)]=url;if(!st[sk])st[sk]=url;}
+  return BLMAP={c,s:st};
+}
 function imgOf(brand,style,colour){
-  if(!IMGS)return null;const sk=IMG_K(brand)+'\t'+IMG_K(style);
-  if(colour){const u=IMGS.c[sk+'\t'+IMG_K(colour)];if(u)return{u,t:''};}
-  const u=IMGS.s[sk];return u?{u,t:colour?'other colour':''}:null;}
+  const srcs=[IMGS,blMap()].filter(Boolean);if(!srcs.length)return null;const sk=IMG_K(brand)+'\t'+IMG_K(style);
+  if(colour)for(const S of srcs){const u=S.c[sk+'\t'+IMG_K(colour)];if(u)return{u,t:''};}
+  for(const S of srcs){const u=S.s[sk];if(u)return{u,t:colour?'other colour':''};}
+  return null;}
 function imgAt(brand,style,colour){const m=imgOf(brand,style,colour);if(!m)return'';
   const t=IMG_K(style)+(colour?' · '+colour:'')+(m.t?' ('+m.t+')':'');
   return` data-img="${esc(m.u)}" data-imt="${esc(t)}"`;}
