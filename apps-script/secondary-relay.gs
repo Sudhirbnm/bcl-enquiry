@@ -50,6 +50,7 @@ function doGet(e) {
       if (p.have && p.have === version) return out({ status: 'same', version: version });
       return out({ status: 'ok', version: version, b64: Utilities.base64Encode(bytes) });
     }
+    if (p.action === 'bagline') return out(bagline());
     return out({ status: 'error', message: 'Unknown action' });
   } catch (err) {
     return out({ status: 'error', message: String(err.message || err) });
@@ -75,4 +76,57 @@ function direct(url) {
 
 function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ---- action=bagline: every bagline.com product picture by EAN (Shopify variant SKU = EAN), read live (2026-12-20) ----
+// The report matches EAN → Brand · Style · Colour through the Item Master. EXTRA_IMAGES: [Brand, Style, Colour, link] for
+// styles not listed on bagline under their own EANs (e.g. NOS reorders re-coded with new EANs); Style Images.xlsx rows win over both.
+const EXTRA_IMAGES = [
+ [
+  "JUICY COUTURE",
+  "BLOSSOM PAILLETTES SB",
+  "Black",
+  "https://cdn.shopify.com/s/files/1/0642/9927/0400/files/8903496304589_1_0c9bffcd-2700-4821-8d3d-b7dd31756d09.jpg"
+ ],
+ [
+  "JUICY COUTURE",
+  "BLOSSOM PAILLETTES SB",
+  "PINK GLOW",
+  "https://cdn.shopify.com/s/files/1/0642/9927/0400/files/8903496304596_1_43cc0ed0-709e-4767-860e-a79c09cefff3.jpg"
+ ],
+ [
+  "JUICY COUTURE",
+  "DAYDREAMER HOBO",
+  "DARK SAND",
+  "https://cdn.shopify.com/s/files/1/0642/9927/0400/files/8903496304459_1.jpg"
+ ],
+ [
+  "JUICY COUTURE",
+  "DAYDREAMER HOBO",
+  "Dark Red",
+  "https://cdn.shopify.com/s/files/1/0642/9927/0400/files/8903496304336_1_4d63e648-ba81-49a1-b42c-d1b325b07739.jpg"
+ ]
+];
+function bagline() {
+  const rows = [], seen = {};
+  for (let start = 1; start < 200; start += 10) {
+    const reqs = [];
+    for (let pg = start; pg < start + 10; pg++) reqs.push({ url: 'https://www.bagline.com/products.json?limit=250&page=' + pg, muteHttpExceptions: true });
+    const res = UrlFetchApp.fetchAll(reqs);
+    let empty = false;
+    res.forEach(r => {
+      if (r.getResponseCode() !== 200) { empty = true; return; }
+      const ps = JSON.parse(r.getContentText()).products || [];
+      if (!ps.length) empty = true;
+      ps.forEach(p => {
+        const i0 = p.images && p.images[0] && p.images[0].src;
+        (p.variants || []).forEach(v => {
+          const sku = String(v.sku || '').trim(), im = (v.featured_image && v.featured_image.src) || i0;
+          if (sku && im && !seen[sku]) { seen[sku] = 1; rows.push([sku, String(im).split('?')[0]]); }
+        });
+      });
+    });
+    if (empty) break;
+  }
+  return { status: 'ok', rows: rows, extra: EXTRA_IMAGES, fetchedAt: new Date().toISOString() };
 }
