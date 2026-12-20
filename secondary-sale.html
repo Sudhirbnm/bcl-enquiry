@@ -1205,7 +1205,7 @@ function build(keep){
   const fys=[...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))].sort().reverse();
   document.getElementById('fFY').innerHTML=fys.map(f=>`<option value="${esc(f)}"${f===FY?' selected':''}>FY ${esc(f)}${SUM[f]?'':' (load)'}</option>`).join('');
   if(!MS.fMonth)MS.fMonth={vals:ENGINE.FY_MONTHS.slice(),sel:new Set(ENGINE.FY_MONTHS),labelFn:()=>monthSel().label};
-  if(!MS.fBase)MS.fBase=baseMS(HOME&&PAGE==='card'?'All':'LTL');   // brand cards = Overall   // LTL is the default view (Sumit, 2026-11-30)
+  if(!MS.fBase)MS.fBase=baseMS(HOME&&PAGE==='card'?'All':EBO?'Active':'LTL');   // brand cards = Overall   // LTL is the default view (Sumit, 2026-11-30)
   if(!MS.fLines)MS.fLines={vals:['LTL','New','Closed','No sale now'],sel:new Set(['LTL','New','Closed','No sale now']),allLabel:'All'};   // EBO page
   msDraw('fMonth');msDraw('fBase');msDraw('fLines');
   // filter values come from the whole year
@@ -1376,7 +1376,7 @@ function setHash(){
 }
 function pickBrand(b){
   if(HOME)brandDefaults();
-  if(EBO){EBO=false;VIEW='sum';}
+  if(EBO){EBO=false;VIEW='sum';brandDefaults();delete MS.fSumMet;}
   BRAND=b;HOME=false;TGL=new Set();
   setHash();render();window.scrollTo({top:0});
 }
@@ -1393,12 +1393,17 @@ function brandMenu(ev){
 document.addEventListener('click',()=>{const m=document.getElementById('rbMenu');if(m)m.remove();});
 function switchBrand(b){
   const m=document.getElementById('rbMenu');if(m)m.remove();if(b===BRAND&&!EBO)return;
-  if(EBO){EBO=false;if(!VIEWS.some(x=>x[0]===VIEW))VIEW='sum';}
+  if(EBO){EBO=false;if(!VIEWS.some(x=>x[0]===VIEW))VIEW='sum';brandDefaults();delete MS.fSumMet;}
   BRAND=b;HOME=false;TGL=new Set();setHash();render();
 }
 // the EBO card: EBO stores, all brands; opens on Store status
+// EBO page opens on Sumit's set-up (2026-12-20): Stores = Active, View by · rows = Store type › Store, columns Active POS,
+// Sale Qty, NSV, GOLY, Stock, Disc%, NSV ASP, Sale / POS, GP%; every other filter on All. Brand pages keep LTL.
+function eboDefaults(){if(MS.fBase){MS.fBase.sel=new Set(['Active']);msDraw('fBase');}
+  ['fDept','fCat','fDisc','fBrand','fStype','fWeek','fEboRows','fSumMet'].forEach(id=>{delete MS[id];});
+  if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);if(MS.fLines)MS.fLines.sel=new Set(MS.fLines.vals);SCOPE_KEY=null;YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;}
 function pickEbo(){
-  if(HOME)brandDefaults();
+  eboDefaults();
   EBO=true;BRAND='';HOME=false;VIEW='ebos';TGL=new Set();
   setHash();render();window.scrollTo({top:0});
 }
@@ -2030,7 +2035,8 @@ function sumMetVals(){return (EBO?SUM_MET.slice(0,4).concat(['Change','% of NSV'
 function sumMetBar(){
   const mv=sumMetVals(),om=MS.fSumMet;
   if(!om||om.vals.join('\t')!==mv.join('\t')){
-    const sel=!om||om.sel.size===om.vals.length?new Set(mv):new Set(mv.filter(t=>om.sel.has(t)||!om.vals.includes(t)));
+    const EOFF=['Change','% of NSV','Margin%','Net Realisation','GP'];
+    const sel=!om&&EBO?new Set(mv.filter(t=>!EOFF.includes(t))):!om||om.sel.size===om.vals.length?new Set(mv):new Set(mv.filter(t=>om.sel.has(t)||!om.vals.includes(t)));
     MS.fSumMet={vals:mv,sel,emptyAll:true,allLabel:'All columns',keepOrder:true};msDraw('fSumMet');}
 }
 function sumFilterBar(){
@@ -2193,7 +2199,7 @@ function eboFilterBar(){
   const all=eboDims(),dims=all.map(([,t])=>t),old=MS.fEboRows;
   if(!old||old.vals.join('\t')!==dims.join('\t')){
     const sel=old?new Set([...old.sel].filter(t=>dims.includes(t))):new Set();
-    if(!sel.size){sel.add('Store');const at=(MASTER&&MASTER.attrs)||[];[0,1].forEach(f=>{const i=at.findIndex(a=>a.f===f),t=i>=0?(at[i].t||'Column '+(at[i].c+1)):f===0?'Brand':null;if(t&&dims.includes(t))sel.add(t);});}
+    if(!sel.size){sel.add('Store type');sel.add('Store');}   // default Store type › Store (Sumit, 2026-12-20)
     MS.fEboRows={vals:dims,sel,ordered:true,emptyLabel:'Store'};msDraw('fEboRows');}
   // View by · columns lists only the fields that make sense as columns for this report (Sumit, 2026-12-20): store fields, Month,
   // Brand, Dept, Category, Sub-category, Season; not item details such as Style, Colour, Size or MRP
