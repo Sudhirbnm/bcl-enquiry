@@ -1577,7 +1577,7 @@ const lsCount=(shown,all,w)=>(LTOP>0&&shown<all?'Top '+shown.toLocaleString('en-
 const ST_OFF=new Set();
 const stBase=k=>k.replace(/^LY (?=Sale Qty\.|NSV \(₹L\)$)/,'');
 // door list columns follow the Weekly review period type (WTD / MTD / YTD)
-function doorCols(){const X=WKX,L=X?X.L:WKLAB.wtd;return['Party','Location (POS)',...[L.cy,L.ly,...(L.pw?[L.pw]:[])].map(n=>n+' NSV (₹L)'),'GAP vs LY (₹L)',...(L.pw?['GAP vs '+L.s+' (₹L)']:[]),'Growth vs LY %',...(L.pw?['Growth vs '+L.s+' %']:[])];}
+function doorCols(){const X=WKX,L=X?X.L:WKLAB.wtd;return['Party','Location (POS)',...[L.cy,L.ly,...(L.pw?[L.pw]:[])].map(n=>n+' NSV (₹L)'),'GAP vs LY (₹L)',...(L.pw?['GAP vs '+L.s+' (₹L)']:[]),'Growth vs LY %',...(L.pw?['Growth vs '+L.s+' %']:[]),...(stkPos()?['Stock Qty.']:[])];}
 function stCols(e){if(e.ns)return nsCols();if(e.wk)return doorCols();const cl=e.c&&e.c.closed?'LY ':'',hasLY=e.c&&e.c.hasLY;
   return['Party','Location (POS)',cl+'Sale Qty.',cl+'NSV (₹L)','Months sold','Sale / POS (₹L/month)',...(stkPos()?['Stock Qty.']:[]),...(hasLY?['LY NSV (₹L)','GOLY %']:[]),...Object.keys(gpXl(0,1))];}
 function stPickRow(e){const cols=stCols(e),on=cols.filter(k=>!ST_OFF.has(stBase(k))).length;
@@ -1598,7 +1598,7 @@ function stBook(){
     const title=WKX.TT+' · '+e.name+' doors with no sale · '+e.path+' · FY '+FY;
     return{wb,name,keep,rows,title};}
   if(e.wk){const keep=doorCols().filter(k=>!ST_OFF.has(k));if(!keep.length){const b=document.getElementById('stDl');if(b)b.textContent='Tick a column first';return null;}
-    const L=WKX.L,pc=g=>g==null?'':+(g*100).toFixed(1),out=doorShown().map(r=>({Party:r.party,'Location (POS)':r.loc,[L.cy+' NSV (₹L)']:+r.cy.toFixed(3),[L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),'GAP vs LY (₹L)':+(r.cy-r.ly).toFixed(3),...(L.pw?{['GAP vs '+L.s+' (₹L)']:+(r.cy-r.pw).toFixed(3)}:{}),'Growth vs LY %':pc(r.gl),...(L.pw?{['Growth vs '+L.s+' %']:pc(r.gw)}:{})}));
+    const L=WKX.L,pc=g=>g==null?'':+(g*100).toFixed(1),out=doorShown().map(r=>({Party:r.party,'Location (POS)':r.loc,[L.cy+' NSV (₹L)']:+r.cy.toFixed(3),[L.ly+' NSV (₹L)']:+r.ly.toFixed(3),...(L.pw?{[L.pw+' NSV (₹L)']:+r.pw.toFixed(3)}:{}),'GAP vs LY (₹L)':+(r.cy-r.ly).toFixed(3),...(L.pw?{['GAP vs '+L.s+' (₹L)']:+(r.cy-r.pw).toFixed(3)}:{}),'Growth vs LY %':pc(r.gl),...(L.pw?{['Growth vs '+L.s+' %']:pc(r.gw)}:{}),...(stkPos()?{'Stock Qty.':Math.round(r.stk||0)}:{})}));
     const rows=out.map(o=>{const r={};keep.forEach(k=>{r[k]=o[k];});return r;}),fl={all:'',neg:'_negative',pos:'_positive'}[DOORF];
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:keep}),'Doors');
     const name='BCL_'+WKX.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+e.name.replace(/[^A-Za-z0-9]+/g,'_')+'_doors'+fl+'_'+e.path.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')+'_FY'+FY+'.xlsx';
@@ -2884,12 +2884,13 @@ function wkToggle(d){WK_OPEN.has(d)?WK_OPEN.delete(d):WK_OPEN.add(d);render();}
 // Door-wise list of one store type (LTL / New / Closed doors): NSV per store for the three weeks, with growth;
 // All / Negative / Positive filter and the same Excel share as the Active POS list
 let DOORF='all',DOORB='ly';
-const DOORK={party:r=>r.party,loc:r=>r.loc,cy:r=>r.cy,ly:r=>r.ly,pw:r=>r.pw,gly:r=>r.cy-r.ly,gpw:r=>r.cy-r.pw,gl:r=>r.gl,gw:r=>r.gw};
+const DOORK={party:r=>r.party,loc:r=>r.loc,cy:r=>r.cy,ly:r=>r.ly,pw:r=>r.pw,gly:r=>r.cy-r.ly,gpw:r=>r.cy-r.pw,gl:r=>r.gl,gw:r=>r.gw,stk:r=>r.stk};
 function doorShown(){return lsShown(doorRows(),DOORK);}
 function showDoors(i){
   const S=WKST,X=WKX;if(!S||!X||!S.sets[i])return;const P=X.P,M=new Map();
   ['cy','ly','pw'].forEach(k=>{const p=P[k];if(!p||!SUM[p.fy])return;wkAgg(p.fy,p.a,p.b,(m,r)=>[r[0]+'\t'+(r[5]||''),''],S.sets[i]).forEach(x=>{
     let o=M.get(x.code);if(!o){const j=x.code.indexOf('\t');o={party:x.code.slice(0,j),loc:x.code.slice(j+1)||'—',cy:0,ly:0,pw:0};M.set(x.code,o);}o[k]+=x.nsv;});});
+  const stk=stkPos()?doorInfo(S.sets[i],[...M.keys()]):null;M.forEach((o,k)=>{o.stk=stk?(stk.get(k)||{}).stk||0:0;});
   const rows=[...M.values()].filter(o=>o.cy||o.ly||o.pw).map(o=>({...o,gl:o.ly>0?Math.round((o.cy/o.ly-1)*1e6)/1e6:null,gw:o.pw>0?Math.round((o.cy/o.pw-1)*1e6)/1e6:null})).sort((a,b)=>b.cy-a.cy||b.ly-a.ly||a.party.localeCompare(b.party));
   STORELIST={wk:true,i,rows,name:S.ST[i][1],path:X.path};LTOP=0;drawDoors();
 }
@@ -2898,7 +2899,7 @@ function doorRows(){const e=STORELIST,g=r=>DOORB==='ly'?r.gl:r.gw;
 function drawDoors(){
   const e=STORELIST,all=doorRows(),rows=doorShown(),X=WKX,per=k=>X.P[k]?wkLbl(X.P[k].K,X.P[k].a,X.P[k].b):'–';
   const seg=(v,cur,fn,lbl)=>`<button class="btn btn-sm${v===cur?' btn-primary':''}" onclick="${fn}('${v}')">${lbl}</button>`;
-  const tot=rows.reduce((t,r)=>{t.cy+=r.cy;t.ly+=r.ly;t.pw+=r.pw;return t;},{cy:0,ly:0,pw:0});
+  const tot=rows.reduce((t,r)=>{t.cy+=r.cy;t.ly+=r.ly;t.pw+=r.pw;t.stk+=r.stk||0;return t;},{cy:0,ly:0,pw:0,stk:0}),hasStk=stkPos();
   const L=X.L,cols=X.cols,G=X.G,gk={ly:'gl',pw:'gw'};
   // GAP = this period minus LY / last period, ₹ Lakhs (Sumit, 2026-12-16: "LY 15 TY 13 GAP 2"); shown signed, red when below
   const gap=(a,b)=>{const d=Math.round(((a||0)-(b||0))*1e6)/1e6;const sm=Math.abs(d)<0.05;return`<td class="n ${sm?'':d>0?'up':'down'}">${!d?'–':sm?'0.0':(d>0?'+':'−')+fL(Math.abs(d))}</td>`;};
@@ -2911,9 +2912,9 @@ function drawDoors(){
   const gc=(g,v,b)=>`<td class="n ${gCls(g)}">${g!=null?fG(g):v>0&&!(b>0)?'new':'–'}</td>`;
   // totals of the doors on screen, on top of the headings (Sumit, 2026-12-19)
   const gcH=(g,v,b)=>`<th class="n ${gCls(g)}">${g!=null?fG(g):v>0&&!(b>0)?'new':'–'}</th>`,gapH=(a,b)=>gap(a,b).replace(/^<td/,'<th').replace(/td>$/,'th>');
-  h+=`<tr class="ttop"><th class="lbl"></th><th class="lbl">Total</th><th class="lbl">${rows.length.toLocaleString('en-IN')} doors</th>${cols.map(([k])=>`<th class="n">${fL(tot[k])}</th>`).join('')}${G.map(([k])=>gapH(tot.cy,tot[k])).join('')}${G.map(([k])=>gcH(tot[k]>0?tot.cy/tot[k]-1:null,tot.cy,tot[k])).join('')}</tr>`;
-  h+=`<tr><th class="lbl">#</th>${sh('party','lbl','Party')}${sh('loc','lbl','Location (POS)')}${cols.map(([k,n])=>sh(k,'n',`${n}<br><span class="card-s">${per(k)}</span>`)).join('')}${G.map(([k])=>sh(k==='ly'?'gly':'gpw','n','GAP vs '+(k==='ly'?'LY':L.s))).join('')}${G.map(([k,n])=>sh(gk[k],'n',n)).join('')}</tr></thead><tbody>`;
-  rows.forEach((r,j)=>{h+=`<tr><td class="lbl">${j+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td>${cols.map(([k],i)=>`<td class="n">${i?fL(r[k]):'<b>'+fL(r[k])+'</b>'}</td>`).join('')}${G.map(([k])=>gap(r.cy,r[k])).join('')}${G.map(([k])=>gc(r[gk[k]],r.cy,r[k])).join('')}</tr>`;});
+  h+=`<tr class="ttop"><th class="lbl"></th><th class="lbl">Total</th><th class="lbl">${rows.length.toLocaleString('en-IN')} doors</th>${cols.map(([k])=>`<th class="n">${fL(tot[k])}</th>`).join('')}${G.map(([k])=>gapH(tot.cy,tot[k])).join('')}${G.map(([k])=>gcH(tot[k]>0?tot.cy/tot[k]-1:null,tot.cy,tot[k])).join('')}${hasStk?`<th class="n">${fQ(tot.stk)}</th>`:''}</tr>`;
+  h+=`<tr><th class="lbl">#</th>${sh('party','lbl','Party')}${sh('loc','lbl','Location (POS)')}${cols.map(([k,n])=>sh(k,'n',`${n}<br><span class="card-s">${per(k)}</span>`)).join('')}${G.map(([k])=>sh(k==='ly'?'gly':'gpw','n','GAP vs '+(k==='ly'?'LY':L.s))).join('')}${G.map(([k,n])=>sh(gk[k],'n',n)).join('')}${hasStk?sh('stk','n','Stock Qty.<br><span class="card-s">current</span>'):''}</tr></thead><tbody>`;
+  rows.forEach((r,j)=>{h+=`<tr><td class="lbl">${j+1}</td><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.loc)}</td>${cols.map(([k],i)=>`<td class="n">${i?fL(r[k]):'<b>'+fL(r[k])+'</b>'}</td>`).join('')}${G.map(([k])=>gap(r.cy,r[k])).join('')}${G.map(([k])=>gc(r[gk[k]],r.cy,r[k])).join('')}${hasStk?`<td class="n">${fQ(r.stk)}</td>`:''}</tr>`;});
   h+=`</tbody></table></div>`;
   document.getElementById('mdBox').innerHTML=h;document.getElementById('mdBox').classList.add('wide');document.getElementById('md').classList.add('on');stSync();
 }
