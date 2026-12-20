@@ -879,6 +879,8 @@ const ENGINE=(function(){
   }
   // ---- Style performance: NSV by style (Item Master STYLE CODE) this year vs LY same days, within the filters and store set ----
   // opt: {from,to,cut,keep,only (Set of store keys),ly}
+  // the EAN with the most pieces in a row (its picture is the row's picture)
+  function topOf(M){let b=null,v=-Infinity;if(M)M.forEach((q,e)=>{if(q>v){v=q;b=e;}});return b;}
   function styles(cy,ly,master,opt){
     const mp=(master&&master.map)||{},cut=opt.cut||{mi:11,dom:31},only=opt.only||null,S=new Map();
     const run=(sum,isLY)=>{for(const r of sum){const mi=r[2];
@@ -889,7 +891,7 @@ const ENGINE=(function(){
       const kn=opt.keyOf?opt.keyOf(m,r):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
       if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set(),sea:new Map()};S.set(code,x);}
       if(isLY){x.ly+=r[4];x.lyQ+=r[3];continue;}
-      x.qty+=r[3];x.nsv+=r[4];x.eans.add(r[1]);if(m&&m[8])x.sea.set(m[8],(x.sea.get(m[8])||0)+Math.max(0,r[3])+1e-6);gpAdd(x,opt,r[0],brand,dept,r[1],r[3],r[4]);if(opt.margin){const mg=opt.margin(r[0],brand,dept);if(mg!=null){x.nr+=r[4]*(1-mg);x.nsvMg+=r[4];}}if(m&&m[2]>0){x.mrp+=m[2]*r[3]/1e5;x.nsvM+=r[4];}x.pos.set(pk,(x.pos.get(pk)||0)+r[3]);}};
+      x.qty+=r[3];x.nsv+=r[4];x.eans.add(r[1]);(x.eq||(x.eq=new Map())).set(r[1],(x.eq.get(r[1])||0)+r[3]);if(m&&m[8])x.sea.set(m[8],(x.sea.get(m[8])||0)+Math.max(0,r[3])+1e-6);gpAdd(x,opt,r[0],brand,dept,r[1],r[3],r[4]);if(opt.margin){const mg=opt.margin(r[0],brand,dept);if(mg!=null){x.nr+=r[4]*(1-mg);x.nsvMg+=r[4];}}if(m&&m[2]>0){x.mrp+=m[2]*r[3]/1e5;x.nsvM+=r[4];}x.pos.set(pk,(x.pos.get(pk)||0)+r[3]);}};
     run(cy,false);if(ly)run(ly,true);
     // stock (today's position) by the same key, within the same filters and store set; per POS when the file has locations
     if(opt.stock&&(opt.stock.byPos||!only)){
@@ -900,9 +902,9 @@ const ENGINE=(function(){
           if(only&&!only.has(only.byBrand?k+'\t'+brand+'\t'+dept:k))continue;
           const kn=opt.keyOf?opt.keyOf(m,[party,ean,0,0,0,loc,1]):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
           if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set(),sea:new Map()};S.set(code,x);}
-          x.stk+=q;if(m&&m[8]&&!x.sea.has(m[8]))x.sea.set(m[8],0);}}
+          x.stk+=q;(x.sq||(x.sq=new Map())).set(ean,(x.sq.get(ean)||0)+q);if(m&&m[8]&&!x.sea.has(m[8]))x.sea.set(m[8],0);}}
     }
-    const out=[...S.values()].map(x=>{let p=0;x.pos.forEach(q=>{if(q>0)p++;});x.posN=p;x.eanN=x.eans.size;x.seasons=[...x.sea].sort((a,b)=>b[1]-a[1]||String(a[0]).localeCompare(String(b[0]))).map(e=>e[0]);delete x.pos;delete x.eans;delete x.sea;return x;});
+    const out=[...S.values()].map(x=>{let p=0;x.pos.forEach(q=>{if(q>0)p++;});x.posN=p;x.eanN=x.eans.size;x.topE=topOf(x.eq)||topOf(x.sq);delete x.eq;delete x.sq;x.seasons=[...x.sea].sort((a,b)=>b[1]-a[1]||String(a[0]).localeCompare(String(b[0]))).map(e=>e[0]);delete x.pos;delete x.eans;delete x.sea;return x;});
     return out.sort((a,b)=>b.nsv-a.nsv||a.code.localeCompare(b.code));
   }
   // ---- EBO review (Sumit, 2026-12-20): every EBO store, line by line (Brand × Dept), month by month ----
@@ -1763,8 +1765,8 @@ function styleHtml(c,path){
     return`<td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${totV?(val(x)/totV*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${cumV==null?'':Math.round(cumV*100)+'%'}</td>`:''}
       <td>${fP(d)}</td><td class="pos"><a class="poslink" href="javascript:void 0" onclick="event.stopPropagation();styStores(${esc(JSON.stringify(x.code))})" title="Stores selling and not selling this ${x.code.includes('\t')?'colour':'style'}">${fQ(x.posN)}</a></td>${hasS?`<td>${fQ(x.stk)}</td><td>${stv(x)==null?'–':Math.round(stv(x)*100)+'%'}</td>`:''}<td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}`;};
   const row=(x,i,showCum)=>{const k='sty\t'+x.code,op=TGL.has(k),ks=(kids.get(x.code)||[]).filter(y=>y.nsv||y.ly||y.stk);
-    let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"${imgAt(x.brand,x.code,'')}><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}${seaTxt(x)?' · '+esc(seaTxt(x)):''}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cumR)}</tr>`;
-    if(op)ks.forEach(y=>{const ys=y.seasons&&y.seasons.join(',')!==(x.seasons||[]).join(',')?seaTxt(y):'';h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px"${hasColor?imgAt(y.brand,x.code,y.name):imgAt(x.brand,x.code,'')}>${esc(y.name)}${ys?` <span class="sg">${esc(ys)}</span>`:''}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
+    let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"${imgAt(x.topE,false,x.name)}><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}${seaTxt(x)?' · '+esc(seaTxt(x)):''}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cumR)}</tr>`;
+    if(op)ks.forEach(y=>{const ys=y.seasons&&y.seasons.join(',')!==(x.seasons||[]).join(',')?seaTxt(y):'';h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px"${imgAt(y.topE,hasColor,x.name+(hasColor?' · '+y.name:''))}>${esc(y.name)}${ys?` <span class="sg">${esc(ys)}</span>`:''}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
     return h;};
   const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of ${byQ?'Qty':'NSV'}</th>${cum?'<th>Cum. %</th>':''}<th>Disc%</th><th>POS selling</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th><th title="Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty)">Sell-through</th>':''}<th>NSV ASP</th>${GP2_TH()}</tr></thead>`;
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
@@ -1796,21 +1798,27 @@ async function loadBagline(fresh){
     BAGLINE=d;BLMAP=null;if(styOn())render();
   }catch(e){console.error('bagline pictures',e);}
 }
+// Pictures follow the item actually in the row: first the row's top-selling EAN, then another EAN of the same Brand · Dept ·
+// Category · Style · Colour. Names alone are never matched across departments or categories (Sumit, 2026-12-20: PITTSBURG
+// luggage showed the PITTSBURG crossbody). Style Images.xlsx (name-only keys) is no longer used for pictures.
+const IMG_LK=m=>[m[0],m[1],m[5],m[4]||m[3]].map(IMG_K).join('\t');
 function blMap(){
   if(BLMAP||!BAGLINE||!MASTER||!MASTER.map)return BLMAP;
-  const c={},st={},u={};for(const [e,url] of BAGLINE.rows)u[e]=url;
-  for(const e in u){const m=MASTER.map[e];if(!m)continue;const sk=IMG_K(m[0])+'\t'+IMG_K(m[4]||m[3]),ck=sk+'\t'+IMG_K(m[7]);
-    if(!c[ck])c[ck]=u[e];if(!st[sk])st[sk]=u[e];}
-  for(const [b,sy,co,url] of BAGLINE.extra||[]){const sk=IMG_K(b)+'\t'+IMG_K(sy);if(co&&!c[sk+'\t'+IMG_K(co)])c[sk+'\t'+IMG_K(co)]=url;if(!st[sk])st[sk]=url;}
-  return BLMAP={c,s:st};
+  const u={},c={},st={};for(const [e,url] of BAGLINE.rows)u[e]=url;
+  for(const e in u){const m=MASTER.map[e];if(!m)continue;const sk=IMG_LK(m),ck=sk+'\t'+IMG_K(m[7]);if(!c[ck])c[ck]=u[e];if(!st[sk])st[sk]=u[e];}
+  const ex={};for(const [b,sy,co,url] of BAGLINE.extra||[])ex[IMG_K(b)+'\t'+IMG_K(sy)+'\t'+IMG_K(co)]=url;
+  return BLMAP={u,c,s:st,ex};
 }
-function imgOf(brand,style,colour){
-  const srcs=[IMGS,blMap()].filter(Boolean);if(!srcs.length)return null;const sk=IMG_K(brand)+'\t'+IMG_K(style);
-  if(colour)for(const S of srcs){const u=S.c[sk+'\t'+IMG_K(colour)];if(u)return{u,t:''};}
-  for(const S of srcs){const u=S.s[sk];if(u)return{u,t:colour?'other colour':''};}
+// ean = the row's top-selling EAN; colour '' = the style row
+function imgOf(ean,isColour){
+  const m=MASTER&&MASTER.map&&MASTER.map[ean];if(!m)return null;const B=blMap();
+  if(B){if(B.u[ean])return{u:B.u[ean],t:''};
+    const sk=IMG_LK(m),co=IMG_K(m[7]);if(B.c[sk+'\t'+co])return{u:B.c[sk+'\t'+co],t:''};
+    const x=B.ex[IMG_K(m[0])+'\t'+IMG_K(m[4]||m[3])+'\t'+co];if(x)return{u:x,t:''};
+    if(!isColour&&B.s[sk])return{u:B.s[sk],t:'other colour'};}
   return null;}
-function imgAt(brand,style,colour){const m=imgOf(brand,style,colour);if(!m)return'';
-  const t=IMG_K(style)+(colour?' · '+colour:'')+(m.t?' ('+m.t+')':'');
+function imgAt(ean,isColour,label){const m=imgOf(ean,isColour);if(!m)return'';
+  const t=label+(m.t?' ('+m.t+')':'');
   return` data-img="${esc(m.u)}" data-imt="${esc(t)}"`;}
 (function(){let tip=null;
   const hide=()=>{if(tip)tip.style.display='none';};
