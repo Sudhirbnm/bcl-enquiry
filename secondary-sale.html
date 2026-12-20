@@ -1460,7 +1460,8 @@ function drawBrandBar(){
   document.getElementById('flBrand').style.display=BRAND||HOME?'none':'';
   // EBO page: party is always EBO; Brand/Dept status and Store type only on its Store / Category / Style tabs
   document.getElementById('flParty').style.display=EBO?'none':'';
-  ['flLines','flStype'].forEach(id=>{document.getElementById(id).style.display=eboOn()?'':'none';});
+  document.getElementById('flLines').style.display=eboOn()?'':'none';
+  document.getElementById('flStype').style.display=eboOn()||(EBO&&!HOME&&PAGE==='card'&&(VIEW==='wk'||VIEW==='eoss'))?'':'none';   // Store type on EBO Weekly review / EOSS too (Sumit, 2026-12-20)
   document.getElementById('flLvl').style.display=!HOME&&VIEW==='sum'&&!sumOn()?'':'none';
   document.getElementById('flWeek').style.display=wkOn()&&!(HOME&&PAGE==='card')?'':'none';
   ['flSumRows','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()||(id==='flSumMet'&&eboStoreOn())?'':'none';});
@@ -1530,6 +1531,11 @@ function compute(){
     const lyN=modes.includes('Closed')||!!(EBOX.lm&&(EBOX.lm.has('Closed')||EBOX.lm.has('None')));
     const c=ENGINE.card(SUM[FY],MASTER,STOCK,{...eboDimOpt(),from:f,to:t,months,days,daysLY,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:lyN,ltlFrom:only.from});
     c.ltl=baseLabel();return c;}
+  // EBO Weekly review / EOSS: the Store type filter narrows the stores (Sumit, 2026-12-20)
+  if(EBO&&!HOME){const T=msPicked('fStype');if(T){const ok=k=>T.has(eboType(String(k).split('\t')[1]||''));
+    if(only){const n=new Set([...only].filter(ok));n.from=only.from;n.byBrand=only.byBrand;only=n;}
+    else{only=new Set();[SUM[FY],ly||[]].forEach(S=>{for(const r of S)if(r[0]===EBO_PARTY){const pk=r[0]+'\t'+(r[5]||'');if(ok(pk))only.add(pk);}});
+      if(STOCK&&STOCK.byPos)for(const pk in STOCK.byPos)if(pk.startsWith(EBO_PARTY+'\t')&&ok(pk))only.add(pk);only.byBrand=false;}}}
   ONLY=only;
   // Closed view: this year's sale (until they stopped) next to last year's on the same days, incl. stores that sold only last year
   const c=ENGINE.card(SUM[FY],MASTER,only&&!stkPos()?null:STOCK,{...sumDimOpt(),from:f,to:t,months,days,daysLY,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:!!only&&modes.includes('Closed'),ltlFrom:only&&modes.includes('LTL')?only.from:null});
@@ -2818,7 +2824,7 @@ function weeklyHtml(c,path){
     const ST=[['LTL','LTL'],['New','New'],['Closed','Closed doors']],cutC=ENGINE.cutOf(UPTO[FY]),byB=!!(MASTER&&MASTER.map);
     const ck=[FY,BRAND,UPTO[FY],SUM[FY].length,SUM[ly].length,...['fParty','fBrand','fDept','fCat','fDisc'].map(id=>MS[id]?[...MS[id].sel].join('|'):'')].join('\u0002');
     if(!WK_SETS||WK_SETS.k!==ck)WK_SETS={k:ck,v:ST.map(([md])=>{const s=ENGINE.ltlStores(SUM[FY],SUM[ly],{from:0,to:11,months:null,cut:cutC,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:MASTER,keep:keepFn()});s.byBrand=byB;return s;})};
-    const sets=WK_SETS.v;
+    const T=EBO?msPicked('fStype'):null,sets=T?WK_SETS.v.map(s=>{const n=new Set([...s].filter(k=>T.has(eboType(String(k).split('\t')[1]||''))));n.byBrand=s.byBrand;return n;}):WK_SETS.v;
     const R=sets.map(s=>{const o={};cols.forEach(([k])=>{const p=P[k];o[k]=p&&SUM[p.fy]?wkTot(wkAgg(p.fy,p.a,p.b,null,s)):null;});return o;});
     const tot={};cols.forEach(([k])=>{tot[k]=R.some(r=>r[k])?wkTot(R.map(r=>r[k]).filter(Boolean)):null;});
     const SM=[['NSV ₹ Lac',x=>x.nsv,fL,'g']];   // NSV only (Sumit, 2026-12-14)
