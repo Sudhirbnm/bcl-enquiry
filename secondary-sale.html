@@ -2004,6 +2004,8 @@ function eboOn(){return !!(EBO&&!HOME&&PAGE==='card'&&EBO_TABS.includes(VIEW));}
 function eboStoreOn(){return !!(EBO&&!HOME&&PAGE==='card'&&VIEW==='ebos'&&MASTER&&MASTER.map);}
 const EBO_DIMS=[['e:store','Store'],['e:stype','Store type'],['e:city','City'],['e:zone','Zone'],['e:grade','Grade'],['e:sst','Store status'],['e:lst','Brand/Dept status']];
 function eboDims(){return EBO_DIMS.concat(yoyDims().filter(([d])=>d!=='party'&&d!=='loc'&&hasDim(d)));}
+function eboColDims(){const at=(MASTER&&MASTER.attrs)||[],F=new Set([0,1,5,6,8]);
+  return eboDims().filter(([d])=>d.startsWith('e:')||['cat','month','brand','subcat','season'].includes(d)||(d[0]==='a'&&at[+d.slice(1)]&&F.has(at[+d.slice(1)].f)));}
 function eboFilterBar(){
   if(!eboStoreOn())return;
   const all=eboDims(),dims=all.map(([,t])=>t),old=MS.fEboRows;
@@ -2011,13 +2013,15 @@ function eboFilterBar(){
     const sel=old?new Set([...old.sel].filter(t=>dims.includes(t))):new Set();
     if(!sel.size){sel.add('Store');const at=(MASTER&&MASTER.attrs)||[];[0,1].forEach(f=>{const i=at.findIndex(a=>a.f===f),t=i>=0?(at[i].t||'Column '+(at[i].c+1)):f===0?'Brand':null;if(t&&dims.includes(t))sel.add(t);});}
     MS.fEboRows={vals:dims,sel,ordered:true,emptyLabel:'Store'};msDraw('fEboRows');}
-  const oc=MS.fEboCol;
-  if(!oc||oc.vals.join('\t')!==dims.join('\t')){MS.fEboCol={vals:dims,sel:oc?new Set([...oc.sel].filter(t=>dims.includes(t))):new Set(),ordered:true,single:true,emptyLabel:'None'};msDraw('fEboCol');}
+  // View by · columns lists only the fields that make sense as columns for this report (Sumit, 2026-12-20): store fields, Month,
+  // Brand, Dept, Category, Sub-category, Season; not item details such as Style, Colour, Size or MRP
+  const cdims=eboColDims().map(([,t])=>t),oc=MS.fEboCol;
+  if(!oc||oc.vals.join('\t')!==cdims.join('\t')){MS.fEboCol={vals:cdims,sel:oc?new Set([...oc.sel].filter(t=>cdims.includes(t))):new Set(),ordered:true,single:true,emptyLabel:'None'};msDraw('fEboCol');}
   sumMetBar();
 }
 function eboSel(){const byT=new Map(eboDims().map(([d,t])=>[t,d]));
   let rows=[...((MS.fEboRows||{}).sel||[])].map(t=>byT.get(t)).filter(Boolean);if(!rows.length)rows=['e:store'];
-  const col=[...((MS.fEboCol||{}).sel||[])].map(t=>byT.get(t)).filter(Boolean).filter(d=>!rows.includes(d))[0]||null;
+  const col=[...((MS.fEboCol||{}).sel||[])].map(t=>byT.get(t)).filter(d=>eboColDims().some(([x])=>x===d)).filter(Boolean).filter(d=>!rows.includes(d))[0]||null;
   return{rows,col};}
 // a View by field as [title, f(item, row)] (row = [party, ean, month, qty, nsv, location, day]) like the Year on year fields
 function eboDimFns(ids){const X=EBOX,inf=r=>(LOCM&&LOCM.pos&&LOCM.pos[r[0]+'\t'+(r[5]||'')])||{};
