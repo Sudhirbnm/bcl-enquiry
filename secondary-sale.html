@@ -320,6 +320,8 @@ body.inbrand .topbar,body.inbrand #asOf{display:none!important}
   <div class="fl" id="flYoyCols" style="display:none" title="Pick the columns to show (and download)"><label>Columns</label><div class="ms" id="fYoyCols"></div></div>
   <div class="fl" id="flSumRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fSumRows"></div></div>
   <div class="fl" id="flCatRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fCatRows"></div></div>
+  <div class="fl" id="flEboRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fEboRows"></div></div>
+  <div class="fl" id="flEboCol" style="display:none" title="Pick one field to split the figures into columns (for example Month or Brand), with a Total at the end of each group"><label>View by · columns</label><div class="ms" id="fEboCol"></div></div>
   <div class="fl" id="flSumMet" style="display:none" title="Pick the figures to show"><label>Columns</label><div class="ms" id="fSumMet"></div></div>
   <div class="fl"><label>Months</label><div class="ms" id="fMonth"></div></div>
   <div class="fl" id="flParty"><label>Party</label><div class="ms" id="fParty"></div></div>
@@ -648,7 +650,8 @@ const ENGINE=(function(){
     const twin=(n,cv,make)=>{let t=n.cols&&n.cols.get(cv);if(!t&&make){if(!n.cols)n.cols=new Map();t=mk(cv);n.cols.set(cv,t);}return t;};
     // make: true = create missing lines; false = only lines that exist; 'stock' = brand and first row line must exist, deeper lines are created
     const chain=(party,loc,brand,dept,m,mi,make)=>{
-      const out=[root];let B=root.kids.get(brand);if(!B){if(make!==true)return out;B=mk(brand);root.kids.set(brand,B);}out.push(B);
+      const out=[root];let B;if(opt.noBrand)B=root;   // EBO page: rows start at the View by fields, not at Brand
+      else{B=root.kids.get(brand);if(!B){if(make!==true)return out;B=mk(brand);root.kids.set(brand,B);}out.push(B);}
       let n=B,miss=false;for(let i=0;i<dimFns.length;i++){const v=dimFns[i](party,loc,brand,dept,m,mi);if(v==null)break;let k=n.kids.get(v);
         if(!k){miss=i===0;if(make===false||(make==='stock'&&i===0))break;k=mk(v);n.kids.set(v,k);}out.push(k);n=k;}
       if(make==='stock'&&miss)return null;   // stock only where the first row line sold (a month of stock is not known: brand level then)
@@ -1380,7 +1383,8 @@ function drawBrandBar(){
   document.getElementById('flParty').style.display=EBO?'none':'';
   ['flLines','flStype'].forEach(id=>{document.getElementById(id).style.display=eboOn()?'':'none';});
   document.getElementById('flLvl').style.display=!HOME&&VIEW==='sum'&&!sumOn()?'':'none';
-  ['flSumRows','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()?'':'none';});
+  ['flSumRows','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()||(id==='flSumMet'&&eboStoreOn())?'':'none';});
+  ['flEboRows','flEboCol'].forEach(id=>{document.getElementById(id).style.display=eboStoreOn()?'':'none';});
   document.getElementById('flCatRows').style.display=catOn()?'':'none';
   document.getElementById('flAct').style.display=!HOME&&VIEW==='sum'?'':'none';
   // on a brand page the Show buttons are Party / + Dept
@@ -1444,7 +1448,7 @@ function compute(){
   EBOX=EBO&&!HOME?eboData():null;
   if(EBOX&&eboOn()){only=EBOX.only;ONLY=only;
     const lyN=modes.includes('Closed')||!!(EBOX.lm&&(EBOX.lm.has('Closed')||EBOX.lm.has('None')));
-    const c=ENGINE.card(SUM[FY],MASTER,STOCK,{...sumDimOpt(),from:f,to:t,months,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:lyN,ltlFrom:only.from});
+    const c=ENGINE.card(SUM[FY],MASTER,STOCK,{...eboDimOpt(),from:f,to:t,months,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:lyN,ltlFrom:only.from});
     c.ltl=modes.join(' + ');return c;}
   ONLY=only;
   // Closed view: this year's sale (until they stopped) next to last year's on the same days, incl. stores that sold only last year
@@ -1623,7 +1627,7 @@ function stMsg(t){const n=document.getElementById('stNote');if(n){n.style.color=
 /* ── RENDER ── */
 function render(){
   if(!SUM[FY])return;
-  scopeFilters();yoyStores();sumFilterBar();catFilterBar();
+  scopeFilters();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();
   const c=compute();LAST=c;POSREG=[];saveState();
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
@@ -1840,7 +1844,13 @@ document.addEventListener('click',()=>document.querySelectorAll('.info.on').forE
 const SUM_MET=['Active POS','Sale Qty.','NSV','GOLY','Stock Qty.','Disc%','NSV ASP','Sale / POS','Margin%','Net Realisation','GP','GP%'];
 const SUM_COL_MAX=40;
 function sumOn(){return !!(PAGE==='card'&&!HOME&&BRAND&&VIEW==='sum'&&MASTER&&MASTER.map);}
-function sumMetVals(){return SUM_MET.filter(t=>(t!=='Stock Qty.'||STOCK)&&((t!=='Margin%'&&t!=='Net Realisation')||MARGIN)&&((t!=='GP'&&t!=='GP%')||(COST&&MARGIN)));}
+function sumMetVals(){return (EBO?SUM_MET.slice(0,4).concat(['Change','% of NSV'],SUM_MET.slice(4)):SUM_MET).filter(t=>(t!=='Stock Qty.'||STOCK)&&((t!=='Margin%'&&t!=='Net Realisation')||MARGIN)&&((t!=='GP'&&t!=='GP%')||(COST&&MARGIN)));}
+function sumMetBar(){
+  const mv=sumMetVals(),om=MS.fSumMet;
+  if(!om||om.vals.join('\t')!==mv.join('\t')){
+    const sel=!om||om.sel.size===om.vals.length?new Set(mv):new Set(mv.filter(t=>om.sel.has(t)||!om.vals.includes(t)));
+    MS.fSumMet={vals:mv,sel,emptyAll:true,allLabel:'All columns',keepOrder:true};msDraw('fSumMet');}
+}
 function sumFilterBar(){
   if(!sumOn())return;
   const dims=yoyDims().filter(([d])=>hasDim(d)).map(([,t])=>t),old=MS.fSumRows;
@@ -1849,10 +1859,7 @@ function sumFilterBar(){
     // default = Party › Department (the Item Master's department column), as the Summary has always shown
     if(!sel.size){sel.add('Party');const at=(MASTER&&MASTER.attrs)||[],i=at.findIndex(a=>a.f===1),t=i>=0?(at[i].t||'Column '+(at[i].c+1)):null;if(t&&dims.includes(t))sel.add(t);}
     MS.fSumRows={vals:dims,sel,ordered:true,emptyLabel:'Party'};msDraw('fSumRows');}
-  const mv=sumMetVals(),om=MS.fSumMet;
-  if(!om||om.vals.join('\t')!==mv.join('\t')){
-    const sel=!om||om.sel.size===om.vals.length?new Set(mv):new Set(mv.filter(t=>om.sel.has(t)||!om.vals.includes(t)));
-    MS.fSumMet={vals:mv,sel,emptyAll:true,allLabel:'All columns',keepOrder:true};msDraw('fSumMet');}
+  sumMetBar();
 }
 function sumSel(){
   const byT=new Map(yoyDims().filter(([d])=>hasDim(d)).map(([d,t])=>[t,d]));
@@ -1872,6 +1879,7 @@ function sumMetrics(c){
     {t:'Sale Qty.',th:`<th>${cl}Sale Qty.</th>`,td:n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td>`},
     {t:'NSV',th:`<th>${cl}NSV</th>`,td:n=>`<td>${fL(n.nsv)}</td>`},
     ...(c.closed?[]:[{t:'GOLY',th:LY_TH,td:n=>lyCells(c,n)}]),
+    ...(EBO?eboMetrics(c):[]),
     {t:'Stock Qty.',th:'<th>Stock Qty.</th>',td:n=>`<td>${fQ(n.stk)}</td>`},
     {t:'Disc%',th:'<th>Disc%</th>',td:n=>`<td>${fP(ENGINE.disc(n))}</td>`},
     {t:'NSV ASP',th:'<th>NSV ASP</th>',td:n=>`<td>${fR(ENGINE.asp(n))}</td>`},
@@ -1891,8 +1899,8 @@ function sumColVals(B,colId){
 function sumKids(n,id){const a=[...n.kids.values()];
   return id==='month'?a.sort((x,y)=>(MONTH_I.has(x.name)?MONTH_I.get(x.name):99)-(MONTH_I.has(y.name)?MONTH_I.get(y.name):99)):a.sort((x,y)=>y.nsv-x.nsv||String(x.name).localeCompare(String(y.name)));}
 // the brand Summary table for the View by picks
-function sumTable(c,B){
-  const {rows,col}=sumSel(),T=dimFns(rows).map(x=>x[0]),colT=col?dimFns(rows.concat(col)).pop()[0]:'',MET=sumMetrics(c);
+function sumTable(c,B,S){
+  S=S||{...sumSel(),name:BRAND,dims:dimFns};const {rows,col}=S,DF=S.dims,T=DF(rows).map(x=>x[0]),colT=col?DF(rows.concat(col)).pop()[0]:'',MET=sumMetrics(c);
   let cvs=col?sumColVals(B,col):[],cut=0;if(cvs.length>SUM_COL_MAX){cut=cvs.length-SUM_COL_MAX;cvs=cvs.slice(0,SUM_COL_MAX);}
   const split=cvs.length>0,posFirst=!split&&MET[0].t==='Active POS',rest=posFirst?MET.slice(1):MET;
   const cls=d=>['lb','lp','ld'][Math.min(d,2)];
@@ -1900,18 +1908,23 @@ function sumTable(c,B){
   const figs=(n,path)=>split?MET.map((m,gi)=>cvs.map((v,j)=>{const t=n.cols&&n.cols.get(v),k=[j===0?'g0':'',gi%2?'band':''].join(' ').trim();
       return t?tdCls(m.td(t,path+' · '+v),k):`<td class="z ${k}">–</td>`;}).join('')+tdCls(m.td(n,path),'last'+(gi%2?' band':''))).join('')
     :rest.map(m=>m.td(n,path)).join('');
-  let h=`<div class="tw" data-nosort><table class="rep${split?' yoy sumx':''}${!split&&!posFirst?' nopos':''}" id="cardTbl"><thead>`;
+  let h=`<div class="tw"><table class="rep${split?' yoy sumx':''}${!split&&!posFirst?' nopos':''}" id="cardTbl"><thead>`;
   if(split)h+=`<tr><th class="tree" rowspan="2">${esc(T.join(' / '))}</th>${MET.map((m,gi)=>`<th colspan="${cvs.length+1}" class="grp g0${gi%2?' band':''}">${esc(m.t==='Sale / POS'?'Sale / POS (₹L/month)':m.t)}</th>`).join('')}</tr>
     <tr class="yrs">${MET.map((m,gi)=>cvs.map((v,j)=>`<th class="${j===0?'g0':''}${gi%2?' band':''}">${esc(v)}</th>`).join('')+`<th class="last${gi%2?' band':''}">Total</th>`).join('')}</tr>`;
   else h+=`<tr>${posFirst?MET[0].th:''}<th class="tree">${esc(T.join(' / '))}</th>${rest.map(m=>m.th).join('')}</tr>`;
   h+='</thead><tbody>';
   const walk=(n,d,path,kp)=>sumKids(n,rows[d]).forEach(K=>{
     const k=kp+'\t'+K.name,has=K.kids.size>0,op=has&&isOpen(k,d+2),p2=path+' › '+K.name;
-    h+=`<tr class="${cls(d)}"${has?` data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"`:''}>${posFirst?posTd(K,p2):''}${label(K,d,has,op)}${figs(K,p2)}</tr>`;
+    h+=`<tr class="${cls(d)} l${d}"${has?` data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"`:''}>${posFirst?posTd(K,p2):''}${label(K,d,has,op)}${figs(K,p2)}</tr>`;
     if(op)walk(K,d+1,p2,k);});
-  walk(B,0,BRAND,'p\t'+BRAND+(rows.join('|')==='party|'+rows[1]&&rows.length===2?'':'\t'+rows.join('|')));
-  h+=`<tr class="tot">${posFirst?posTd(B,BRAND):''}<td class="tree">${esc(BRAND)} Total</td>${figs(B,BRAND)}</tr></tbody></table></div>`;
+  walk(B,0,S.name,S.key||'p\t'+S.name+(rows.join('|')==='party|'+rows[1]&&rows.length===2?'':'\t'+rows.join('|')));
+  h+=`<tr class="tot">${posFirst?posTd(B,S.name):''}<td class="tree">${esc(S.name)} Total</td>${figs(B,BRAND)}</tr></tbody></table></div>`;
   return{h,T,colT,cut,split,deep:rows.length>1};
+}
+// a "% of NSV" and a "Change" figure for the EBO table (NSV share of the total, NSV − LY NSV)
+function eboMetrics(c){const tot=c.root.nsv;return[
+  {t:'Change',th:'<th title="NSV − LY NSV">Change</th>',td:n=>eboChg(n.nsv-(n.ly||0))},
+  {t:'% of NSV',th:'<th>% of NSV</th>',td:n=>`<td>${tot>0&&Math.abs(n.nsv)>=0.05?(n.nsv/tot*100).toFixed(1)+'%':'–'}</td>`}];
 }
 function renderBrand(c){
   const B=c.root.kids.get(BRAND)||{name:BRAND,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,pos:0,kids:new Map()};
@@ -1960,7 +1973,7 @@ function renderView(c){
   const ly=lyFY(),lyWait=!c.hasLY&&!c.closed&&FILES.some(x=>x.type==='secondary'&&x.fy===ly)&&LYLOAD[ly]!=='failed';
   const msg=(t,s)=>`<div class="card"><div class="state"${lyWait?'':' style="padding:40px 20px"'}>${lyWait?'<div class="spinner"></div>':''}<div class="t">${t}</div><div>${s}</div></div></div>`;
   let h='';
-  if(VIEW==='ebos')h=eboStoreHtml();
+  if(VIEW==='ebos')h=eboStoreHtml(c);
   else if((VIEW==='cat'||VIEW==='style')&&EBO&&!EBOX)h=eboWait();
   else if(VIEW==='pos'){
     h=posPerfHtml(c,N,path);
@@ -1987,6 +2000,36 @@ const EBO_CLS=[['LTL','LTL stores'],['New','New stores'],['Closed','Closed store
 const EBO_LN={LTL:'LTL',New:'New',Closed:'Closed',None:'No sale now'},EBO_LV={LTL:'LTL',New:'New',Closed:'Closed','No sale now':'None'};
 const EBO_TABS=['ebos','cat','style'];   // tabs that run on the EBO store / line filters (Weekly review and EOSS keep their own)
 function eboOn(){return !!(EBO&&!HOME&&PAGE==='card'&&EBO_TABS.includes(VIEW));}
+// Store performance View by (Sumit, 2026-12-20): rows (tick order) and one column field; default rows Store › Brand › Dept
+function eboStoreOn(){return !!(EBO&&!HOME&&PAGE==='card'&&VIEW==='ebos'&&MASTER&&MASTER.map);}
+const EBO_DIMS=[['e:store','Store'],['e:stype','Store type'],['e:city','City'],['e:zone','Zone'],['e:grade','Grade'],['e:sst','Store status'],['e:lst','Brand/Dept status']];
+function eboDims(){return EBO_DIMS.concat(yoyDims().filter(([d])=>d!=='party'&&d!=='loc'&&hasDim(d)));}
+function eboFilterBar(){
+  if(!eboStoreOn())return;
+  const all=eboDims(),dims=all.map(([,t])=>t),old=MS.fEboRows;
+  if(!old||old.vals.join('\t')!==dims.join('\t')){
+    const sel=old?new Set([...old.sel].filter(t=>dims.includes(t))):new Set();
+    if(!sel.size){sel.add('Store');const at=(MASTER&&MASTER.attrs)||[];[0,1].forEach(f=>{const i=at.findIndex(a=>a.f===f),t=i>=0?(at[i].t||'Column '+(at[i].c+1)):f===0?'Brand':null;if(t&&dims.includes(t))sel.add(t);});}
+    MS.fEboRows={vals:dims,sel,ordered:true,emptyLabel:'Store'};msDraw('fEboRows');}
+  const oc=MS.fEboCol;
+  if(!oc||oc.vals.join('\t')!==dims.join('\t')){MS.fEboCol={vals:dims,sel:oc?new Set([...oc.sel].filter(t=>dims.includes(t))):new Set(),ordered:true,single:true,emptyLabel:'None'};msDraw('fEboCol');}
+  sumMetBar();
+}
+function eboSel(){const byT=new Map(eboDims().map(([d,t])=>[t,d]));
+  let rows=[...((MS.fEboRows||{}).sel||[])].map(t=>byT.get(t)).filter(Boolean);if(!rows.length)rows=['e:store'];
+  const col=[...((MS.fEboCol||{}).sel||[])].map(t=>byT.get(t)).filter(Boolean).filter(d=>!rows.includes(d))[0]||null;
+  return{rows,col};}
+// a View by field as [title, f(item, row)] (row = [party, ean, month, qty, nsv, location, day]) like the Year on year fields
+function eboDimFns(ids){const X=EBOX,inf=r=>(LOCM&&LOCM.pos&&LOCM.pos[r[0]+'\t'+(r[5]||'')])||{};
+  const E={'e:store':['Store',(m,r)=>r[5]||'(no location)'],'e:stype':['Store type',(m,r)=>eboType(r[5])],'e:city':['City',(m,r)=>inf(r).city||'(no city)'],
+    'e:zone':['Zone',(m,r)=>inf(r).zone||'(no zone)'],'e:grade':['Grade',(m,r)=>inf(r).grade||'(no grade)'],
+    'e:sst':['Store status',(m,r)=>EBO_LN[X&&X.sCls.get(r[0]+'\t'+(r[5]||''))]||'—'],
+    'e:lst':['Brand/Dept status',(m,r)=>{const b=m?(m[0]||'—'):ENGINE.UNMAPPED,d=m?(m[1]||'—'):ENGINE.UNMAPPED;return EBO_LN[X&&X.lCls.get(r[0]+'\t'+(r[5]||'')+'\t'+b+'\t'+d)]||'—';}]};
+  return ids.map(d=>E[d]||dimFns([d])[0]);}
+function eboDimOpt(){
+  if(!eboStoreOn())return{noBrand:true};
+  const {rows,col}=eboSel(),w=f=>(p,l,b,d,m,mi)=>{const v=f(m,[p,null,mi,0,0,l,1]);return v==null?null:v;};
+  return{noBrand:true,dims:eboDimFns(rows).map(x=>w(x[1])),colDim:col?w(eboDimFns([col])[0][1]):null};}
 function eboKeep(){const k=keepFn();return(p,b,d,m)=>p===EBO_PARTY&&brandOK(b)&&(!k||k(p,b,d,m));}
 function eboType(loc){const l=String(loc||'').toUpperCase();
   return /^BL\b/.test(l)?'Bagline':/^DND\b/.test(l)?'DND Bagline':/^TH\b/.test(l)?'TH Travel Gear':/^JC\b/.test(l)?'Juicy Couture':/OFF-?WHITE|^OW\b/.test(l)?'Off-White':'Other';}
@@ -2015,7 +2058,8 @@ function eboData(){
   stores.forEach(s=>{s.fromLbl=lbl(s);s.lines.forEach(l=>{l.fromLbl=lbl(l);});});
   // the filters: Stores (fBase), Brand/Dept status (fLines), Store type (fStype)
   const modes=baseModes(),lm=msPicked('fLines'),lmc=lm?new Set([...lm].map(v=>EBO_LV[v])):null,types=msPicked('fStype');
-  const X={stores,modes,lm:lmc,types,hasLM:!!LOCM,inW};
+  const X={stores,modes,lm:lmc,types,hasLM:!!LOCM,inW,sCls:new Map(),lCls:new Map()};
+  stores.forEach(s=>{X.sCls.set(s.pk,s.cls);s.lines.forEach(l=>X.lCls.set(l.lk,l.cls));});
   // figures of a set of lines; a line's months start at its own LTL month when Brand/Dept status is picked, else at the store's
   X.fig=(s,ls,own)=>{const o={nsv:0,ly:0,qty:0,gp:0,nr:0,stk:0,mo:0,brands:new Set(),n:0},mq=new Array(12).fill(0);let f0=12;
     ls.forEach(l=>{const f=own?l.from:s.from;f0=Math.min(f0,f);o.n++;o.stk+=l.x.stk;
@@ -2042,7 +2086,7 @@ function eboWait(){
 const eboSelLbl=X=>(X.modes.length?X.modes.join(' + '):'All')+' stores'+(X.lm?' · '+[...X.lm].map(c=>EBO_LN[c]).join(' + ')+' brand/dept lines':'')+(X.types?' · '+[...X.types].join(', '):'');
 const eboRules=X=>`Stores are classed as a whole, on all their brands (within the Brand / Dept / Category filters): LTL = sold last year (April to the same day) and not closed, compared from the first full month after the first sale last year (“from Nov”) in both years; New = no sale last year (or not yet a full comparable month) and not closed; Closed = ${X.hasLM?'CLOSE in the Location Master for every line of the store (stores not in the master: no sale in the last 30 days)':'no sale in the last 30 days'}; No sale now = sold last year, nothing now, not closed. Brand/Dept status classes every Brand + Dept line inside a store the same way on its own (Closed = ${X.hasLM?'CLOSE for that brand + dept in the Location Master':'no sale of the brand in the last 30 days'}); pick it to see, inside the stores picked, only the like-to-like lines, or what the new lines added and the closed lines lost. GOLY = NSV growth over last year, same months and days.`;
 // Store performance: the stores picked (rows, click for Brand › Dept), then the summary of LTL / New / Closed stores and of the lines
-function eboStoreHtml(){
+function eboStoreHtml(c){
   const X=EBOX;if(!X)return eboWait();
   const hasS=stkPos(),own=X.own,T=X.sel.map(z=>({...z,f:X.fig(z.s,z.ls,own)}));
   const tot=T.reduce((t,z)=>{['nsv','ly','qty','gp','nr','stk','mo'].forEach(k=>t[k]+=z.f[k]);return t;},{nsv:0,ly:0,qty:0,gp:0,nr:0,stk:0,mo:0});
@@ -2055,25 +2099,12 @@ function eboStoreHtml(){
     ${HAS_GP()?`<div class="kpi"><div class="k">GP (₹ Lakhs)</div><div class="v${tot.gp<0?' red':''}">${fL(tot.gp)}</div><div class="s">GP% ${tot.nr>0?fP(tot.gp/tot.nr):'–'}</div></div>`:''}
     ${hasS?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(tot.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
-  // main table
-  const lm=X.hasLM;
-  h+=`<div class="card"><div class="card-h"><div><div class="card-t">EBO store performance · ${esc(eboSelLbl(X))}</div><div class="card-s">${per}</div>${rangeLine({hasLY:true})}</div>
-    <div><button class="btn btn-sm" onclick="eboAll(1)">Expand all</button> <button class="btn btn-sm" onclick="eboAll(0)">Collapse all</button> <button class="btn btn-sm" onclick="dlEbo()">⬇ Excel</button></div></div>
-    <div class="tw"><table class="rep nopos" id="eboTbl"><thead><tr><th class="tree">Store / Brand / Dept</th><th class="lbl">Type</th>${lm?'<th class="lbl">City</th><th class="lbl">Grade</th>':''}<th class="lbl">Status</th>
-    <th>NSV</th><th>LY NSV</th><th>GOLY</th><th title="NSV − LY NSV">Change</th><th>% of NSV</th><th title="NSV ÷ months sold">Sale / month</th><th title="Brands sold in the months picked">Brands</th>${hasS?'<th>Stock Qty.</th>':''}${GP2_TH()}</tr></thead><tbody>`;
-  const nums=(f,brands)=>`<td>${fL(f.nsv)}</td><td>${fL(f.ly)}</td>${eboGT(f.nsv,f.ly)}${eboChg(f.nsv-f.ly)}<td>${tot.nsv>0&&f.nsv?(f.nsv/tot.nsv*100).toFixed(1)+'%':'–'}</td><td>${f.mo?fL2(f.nsv/f.mo):'–'}</td><td>${brands?f.brands.size||'–':''}</td>${hasS?`<td>${fQ(f.stk)}</td>`:''}${gp2(f.gp,f.nr)}`;
-  const emp=lm?'<td></td><td></td>':'';
-  const stat=a=>{const c=[...new Set(a.map(l=>l.cls))];return c.length===1?eboPill(c[0]):'<span class="ebo-c">Mixed</span>';};
-  T.sort((a,b)=>(b.f.nsv-a.f.nsv)||(b.f.ly-a.f.ly)||a.s.loc.localeCompare(b.s.loc)).forEach(({s,ls,f})=>{const ks='ebos\t'+s.pk,os=TGL.has(ks);
-    h+=`<tr class="lb" data-k="${esc(ks)}" onclick="toggleRow(this.dataset.k)"><td class="tree"><span class="xp">${os?'▾':'▸'}</span>${esc(s.loc)}${s.fromLbl&&!own?` <span class="sg" style="font-weight:400;color:var(--muted)" title="LTL from the first full month after its first sale last year">${esc(s.fromLbl)}</span>`:''}</td><td class="lbl">${esc(s.type)}</td>${lm?`<td class="lbl">${esc(s.info.city||'—')}</td><td class="lbl">${esc(s.info.grade||'—')}</td>`:''}<td class="lbl" title="The store as a whole">${eboPill(s.cls)}</td>${nums(f,1)}</tr>`;
-    if(!os)return;
-    const B=new Map();ls.forEach(l=>{if(!B.has(l.brand))B.set(l.brand,[]);B.get(l.brand).push(l);});
-    [...B.entries()].map(([b,a])=>({b,a,f:X.fig(s,a,own)})).sort((x,y)=>(y.f.nsv-x.f.nsv)||(y.f.ly-x.f.ly)).forEach(({b,a,f})=>{const kb=ks+'\t'+b,ob=TGL.has(kb);
-      h+=`<tr class="lp l1" data-k="${esc(kb)}" onclick="toggleRow(this.dataset.k)"><td class="tree"><span class="xp">${ob?'▾':'▸'}</span>${esc(b)}</td><td></td>${emp}<td class="lbl">${stat(a)}</td>${nums(f,0)}</tr>`;
-      if(ob)a.map(l=>({l,f:X.fig(s,[l],own)})).sort((x,y)=>(y.f.nsv-x.f.nsv)||(y.f.ly-x.f.ly)).forEach(({l,f})=>{h+=`<tr class="ld l2"><td class="tree">${esc(l.dept)}${l.fromLbl&&own?` <span class="sg" style="color:var(--muted)">${esc(l.fromLbl)}</span>`:''}</td><td></td>${emp}<td class="lbl">${eboPill(l.cls)}</td>${nums(f,0)}</tr>`;});});});
-  h+=`<tr class="tot"><td class="tree">Total</td><td></td>${emp}<td></td><td>${fL(tot.nsv)}</td><td>${fL(tot.ly)}</td>${eboGT(tot.nsv,tot.ly)}${eboChg(tot.nsv-tot.ly)}<td>${tot.nsv>0?'100%':'–'}</td><td>${tot.mo?fL2(tot.nsv/tot.mo):'–'}</td><td></td>${hasS?`<td>${fQ(tot.stk)}</td>`:''}${gp2(tot.gp,tot.nr)}</tr>`;
-  h+=`</tbody></table></div>${T.length?'':'<div class="state">No EBO stores for these filters.</div>'}
-    <p class="note" style="margin-top:8px">Click a store to see its brands, and a brand to see its departments; click a heading to sort. Status of a store = the store as a whole; status of a brand / dept = that line inside the store. ${X.own?'Brand/Dept status is picked, so each line counts from its own LTL month.':'Each store counts from its own LTL month (“from Nov”).'} Sale / month = NSV ÷ months sold. ${eboRules(X)}${hasS?' Stock Qty = current stock of the lines shown.':''}</p></div>`;
+  // main table: View by · rows / columns (default Store › Brand › Dept), figures from the Columns filter
+  const S=eboSel(),ST=sumTable(c,c.root,{...S,name:'EBO',dims:eboDimFns,key:'ebo\t'+S.rows.join('|')+'\t'+(S.col||'')});
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">EBO store performance · ${esc(eboSelLbl(X))}${ST.split?' · by '+esc(ST.colT):''}</div><div class="card-s">${per}</div>${rangeLine({hasLY:true})}</div>
+    <div>${ST.deep?'<button class="btn btn-sm" onclick="setLevel(99)">Expand all</button> <button class="btn btn-sm" onclick="setLevel(1)">Collapse all</button> ':''}<button class="btn btn-sm" onclick="dlEbo()">⬇ Excel</button></div></div>
+    ${ST.h}${T.length?'':'<div class="state">No EBO stores for these filters.</div>'}
+    <p class="note" style="margin-top:8px">${ST.deep?'Click a row with ▸ to open the '+esc(ST.T.slice(1).join(' › '))+' under it. ':''}Click a heading to sort. View by · rows: tick fields in the order you want (first = main row; default Store › Brand › Dept). View by · columns: one field splits every figure into columns, with a Total at the end of each group${ST.cut?' (first '+SUM_COL_MAX+' by NSV shown; '+ST.cut+' more are in the Totals)':''}. Columns picks the figures. Store status = the store as a whole; Brand/Dept status = that brand + dept inside the store. ${X.own?'Brand/Dept status is picked, so each line counts from its own LTL month.':'Each LTL store counts from its own LTL month.'} Active POS = stores with a sale in that row; Sale / POS = NSV ÷ store-months. ${eboRules(X)}${hasS?' Stock Qty = current stock of the lines shown.':''}</p></div>`;
   // summary 1: LTL / New / Closed stores (store type and Brand/Dept status apply, Stores filter does not)
   const all=X.stores.filter(s=>!X.types||X.types.has(s.type)).map(s=>{const ls=s.lines.filter(X.keepL);return{s,f:X.fig(s,ls,own),n:ls.length};}).filter(z=>z.n);
   const sum=a=>a.reduce((t,z)=>{['nsv','ly','stk','mo','gp','nr'].forEach(k=>t[k]+=z.f[k]);return t;},{nsv:0,ly:0,stk:0,mo:0,gp:0,nr:0});
@@ -2096,7 +2127,6 @@ function eboStoreHtml(){
 }
 function eboPick(c){const m=MS.fBase;if(!m)return;m.sel=new Set([c]);msDraw('fBase');render();window.scrollTo({top:0,behavior:'smooth'});}
 function eboLine(c){const m=MS.fLines;if(!m)return;m.sel=new Set([EBO_LN[c]]);msDraw('fLines');render();window.scrollTo({top:0,behavior:'smooth'});}
-function eboAll(on){TGL=new Set([...TGL].filter(k=>!k.startsWith('ebos\t')));if(on&&EBOX)EBOX.sel.forEach(({s,ls})=>{TGL.add('ebos\t'+s.pk);new Set(ls.map(l=>l.brand)).forEach(b=>TGL.add('ebos\t'+s.pk+'\t'+b));});render();}
 function dlEbo(){
   const X=EBOX;if(!X)return;const r3=x=>+(x||0).toFixed(3),pc=g=>g==null?'':+(g*100).toFixed(1),wb=XLSX.utils.book_new(),own=X.own;
   const st=X.sel.map(({s,ls})=>{const f=X.fig(s,ls,own);return{Store:s.loc,Type:s.type,City:s.info.city||'',Zone:s.info.zone||'',Grade:s.info.grade||'',Status:EBO_LN[s.cls],'LTL from':s.fromLbl.replace('from ',''),'NSV (₹L)':r3(f.nsv),'LY NSV (₹L)':r3(f.ly),'GOLY %':pc(eboG(f.nsv,f.ly)),'Change (₹L)':r3(f.nsv-f.ly),'Months sold':f.mo,'Sale / month (₹L)':f.mo?r3(f.nsv/f.mo):'',Brands:f.brands.size,...(stkPos()?{'Stock Qty':f.stk}:{}),...gpXl(f.gp,f.nr)};});
