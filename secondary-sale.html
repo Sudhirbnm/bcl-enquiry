@@ -84,6 +84,7 @@ a{color:inherit;text-decoration:none}
 .ms-it input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer;flex:none}
 .ms-it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fl .ms-all{font-weight:600;border-bottom:1px solid var(--bd);border-radius:6px 6px 0 0;margin-bottom:2px}
+.ms-div{border-top:1px solid var(--bd);margin:4px 6px}
 .ms-foot{display:flex;justify-content:flex-end;padding:6px 4px 2px}
 /* long lists open in columns, so every value shows at a glance (Sumit, 2026-12-20) */
 .ms-pan.wide{max-width:min(760px,92vw)}
@@ -341,7 +342,7 @@ td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
   <div class="fl" id="flDisc" style="display:none" title="EOSS discount planned for each EAN in the discount file (Dropbox Discount.xlsx). Offers that are not a plain % (Buy 1 get 30%, B1G1, flat ₹ off) are Other dis · No offer = EAN not in the discount file"><label>Discount</label><div class="ms" id="fDisc"></div></div>
   <div class="fl" id="flLines" style="display:none" title="EBO page: inside the stores picked, every Brand + Dept line classed on its own. LTL = the store sold that brand + dept last year too · New = not last year (the gain) · Closed / No sale now = had it last year, lost now. All = every line."><label>Brand/Dept status</label><div class="ms" id="fLines"></div></div>
   <div class="fl" id="flStype" style="display:none" title="EBO store type, from the store name: BL- Bagline, DND- DND Bagline, TH- TH Travel Gear, JC- Juicy Couture, Off-White"><label>Store type</label><div class="ms" id="fStype"></div></div>
-  <div class="fl" id="flBase" title="Pick one or more. All three = Overall (every POS). Closed = CLOSE in the Location Master (stores not in the master: no sale in the last 30 days) · LTL = sold in LY YTD and not closed · New = no sale in LY YTD (April to the same day) and not closed"><label>Stores</label><div class="ms" id="fBase"></div></div>
+  <div class="fl" id="flBase" title="Pick one. LTL = sold in LY YTD and not closed · Active = LTL + New (every store selling now) · All = every store, Closed too · New = no sale in LY YTD (April to the same day) and not closed · Closed = CLOSE in the Location Master (stores not in the master: no sale in the last 30 days)"><label>Stores</label><div class="ms" id="fBase"></div></div>
   <div class="fl" id="flLvl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
   <div class="fl-actions" id="flAct">
@@ -1204,7 +1205,7 @@ function build(keep){
   const fys=[...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))].sort().reverse();
   document.getElementById('fFY').innerHTML=fys.map(f=>`<option value="${esc(f)}"${f===FY?' selected':''}>FY ${esc(f)}${SUM[f]?'':' (load)'}</option>`).join('');
   if(!MS.fMonth)MS.fMonth={vals:ENGINE.FY_MONTHS.slice(),sel:new Set(ENGINE.FY_MONTHS),labelFn:()=>monthSel().label};
-  if(!MS.fBase)MS.fBase={vals:['LTL','New','Closed'],sel:new Set(HOME&&PAGE==='card'?['LTL','New','Closed']:['LTL']),allLabel:'Overall'};   // brand cards = Overall   // LTL is the default view (Sumit, 2026-11-30)
+  if(!MS.fBase)MS.fBase=baseMS(HOME&&PAGE==='card'?'All':'LTL');   // brand cards = Overall   // LTL is the default view (Sumit, 2026-11-30)
   if(!MS.fLines)MS.fLines={vals:['LTL','New','Closed','No sale now'],sel:new Set(['LTL','New','Closed','No sale now']),allLabel:'All'};   // EBO page
   msDraw('fMonth');msDraw('fBase');msDraw('fLines');
   // filter values come from the whole year
@@ -1303,9 +1304,9 @@ function msDraw(id){
   el.innerHTML=`<button type="button" class="ms-btn${m.sel.size<m.vals.length?' part':''}" onclick="msToggle('${id}',event)" title="${esc([...m.sel].join(', '))}">${esc(msLabel(m))}</button>
     <div class="ms-pan${nc>1?' wide':''}" onclick="event.stopPropagation()"${nc>1?` style="width:${nc*(nt?225:190)+20}px"`:''}>
       ${m.vals.length>8?`<input class="ms-q" placeholder="Search…" value="${esc(q)}" oninput="msDraw('${id}')">`:''}
-      ${m.single?'':`<label class="ms-it ms-all"><input type="checkbox" ${allOn?'checked':''} onchange="msAll('${id}',this.checked)"><span>Select all${q?' (shown)':''}</span></label>`}
-      <div class="ms-list${nc>1?' cols':''}"${nc>1?` style="grid-template-columns:repeat(${nc},minmax(0,1fr))"`:''}>${shown.map(v=>`<label class="ms-it"><input type="checkbox" ${m.sel.has(v)?'checked':''} onchange="msPick('${id}',${m.vals.indexOf(v)},this.checked)"><span title="${esc(v)}${nt&&nt[v]?' · last sale '+esc(nt[v]):''}">${esc(v)}</span>${nt&&nt[v]?`<span class="ms-nt">${esc(nt[v])}</span>`:''}</label>`).join('')||'<div class="ms-it" style="color:var(--muted)">No match</div>'}</div>
-      <div class="ms-foot">${m.single?'':`<button type="button" class="btn btn-sm" onclick="msOnly('${id}')" title="Keep only the values shown">Only these</button>&nbsp;`}<button type="button" class="btn btn-sm btn-primary" onclick="msClose()">Done</button></div>
+      ${m.single||m.radio?'':`<label class="ms-it ms-all"><input type="checkbox" ${allOn?'checked':''} onchange="msAll('${id}',this.checked)"><span>Select all${q?' (shown)':''}</span></label>`}
+      <div class="ms-list${nc>1?' cols':''}"${nc>1?` style="grid-template-columns:repeat(${nc},minmax(0,1fr))"`:''}>${shown.map(v=>`${m.radio&&m.divAfter!=null&&m.vals.indexOf(v)===m.divAfter+1?'<div class="ms-div"></div>':''}<label class="ms-it"><input type="${m.radio?'radio':'checkbox'}" ${m.sel.has(v)?'checked':''} onchange="msPick('${id}',${m.vals.indexOf(v)},this.checked)"><span title="${esc(v)}${nt&&nt[v]?' · last sale '+esc(nt[v]):''}">${esc(v)}</span>${nt&&nt[v]?`<span class="ms-nt">${esc(nt[v])}</span>`:''}</label>`).join('')||'<div class="ms-it" style="color:var(--muted)">No match</div>'}</div>
+      <div class="ms-foot">${m.single||m.radio?'':`<button type="button" class="btn btn-sm" onclick="msOnly('${id}')" title="Keep only the values shown">Only these</button>&nbsp;`}<button type="button" class="btn btn-sm btn-primary" onclick="msClose()">Done</button></div>
     </div>`;
   {const nl=el.querySelector('.ms-list');if(nl&&sTop)nl.scrollTop=sTop;}   // ticking keeps the list where it was
   if(wasOpen){el.classList.add('open');const s=el.querySelector('.ms-q');if(s&&q){s.focus();s.setSelectionRange(q.length,q.length);}}
@@ -1317,7 +1318,7 @@ function msLater(){clearTimeout(MS_T);MS_T=setTimeout(()=>{MS_T=null;render();},
 function msFlush(){if(MS_T){clearTimeout(MS_T);MS_T=null;render();}}
 function msClose(){document.querySelectorAll('.ms.open').forEach(e=>e.classList.remove('open'));msFlush();}
 function msShown(id){const m=MS[id],el=document.getElementById(id),q=((el.querySelector('.ms-q')||{}).value||'').toLowerCase();return m.vals.filter(v=>!q||v.toLowerCase().includes(q));}
-function msPick(id,i,on){const m=MS[id];if(m.single)m.sel=on?new Set([m.vals[i]]):new Set();else on?m.sel.add(m.vals[i]):m.sel.delete(m.vals[i]);msDraw(id);msLater();}
+function msPick(id,i,on){const m=MS[id];if(m.radio){m.sel=new Set([m.vals[i]]);msDraw(id);msClose();render();return;}if(m.single)m.sel=on?new Set([m.vals[i]]):new Set();else on?m.sel.add(m.vals[i]):m.sel.delete(m.vals[i]);msDraw(id);msLater();}
 function msAll(id,on){const m=MS[id];msShown(id).forEach(v=>on?m.sel.add(v):m.sel.delete(v));msDraw(id);msLater();}
 function msOnly(id){const m=MS[id];m.sel=new Set(msShown(id));msDraw(id);msLater();}
 document.addEventListener('click',msClose);
@@ -1327,8 +1328,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')msClose();});
 let TGL=new Set();
 function isOpen(k,depth){return (LEVEL>depth)!==TGL.has(k);}
 function toggleRow(k){TGL.has(k)?TGL.delete(k):TGL.add(k);render();}
-// Stores: any mix of LTL / New / Closed; none or all three = Overall
-function baseModes(){const m=MS.fBase;if(!m)return['LTL'];const v=m.vals.filter(x=>m.sel.has(x));return v.length===m.vals.length||!v.length?[]:v;}
+/* Stores filter, one pick (Sumit, 2026-12-20): LTL (default) · Active = LTL + New · All = every store incl. Closed;
+   then, below a line, New only and Closed only */
+const BASE_MODES={LTL:['LTL'],Active:['LTL','New'],All:[],New:['New'],Closed:['Closed']};
+function baseMS(v){return{vals:['LTL','Active','All','New','Closed'],sel:new Set([v]),radio:true,divAfter:2};}
+function basePick(){const m=MS.fBase;const v=m&&[...m.sel][0];return BASE_MODES[v]?v:'LTL';}
+function baseModes(){return BASE_MODES[basePick()].slice();}
+function baseLabel(){const v=basePick();return v==='All'?'':v;}
 // Months: picked one by one; none or all = the whole year
 /* Weeks filter (Sumit, 2026-12-20): Week 1, 2, 3 … of the FY on the Weekly review calendar, listed for the months picked.
    Picking weeks narrows every tab (except Weekly review and EOSS, which have their own week picker) to those days; last year
@@ -1408,7 +1414,7 @@ function brandDefaults(){if(MS.fBase){MS.fBase.sel=new Set(['LTL']);msDraw('fBas
 function homeDefaults(){
   YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;
   if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);delete MS.fWeek;
-  if(MS.fBase)MS.fBase.sel=new Set(MS.fBase.vals);   // cards: overall sale, every store (Sumit, 2026-12-10)
+  if(MS.fBase)MS.fBase.sel=new Set(['All']);   // cards: overall sale, every store (Sumit, 2026-12-10)
   ['fParty','fDept','fCat','fDisc','fBrand','fStype'].forEach(id=>{delete MS[id];});if(MS.fLines)MS.fLines.sel=new Set(MS.fLines.vals);SCOPE_KEY=null;
   const fys=[...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))];
   const fy=fys.length?homeFY(fys):FY;
@@ -1518,11 +1524,11 @@ function compute(){
   if(EBOX&&eboOn()){only=EBOX.only;ONLY=only;
     const lyN=modes.includes('Closed')||!!(EBOX.lm&&(EBOX.lm.has('Closed')||EBOX.lm.has('None')));
     const c=ENGINE.card(SUM[FY],MASTER,STOCK,{...eboDimOpt(),from:f,to:t,months,days,daysLY,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:lyN,ltlFrom:only.from});
-    c.ltl=modes.join(' + ');return c;}
+    c.ltl=baseLabel();return c;}
   ONLY=only;
   // Closed view: this year's sale (until they stopped) next to last year's on the same days, incl. stores that sold only last year
   const c=ENGINE.card(SUM[FY],MASTER,only&&!stkPos()?null:STOCK,{...sumDimOpt(),from:f,to:t,months,days,daysLY,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:!!only&&modes.includes('Closed'),ltlFrom:only&&modes.includes('LTL')?only.from:null});
-  c.ltl=only?modes.join(' + '):'';return c;
+  c.ltl=only?baseLabel():'';return c;
 }
 // stock joined per POS (the stock file has PARTY + Location): stock then follows the LTL / New / Closed store sets too
 const stkPos=()=>!!(STOCK&&STOCK.byPos);
@@ -2266,7 +2272,7 @@ function eboWait(){
   const ly=lyFY(),wait=FILES.some(x=>x.type==='secondary'&&x.fy===ly)&&LYLOAD[ly]!=='failed';
   return`<div class="card"><div class="state"${wait?'':' style="padding:40px 20px"'}>${wait?'<div class="spinner"></div>':''}<div class="t">${wait?'Loading last year…':'No last-year data'}</div><div>The EBO review compares with FY ${esc(ly)}${wait?'; it opens as soon as that year is read.':', and that file is not in Dropbox.'}</div></div></div>`;
 }
-const eboSelLbl=X=>(X.modes.length?X.modes.join(' + '):'All')+' stores'+(X.lm?' · '+[...X.lm].map(c=>EBO_LN[c]).join(' + ')+' brand/dept lines':'')+(X.types?' · '+[...X.types].join(', '):'');
+const eboSelLbl=X=>(baseLabel()||'All')+' stores'+(X.lm?' · '+[...X.lm].map(c=>EBO_LN[c]).join(' + ')+' brand/dept lines':'')+(X.types?' · '+[...X.types].join(', '):'');
 const eboRules=X=>`Stores are classed as a whole, on all their brands (within the Brand / Dept / Category filters): LTL = sold last year (April to the same day) and not closed, compared from the first full month after the first sale last year (“from Nov”) in both years; New = no sale last year (or not yet a full comparable month) and not closed; Closed = ${X.hasLM?'CLOSE in the Location Master for every line of the store (stores not in the master: no sale in the last 30 days)':'no sale in the last 30 days'}; No sale now = sold last year, nothing now, not closed. Brand/Dept status classes every Brand + Dept line inside a store the same way on its own (Closed = ${X.hasLM?'CLOSE for that brand + dept in the Location Master':'no sale of the brand in the last 30 days'}); pick it to see, inside the stores picked, only the like-to-like lines, or what the new lines added and the closed lines lost. GOLY = NSV growth over last year, same months and days.`;
 // Store performance: the stores picked (rows, click for Brand › Dept), then the summary of LTL / New / Closed stores and of the lines
 function eboStoreHtml(c){
@@ -2276,7 +2282,7 @@ function eboStoreHtml(c){
   const per=`FY ${esc(FY)} · ${esc(monthSel().label)} · party ${esc(EBO_PARTY)} · NSV in ₹ Lakhs`;
   let h=`<div class="kpis one">
     <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(tot.nsv)}</div><div class="s">GOLY <span class="${gCls(eboG(tot.nsv,tot.ly))}">${tot.ly>0?fG(eboG(tot.nsv,tot.ly)):'–'}</span> · ${esc(eboSelLbl(X))}</div></div>
-    <div class="kpi"><div class="k">Stores</div><div class="v">${T.length}</div><div class="s">${esc(X.modes.length?X.modes.join(' + '):'all')} EBO stores</div></div>
+    <div class="kpi"><div class="k">Stores</div><div class="v">${T.length}</div><div class="s">${esc(baseLabel()||'all')} EBO stores</div></div>
     <div class="kpi"><div class="k">Change vs LY (₹ Lakhs)</div><div class="v${tot.nsv<tot.ly?' red':''}">${tot.nsv>=tot.ly?'+':'−'}${fL(Math.abs(tot.nsv-tot.ly))}</div><div class="s">LY ${fL(tot.ly)}</div></div>
     <div class="kpi"><div class="k">Sale / store (₹L/month)</div><div class="v">${tot.mo?fL2(tot.nsv/tot.mo):'–'}</div><div class="s">${fQ(tot.mo)} store-months</div></div>
     ${HAS_GP()?`<div class="kpi"><div class="k">GP (₹ Lakhs)</div><div class="v${tot.gp<0?' red':''}">${fL(tot.gp)}</div><div class="s">GP% ${tot.nr>0?fP(tot.gp/tot.nr):'–'}</div></div>`:''}
@@ -2307,7 +2313,7 @@ function eboStoreHtml(c){
   const lt={nsv:0,ly:0,stk:0,gp:0,nr:0,n:0};Object.values(LN).forEach(a=>a.forEach(({s,l})=>{const f=X.fig(s,[l],true,false);['nsv','ly','stk','gp','nr'].forEach(k=>lt[k]+=f[k]);lt.n++;}));
   const lpre={n:'',stk:0,...['nsv','ly','gp','nr'].reduce((o,k)=>{o[k]=lt[k]-Object.values(LT).reduce((t,x)=>t+x[k],0);return o;},{})};
   const lrow=(cls,lbl,o,click)=>`<tr class="${cls}"${click?` style="cursor:pointer" onclick="eboLine('${click}')" title="Show only these lines above"`:''}><td class="tree">${lbl}</td><td>${fQ(o.n)}</td><td>${fL(o.nsv)}</td><td>${fL(o.ly)}</td>${click==='New'?'<td>new</td>':o.n===''?'<td>–</td>':eboGT(o.nsv,o.ly)}${eboChg(o.nsv-o.ly)}<td>${lt.nsv>0&&Math.abs(o.nsv)>=0.05?(o.nsv/lt.nsv*100).toFixed(1)+'%':'–'}</td>${hasS?`<td>${fQ(o.stk)}</td>`:''}${gp2(o.gp,o.nr)}</tr>`;
-  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Brand / Dept lines · gain and loss · ${esc((X.modes.length?X.modes.join(' + '):'All')+' stores')}${X.types?' · '+esc([...X.types].join(', ')):''}</div><div class="card-s">${per}</div></div></div>
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Brand / Dept lines · gain and loss · ${esc((baseLabel()||'All')+' stores')}${X.types?' · '+esc([...X.types].join(', ')):''}</div><div class="card-s">${per}</div></div></div>
     <div class="tw"><table class="rep nopos"><thead><tr><th class="tree">Brand / Dept lines</th><th>Lines</th><th>NSV</th><th>LY NSV</th><th>GOLY</th><th title="NSV − LY NSV: the gain or loss">Change</th><th>% of NSV</th>${hasS?'<th>Stock Qty.</th>':''}${GP2_TH()}</tr></thead><tbody>`;
   [['LTL','Like-to-like lines'],['New','New lines (gain)'],['Closed','Closed lines (loss)'],['None','No sale now (loss)']].forEach(([k,t])=>{if(LN[k].length)h+=lrow(X.lm&&X.lm.size===1&&X.lm.has(k)?'lb':'',t,LT[k],k);
     if(k==='LTL'&&(Math.abs(lpre.nsv)>=0.05||Math.abs(lpre.ly)>=0.05))h+=lrow('','&nbsp;&nbsp;<span style="color:var(--muted)">LTL lines, months before their LTL month</span>',lpre);});
@@ -2489,7 +2495,7 @@ function yoyYears(){
 // Stores on Year on year: its own pick, Overall by default (Sumit, 2026-12-08); the other tabs keep theirs (LTL by default)
 let YOY_IN=false,BASE_OTHER=null,BASE_YOY=null;
 function yoyStores(){const on=VIEW==='yoy'&&!HOME&&PAGE==='card',m=MS.fBase;if(!m||on===YOY_IN)return;
-  if(on){BASE_OTHER=new Set(m.sel);m.sel=BASE_YOY?new Set(BASE_YOY):new Set(m.vals);}else{BASE_YOY=new Set(m.sel);m.sel=BASE_OTHER?new Set(BASE_OTHER):new Set(['LTL']);}
+  if(on){BASE_OTHER=new Set(m.sel);m.sel=BASE_YOY&&BASE_YOY.size===1&&BASE_MODES[[...BASE_YOY][0]]?new Set(BASE_YOY):new Set(['All']);}else{BASE_YOY=new Set(m.sel);m.sel=BASE_OTHER&&BASE_OTHER.size===1&&BASE_MODES[[...BASE_OTHER][0]]?new Set(BASE_OTHER):new Set(['LTL']);}
   YOY_IN=on;msDraw('fBase');}
 function yoyBar(){const on=VIEW==='yoy'&&!HOME&&PAGE==='card';
   document.getElementById('flFY').style.display=on?'none':'';['flYears','flYoyDim','flYoyCols'].forEach(id=>{document.getElementById(id).style.display=on?'':'none';});if(on){yoyYears();if(MASTER&&MASTER.map)yoyFilterBar();}}
