@@ -287,6 +287,11 @@ body.inbrand .topbar,body.inbrand #asOf{display:none!important}
 .rep .xp{display:inline-block;width:14px;color:var(--muted);font-size:10px;border:0;background:none;padding:0;margin:0}
 .rep tr.ptot td{font-weight:600;border-top:1px solid var(--bd)}
 .rep td.neg{color:var(--red)}
+#imgTip{position:fixed;z-index:60;display:none;width:240px;background:#fff;border:1px solid #d8dee8;border-radius:10px;box-shadow:0 8px 28px rgba(15,23,42,.18);padding:8px;pointer-events:none}
+#imgTip img{display:block;width:100%;height:240px;object-fit:contain;background:#f7f8fa;border-radius:6px}
+#imgTip div{font-size:11.5px;color:#475569;margin-top:6px;text-align:center;line-height:1.3}
+td[data-img]{cursor:zoom-in}
+td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
 </style>
 </head>
 <body>
@@ -468,6 +473,24 @@ const ENGINE=(function(){
     return{label:t,f:null,flat:null};
   }
   // returns {e:{ean:band}, o:{ean:[offer label, share of MRP kept, flat price, file MRP]}} where band is "40%" or "Other dis"
+  // ---- Style Images.xlsx (Sumit, 2026-12-20): Brand, Style, Colour, Image link (+ Source site, Date checked) ----
+  // returns {c:{'BRAND\tSTYLE\tCOLOUR'→url}, s:{'BRAND\tSTYLE'→url}}; a row with no colour (or the first colour found) is the style's picture
+  const isImgHdr=h=>colOf(h,['brand'])>=0&&colOf(h,['style','stylename'])>=0&&colOf(h,['imagelink','image','imageurl','link'])>=0;
+  function parseImages(XLSX,wb){
+    const f=findHeader(XLSX,wb,isImgHdr,15);
+    if(!f)throw new Error('Brand / Style / Image link header not found in the style images file');
+    const cB=colOf(f.hdr,['brand']),cS=colOf(f.hdr,['style','stylename']),cC=colOf(f.hdr,['colour','color']),cI=colOf(f.hdr,['imagelink','image','imageurl','link']);
+    const ws=f.ws,L=f.L,c={},st={},own={},K=v=>txt(v).toUpperCase().replace(/\s+/g,' ');
+    for(let r=f.hr+1;r<=f.rg.e.r;r++){
+      const R=r+1,g=i=>{if(i<0)return null;const cell=ws[L[i]+R];return cell?(cell.l&&cell.l.Target)||cell.v:null;};
+      const url=txt(g(cI));if(!/^https:\/\//i.test(url))continue;
+      const b=K(g(cB)),sy=K(g(cS)),co=K(g(cC));if(!b||!sy)continue;
+      const sk=b+'\t'+sy;
+      if(co){if(!c[sk+'\t'+co])c[sk+'\t'+co]=url;if(!st[sk])st[sk]=url;}
+      else if(!own[sk]){own[sk]=1;st[sk]=url;}
+    }
+    return{c,s:st,n:Object.keys(c).length};
+  }
   function parseDiscount(XLSX,wb){
     const f=findHeader(XLSX,wb,isDiscHdr,15);
     if(!f)throw new Error('EAN / Discount % header not found in the discount file');
@@ -912,7 +935,7 @@ const ENGINE=(function(){
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{isLocMaster,parseLocMaster,locStatusFn,gpAdd,isDiscount,parseDiscount,offerRule,DISC_OTHER,DISC_NONE,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,eboLines,
+  return{parseImages,isLocMaster,parseLocMaster,locStatusFn,gpAdd,isDiscount,parseDiscount,offerRule,DISC_OTHER,DISC_NONE,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,eboLines,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -945,7 +968,7 @@ let VIEW=(()=>{const v=hashGet('v');return (EBO?EBO_VIEWS:VIEWS).some(x=>x[0]===
 let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
 const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos,day]]
 const UPTO={};         // FY → last sale date
-let LOCM=null,DISC=null,MASTER=null,STOCK=null,LAST=null,MARGIN=null,MGFN=null,COSTS={},COST=null;   // COSTS: GRN file → {e}; COST: ean → ₹ rate   // MARGIN: party margin file (CD % by Party + Brand + Dept)
+let IMGS=null,LOCM=null,DISC=null,MASTER=null,STOCK=null,LAST=null,MARGIN=null,MGFN=null,COSTS={},COST=null;   // COSTS: GRN file → {e}; COST: ean → ₹ rate   // MARGIN: party margin file (CD % by Party + Brand + Dept)
 
 /* ── saved copies (IndexedDB) — a file is only downloaded again when it changes in Dropbox ── */
 const CACHE_DB='bcl_secsale_dbx',CACHE_STORE='files',CACHE_VER='v6:';
@@ -1031,7 +1054,7 @@ async function loadAll(refresh){
 // the relays' file lists → FILES (types: secondary, master, stock, margin, cost)
 async function listFiles(){
   const list=await relay({action:'list'});
-  const out=(list.files||[]).filter(f=>['secondary','master','stock','margin','purchase','discount','location'].includes(f.type)).map(f=>({...f,type:f.type==='purchase'?'cost':f.type,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
+  const out=(list.files||[]).filter(f=>['secondary','master','stock','margin','purchase','discount','location','images'].includes(f.type)).map(f=>({...f,type:f.type==='purchase'?'cost':f.type,fy:f.type==='secondary'?ENGINE.fyFromName(f.name):''}));
   if(BUYING_RELAY){
     const bl=await relay({action:'list'},BUYING_RELAY);
     const m=(bl.files||[]).find(f=>f.type==='master');
@@ -1069,8 +1092,8 @@ async function fetchFiles(files,showRows){
   const stale=[];
   for(let i=0;i<files.length;i++){
     // the margin file is optional: if it can't be read, the report still opens without Net Realisation
-    if(files[i].type==='margin'||files[i].type==='cost'||files[i].type==='discount'||files[i].type==='location'){try{const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
-      catch(e){console.error(e);ldRow(i,'Couldn’t read: '+e.message,'warn');toast('⚠ '+(files[i].type==='cost'?'Purchase file':files[i].type==='discount'?'Discount file':files[i].type==='location'?'Location Master':'Party margin file')+' not read: '+e.message);}continue;}
+    if(files[i].type==='margin'||files[i].type==='cost'||files[i].type==='discount'||files[i].type==='location'||files[i].type==='images'){try{const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
+      catch(e){console.error(e);ldRow(i,'Couldn’t read: '+e.message,'warn');toast('⚠ '+(files[i].type==='cost'?'Purchase file':files[i].type==='discount'?'Discount file':files[i].type==='location'?'Location Master':files[i].type==='images'?'Style Images file':'Party margin file')+' not read: '+e.message);}continue;}
     const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
   if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
 }
@@ -1080,6 +1103,7 @@ function store(g){
   else if(g.type==='margin')setMargin(g.data);
   else if(g.type==='discount')DISC=g.data;
   else if(g.type==='location')setLocM(g.data);
+  else if(g.type==='images')IMGS=g.data;
   else if(g.type==='cost'){COSTS[g.name]=g.data;COST=ENGINE.costRates(Object.values(COSTS));}
   else{SUM[g.fy]=g.data.sum;UPTO[g.fy]=g.data.maxT;}
 }
@@ -1113,6 +1137,7 @@ function parseAny(wb,type){
   if(type==='margin')return ENGINE.parseMargin(XLSX,wb);
   if(type==='discount')return ENGINE.parseDiscount(XLSX,wb);
   if(type==='location')return ENGINE.parseLocMaster(XLSX,wb);
+  if(type==='images')return ENGINE.parseImages(XLSX,wb);
   if(type==='cost')return ENGINE.parseCost(XLSX,wb);
   const s=ENGINE.parseSecondary(XLSX,wb);
   return{sum:ENGINE.summarise(s.rows),maxT:s.maxT};
@@ -1737,8 +1762,8 @@ function styleHtml(c,path){
     return`<td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${totV?(val(x)/totV*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${cumV==null?'':Math.round(cumV*100)+'%'}</td>`:''}
       <td>${fP(d)}</td><td class="pos"><a class="poslink" href="javascript:void 0" onclick="event.stopPropagation();styStores(${esc(JSON.stringify(x.code))})" title="Stores selling and not selling this ${x.code.includes('\t')?'colour':'style'}">${fQ(x.posN)}</a></td>${hasS?`<td>${fQ(x.stk)}</td><td>${stv(x)==null?'–':Math.round(stv(x)*100)+'%'}</td>`:''}<td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}`;};
   const row=(x,i,showCum)=>{const k='sty\t'+x.code,op=TGL.has(k),ks=(kids.get(x.code)||[]).filter(y=>y.nsv||y.ly||y.stk);
-    let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}${seaTxt(x)?' · '+esc(seaTxt(x)):''}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cumR)}</tr>`;
-    if(op)ks.forEach(y=>{const ys=y.seasons&&y.seasons.join(',')!==(x.seasons||[]).join(',')?seaTxt(y):'';h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px">${esc(y.name)}${ys?` <span class="sg">${esc(ys)}</span>`:''}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
+    let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"${imgAt(x.brand,x.code,'')}><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}${seaTxt(x)?' · '+esc(seaTxt(x)):''}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cumR)}</tr>`;
+    if(op)ks.forEach(y=>{const ys=y.seasons&&y.seasons.join(',')!==(x.seasons||[]).join(',')?seaTxt(y):'';h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px"${hasColor?imgAt(y.brand,x.code,y.name):imgAt(x.brand,x.code,'')}>${esc(y.name)}${ys?` <span class="sg">${esc(ys)}</span>`:''}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
     return h;};
   const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of ${byQ?'Qty':'NSV'}</th>${cum?'<th>Cum. %</th>':''}<th>Disc%</th><th>POS selling</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th><th title="Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty)">Sell-through</th>':''}<th>NSV ASP</th>${GP2_TH()}</tr></thead>`;
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
@@ -1756,6 +1781,28 @@ function styleHtml(c,path){
   return h;
 }
 let STY_BY='nsv',STY_N=20;
+// product picture on hover (Sumit, 2026-12-20): links from Style Images.xlsx (Dropbox, relay type "images"), collected from bagline.com.
+// A colour row shows that colour's picture; a style row (or a colour not online) shows the style's picture, marked "other colour".
+const IMG_K=v=>String(v==null?'':v).trim().toUpperCase().replace(/\s+/g,' ');
+function imgOf(brand,style,colour){
+  if(!IMGS)return null;const sk=IMG_K(brand)+'\t'+IMG_K(style);
+  if(colour){const u=IMGS.c[sk+'\t'+IMG_K(colour)];if(u)return{u,t:''};}
+  const u=IMGS.s[sk];return u?{u,t:colour?'other colour':''}:null;}
+function imgAt(brand,style,colour){const m=imgOf(brand,style,colour);if(!m)return'';
+  const t=IMG_K(style)+(colour?' · '+colour:'')+(m.t?' ('+m.t+')':'');
+  return` data-img="${esc(m.u)}" data-imt="${esc(t)}"`;}
+(function(){let tip=null;
+  const hide=()=>{if(tip)tip.style.display='none';};
+  document.addEventListener('mouseover',e=>{const td=e.target.closest&&e.target.closest('td[data-img]');if(!td){hide();return;}
+    if(!tip){tip=document.createElement('div');tip.id='imgTip';tip.innerHTML='<img alt=""><div></div>';document.body.appendChild(tip);
+      tip.querySelector('img').addEventListener('error',()=>{tip.querySelector('div').textContent='Picture not available';});}
+    const im=tip.querySelector('img'),u=td.dataset.img+(/\?/.test(td.dataset.img)?'':'?width=360');
+    if(im.dataset.u!==u){im.dataset.u=u;im.src=u;}
+    tip.querySelector('div').textContent=td.dataset.imt||'';
+    const r=td.getBoundingClientRect(),W=240,H=290;
+    let x=r.right+10,y=r.top-40;if(x+W>innerWidth-8)x=Math.max(8,r.left-W-10);
+    y=Math.max(8,Math.min(y,innerHeight-H-8));tip.style.left=x+'px';tip.style.top=y+'px';tip.style.display='block';});
+  addEventListener('scroll',hide,true);})();
 // season shown beside the style (Sumit, 2026-12-20: "ROMOLA · 3 colours · FW26"); a style in several seasons lists the biggest seller first
 const seaTxt=x=>{const a=(x&&x.seasons)||[];return a.length>2?a.slice(0,2).join(', ')+' +'+(a.length-2):a.join(', ');};
 // Season filter on the Style tab (Sumit, 2026-12-20): lists the seasons of the items sold for the other filters
