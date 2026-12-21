@@ -641,6 +641,9 @@ const ENGINE=(function(){
     const ws=f.ws,L=f.L,map={};let n=0;
     // every column up to and including MRP (except EANCODE) can be a "View by" on Year on year
     const attrs=[];if(cols[2]>=0)for(let c=0;c<=cols[2];c++){if(c===eanC||!f.hdr[c])continue;const h=ws[L[c]+(f.hr+1)];attrs.push({t:String(h?h.v:'').trim(),c,f:cols.indexOf(c)});}
+    // Wearability Master sits after MRP but is also a View by (Sumit, 2026-12-21)
+    {const c=colOf(f.hdr,['wearbilitymaster','wearabilitymaster','swearbilitymaster','swearabilitymaster']);
+     if(c>=0&&c!==eanC&&!attrs.some(a=>a.c===c)){const h=ws[L[c]+(f.hr+1)];attrs.push({t:String(h?h.v:'').trim(),c,f:-1});}}
     for(let r=f.hr+1;r<=f.rg.e.r;r++){
       const R=r+1,ec=ws[L[eanC]+R];const ean=eanTxt(ec?ec.v:null);
       if(!ean||map[ean])continue;   // first entry of an EAN wins
@@ -649,7 +652,7 @@ const ENGINE=(function(){
         attrs.map(a=>{const cell=ws[L[a.c]+R],v=cell?cell.v:null;return v==null||v===''?'':String(typeof v==='number'?+v.toFixed(2):v).trim();})];
       n++;
     }
-    return{map,count:n,missing,attrs,fv:3};
+    return{map,count:n,missing,attrs,fv:4};
   }
 
   // ---- sum billing rows per Party × POS (Location) × EAN × day (done once per file) ----
@@ -1121,7 +1124,7 @@ function store(g){
 async function checkFile(f,i){
   const c0=await cacheGet(CACHE_VER+f.name);
   // an Item Master saved before Season and the View-by columns were read is read again once
-  const cached=(f.type==='master'&&c0&&!(c0.data&&c0.data.fv>=3))||(f.type==='discount'&&c0&&!(c0.data&&c0.data.fv>=2))?null:c0;
+  const cached=(f.type==='master'&&c0&&!(c0.data&&c0.data.fv>=4))||(f.type==='discount'&&c0&&!(c0.data&&c0.data.fv>=2))?null:c0;
   if(c0&&!cached){ldRow(i,'Checking Dropbox…');try{return{j:await relay({action:'file',name:f.name,have:''},f.base),cached:null};}catch(e){return{cached:c0,err:e};}}
   if(USE_SAVED&&cached)return{cached,saved:true};
   ldRow(i,'Checking Dropbox…');
