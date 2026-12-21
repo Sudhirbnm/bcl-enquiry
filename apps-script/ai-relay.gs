@@ -2,6 +2,8 @@
  * Brand Concepts Limited — AI Relay (Google Apps Script)
  * Keeps the company Anthropic key hidden, lets only portal users use AI,
  * and stores tasks given in chat (sheet "Tasks"). Never touches any report data sheet.
+ * Also keeps the admin's default report views (Script properties VIEW_<page>): every portal page reads them
+ * with ?action=views; only an admin (level L1) can save them (action saveView).
  *
  * Setup: bound to a Google Sheet named "BCL AI Assistant".
  * Project Settings → Script properties:  ANTHROPIC_KEY = sk-ant-...
@@ -28,6 +30,8 @@ function handle(p) {
       case 'token':  return out(issueToken(p.username, p.password));
       case 'chat':   return out(chat(p));
       case 'tasks':  { const u = auth(p.token); return out({ status: 'ok', tasks: listTasks(u, p.scope || 'mine') }); }
+      case 'views':  return out({ status: 'ok', views: readViews() });
+      case 'saveView': return out(saveView(p));
       default:       return out({ status: 'error', message: 'Unknown action' });
     }
   } catch (err) { return out({ status: 'error', message: String(err.message || err) }); }
@@ -49,7 +53,7 @@ function issueToken(username, password) {
   if (!username || !password) return { status: 'error', message: 'Username and password required' };
   const pr = PropertiesService.getScriptProperties();
   if (pr.getProperty('ADMIN_USER') && same(username, pr.getProperty('ADMIN_USER')) && password === pr.getProperty('ADMIN_PASS')) {
-    const ia = { u: String(username).toLowerCase(), n: pr.getProperty('ADMIN_NAME') || username, exp: Date.now() + TOKEN_HOURS * 3600e3 };
+    const ia = { u: String(username).toLowerCase(), n: pr.getProperty('ADMIN_NAME') || username, l: 'L1', exp: Date.now() + TOKEN_HOURS * 3600e3 };
     const pa = Utilities.base64EncodeWebSafe(JSON.stringify(ia));
     return { status: 'ok', token: pa + '.' + sign(pa), name: ia.n };
   }
@@ -57,7 +61,7 @@ function issueToken(username, password) {
   let j = {};
   try { j = JSON.parse(r.getContentText()); } catch (e) { return { status: 'error', message: 'Portal login not reachable' }; }
   if (j.status !== 'success') return { status: 'error', message: 'Login failed' };
-  const info = { u: String(j.username || username).toLowerCase(), n: j.name || username, exp: Date.now() + TOKEN_HOURS * 3600e3 };
+  const info = { u: String(j.username || username).toLowerCase(), n: j.name || username, l: j.level || '', exp: Date.now() + TOKEN_HOURS * 3600e3 };
   const payload = Utilities.base64EncodeWebSafe(JSON.stringify(info));
   return { status: 'ok', token: payload + '.' + sign(payload), name: info.n };
 }
@@ -75,6 +79,35 @@ function countUse(user) {
   const n = Number(c.get(key) || 0) + 1;
   if (n > DAILY_LIMIT) throw new Error('Daily AI limit reached (' + DAILY_LIMIT + '). Try again tomorrow.');
   c.put(key, String(n), 21600);
+}
+
+/* ───────── admin default report views (Script properties VIEW_<page>, one JSON each) ───────── */
+function readViews() {
+  const all = PropertiesService.getScriptProperties().getProperties(), o = {};
+  Object.keys(all).forEach(k => { if (k.indexOf('VIEW_') === 0) { try { o[k.slice(5)] = JSON.parse(all[k]); } catch (e) { } } });
+  return o;
+}
+// admin = the built-in admin login, or a portal user with level L1
+function isAdmin(u) {
+  const pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty('ADMIN_USER') && same(u.u, pr.getProperty('ADMIN_USER'))) return true;
+  if (u.l) return u.l === 'L1';
+  try {
+    const j = JSON.parse(UrlFetchApp.fetch(PORTAL_RELAY + '?action=getUsers', { muteHttpExceptions: true, followRedirects: true }).getContentText());
+    const list = j.users || j.data || (Array.isArray(j) ? j : []);
+    return list.some(x => same(x.username, u.u) && String(x.level) === 'L1');
+  } catch (e) { return false; }
+}
+function saveView(p) {
+  const u = auth(p.token);
+  if (!isAdmin(u)) return { status: 'error', message: 'Only a portal admin can save default views' };
+  const page = String(p.page || '').replace(/[^\w.:-]/g, '').slice(0, 80);
+  if (!page) return { status: 'error', message: 'Page missing' };
+  const json = p.view == null ? '' : JSON.stringify(p.view);
+  if (json.length > 8500) return { status: 'error', message: 'View too large to save' };
+  const pr = PropertiesService.getScriptProperties();
+  if (!json) pr.deleteProperty('VIEW_' + page); else pr.setProperty('VIEW_' + page, json);
+  return { status: 'ok', views: readViews() };
 }
 
 /* ───────── chat with Claude (with task tools) ───────── */
