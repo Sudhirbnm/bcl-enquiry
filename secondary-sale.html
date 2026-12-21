@@ -22,6 +22,7 @@
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="view-defaults.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#f5f5f7;--s1:#ffffff;--s2:#f5f5f7;--s3:#e8e8ed;--bd:#e3e3e8;--bd2:#c7c7cc;--hair:rgba(0,0,0,.08);
@@ -1381,7 +1382,7 @@ function setHash(){
   try{history.replaceState(null,'',HOME?location.pathname+location.search:EBO?'#ebo=1'+(VIEW!=='ebos'?'&v='+VIEW:''):'#brand='+encodeURIComponent(BRAND||'all')+(VIEW!=='sum'?'&v='+VIEW:''));}catch(e){}
 }
 function pickBrand(b){
-  if(HOME)brandDefaults();
+  if(HOME){brandDefaults();VIEW=defTab('brand')||'sum';}
   if(EBO){EBO=false;VIEW='sum';brandDefaults();delete MS.fSumMet;}
   BRAND=b;HOME=false;TGL=new Set();
   setHash();render();window.scrollTo({top:0});
@@ -1407,10 +1408,10 @@ function switchBrand(b){
 // Sale Qty, NSV, GOLY, Stock, Disc%, NSV ASP, Sale / POS, GP%; every other filter on All. Brand pages keep LTL.
 function eboDefaults(){if(MS.fBase){MS.fBase.sel=new Set(['Active']);msDraw('fBase');}
   ['fDept','fCat','fDisc','fBrand','fStype','fWeek','fEboRows','fSumMet'].forEach(id=>{delete MS[id];});
-  if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);if(MS.fLines)MS.fLines.sel=new Set(MS.fLines.vals);SCOPE_KEY=null;YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;}
+  if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);if(MS.fLines)MS.fLines.sel=new Set(MS.fLines.vals);SCOPE_KEY=null;YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;adminDefault('ebo');}
 function pickEbo(){
   eboDefaults();
-  EBO=true;BRAND='';HOME=false;VIEW='ebos';TGL=new Set();
+  EBO=true;BRAND='';HOME=false;VIEW=defTab('ebo')||'ebos';TGL=new Set();
   setHash();render();window.scrollTo({top:0});
 }
 function goHome(){
@@ -1420,8 +1421,28 @@ function goHome(){
 // the brand cards have no filters (Sumit, 2026-12-10): current FY (April to March, from today's date), all months, LTL stores, every party / dept / category
 function curFY(){return ENGINE.fyFromDate(Date.now());}
 function homeFY(list){const c=curFY();return list.includes(c)?c:list.slice().sort().reverse()[0];}
+// Admin default view (Sumit, 2026-12-21, view-defaults.js): an admin saves the tab, Stores, View by, Columns, Show level and
+// column sequence as the default for every user; brand pages and the EBO page have one default each. Period (FY / months /
+// weeks) and the data picks of one brand (Brand, Party, Dept, Category, Season, Discount) are never part of it.
+const VD_SKIP=new Set(['fMonth','fWeek','fYears','fBrand','fParty','fDept','fCat','fSeason','fDisc']);
+function viewState(){
+  if(HOME)return null;
+  const ms={};Object.keys(MS).forEach(id=>{if(!VD_SKIP.has(id))ms[id]=[...MS[id].sel];});
+  if(MS.fBase){const other=YOY_IN?BASE_OTHER:MS.fBase.sel,yoy=YOY_IN?MS.fBase.sel:BASE_YOY;if(other)ms.fBase=[...other];else delete ms.fBase;var baseYoy=yoy?[...yoy]:null;}
+  return{view:VIEW,level:LEVEL,ms,baseYoy:baseYoy||null};
+}
+const vdState=mode=>{const v=window.VIEWDEF&&VIEWDEF.get(mode);return v&&v.state||null;};
+function defTab(mode){const s=vdState(mode),L=mode==='ebo'?EBO_VIEWS:VIEWS;return s&&L.some(x=>x[0]===s.view)?s.view:null;}
+// puts the admin's default on: filters already built take it now, the others when they are built (PEND)
+function adminDefault(mode){
+  const s=vdState(mode);if(!s)return false;
+  PEND=PEND||{};PEND.ms=Object.assign({},s.ms||{});
+  Object.keys(PEND.ms).forEach(id=>{if(MS[id])msDraw(id);});
+  if(s.level)LEVEL=s.level;if(s.baseYoy)BASE_YOY=new Set(s.baseYoy);
+  return true;
+}
 // opening a brand from the cards: its report starts on LTL stores (the default in every report)
-function brandDefaults(){if(MS.fBase){MS.fBase.sel=new Set(['LTL']);msDraw('fBase');}YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;}
+function brandDefaults(){if(MS.fBase){MS.fBase.sel=new Set(['LTL']);msDraw('fBase');}YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;adminDefault('brand');}
 function homeDefaults(){
   YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;
   if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);delete MS.fWeek;
@@ -3219,7 +3240,13 @@ function dlUnmapped(){
 PEND=(()=>{try{const s=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');return s&&!HOME&&s.brand===BRAND&&!!s.ebo===EBO?s:null;}catch(e){return null;}})();
 if(PEND){if(PEND.fy)FY=PEND.fy;if(PEND.wk)WK=PEND.wk;if(PEND.wkm)WKM=PEND.wkm;if(PEND.wkmo!=null)WKMO=PEND.wkmo;if(PEND.eossM)EOSS_M=PEND.eossM;if(PEND.eossD)EOSS_D=PEND.eossD;if(PEND.eossW!=null)EOSS_W=PEND.eossW;if(PEND.level)LEVEL=PEND.level;
   YOY_IN=!!PEND.yoyIn;BASE_OTHER=PEND.baseOther?new Set(PEND.baseOther):null;BASE_YOY=PEND.baseYoy?new Set(PEND.baseYoy):null;}
-loadAll();
+if(window.VIEWDEF){VIEWDEF.register({key:()=>HOME?'cards':EBO?'ebo':'brand',scope:()=>HOME?'home':VIEW,get:viewState,
+  describe:()=>HOME?'column sequence':'tab, Stores, View by, Columns, Show level and column sequence (not the period, Party, Dept or Category picks)'});
+// no saved visit to put back: open in the admin's default view (tab only when the link names none)
+VIEWDEF.ready().then(()=>{
+  try{if(!PEND&&!HOME){const mode=EBO?'ebo':'brand';if(adminDefault(mode)&&hashGet('v')==null){const t=defTab(mode);if(t)VIEW=t;}}}catch(e){console.warn('default view',e);}
+  loadAll();
+});}else loadAll();
 </script>
 <script src="table-sort.js"></script>
 <script src="ai-knowledge.js"></script>
