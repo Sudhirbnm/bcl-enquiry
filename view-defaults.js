@@ -241,7 +241,7 @@
     const what = HOOK && HOOK.describe ? HOOK.describe() : 'column sequence and the filters on screen (not the period)';
     pan.querySelector('.vd-body').innerHTML =
       `<div class="vd-h">Default view · ${PAGE.replace(/-/g, ' ')}${HOOK && HOOK.key ? ' · ' + HOOK.key() : ''}</div>
-       <label class="vd-row"><input type="checkbox" ${ARR ? 'checked' : ''} data-a="arr"> Arrange columns <small>(◀ ▶ on each heading, or drag a heading)</small></label>
+       <label class="vd-row"><input type="checkbox" ${ARR ? 'checked' : ''} data-a="arr"><span>Arrange columns<small>◀ ▶ on each heading, or drag a heading</small></span></label>
        ${DRAFT ? '<div class="vd-note">Column changes not saved yet.</div>' : ''}
        <button class="vd-btn pri" data-a="save">Save as default view</button>
        <div class="vd-note">Saves the ${what} for every user.</div>

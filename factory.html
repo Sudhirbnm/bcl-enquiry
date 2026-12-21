@@ -764,7 +764,7 @@ function cellNum(td){
   let m=t.match(/^Extra\s+([\d,]+)$/i);if(m)return -parseFloat(m[1].replace(/,/g,''));
   m=t.match(/^-?[\d,]+(\.\d+)?%?$/);return m&&!t.endsWith('%')?parseFloat(t.replace(/,/g,'')):null;
 }
-function tblCols(tb){return [...tb.querySelectorAll('thead th')].map((th,i)=>({th,i,name:th.textContent.replace(/[↕▲▼]/g,'').trim(),skip:th.classList.contains('gap')}));}
+function tblCols(tb){return [...tb.querySelectorAll('thead th')].map((th,i)=>({th,i,name:th.textContent.replace(/[↕▲▼◀▶]/g,'').trim(),skip:th.classList.contains('gap')}));}
 function bodyRows(tb){return [...tb.querySelectorAll('tbody tr')].filter(tr=>tr.children.length>1);}
 /* rows that add up to the grand total: leave out Total rows, and style rows under a line (the line row already holds them) */
 function sumRows(tb){const r=bodyRows(tb).filter(tr=>!tr.classList.contains('tot'));return r.some(tr=>tr.classList.contains('grp'))?r.filter(tr=>!tr.classList.contains('sub')):r;}
@@ -782,7 +782,7 @@ function headTotals(){
       if(vals.some(v=>v==null))return;           // text or date column
       if(!rows.some(tr=>tr.children[c.i]&&tr.children[c.i].textContent.trim()!=='–'))return;
       c.th.classList.add('hsum');
-      c.th.addEventListener('mouseenter',()=>showTip(c.th,tb,c.i,c.name));
+      c.th.addEventListener('mouseenter',()=>{const now=tblCols(tb).find(x=>x.th===c.th);showTip(c.th,tb,now?now.i:c.i,c.name);});   // column may have been moved (admin default view)
       c.th.addEventListener('mouseleave',hideTip);
     });
   });

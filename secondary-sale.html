@@ -3240,13 +3240,13 @@ function dlUnmapped(){
 PEND=(()=>{try{const s=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');return s&&!HOME&&s.brand===BRAND&&!!s.ebo===EBO?s:null;}catch(e){return null;}})();
 if(PEND){if(PEND.fy)FY=PEND.fy;if(PEND.wk)WK=PEND.wk;if(PEND.wkm)WKM=PEND.wkm;if(PEND.wkmo!=null)WKMO=PEND.wkmo;if(PEND.eossM)EOSS_M=PEND.eossM;if(PEND.eossD)EOSS_D=PEND.eossD;if(PEND.eossW!=null)EOSS_W=PEND.eossW;if(PEND.level)LEVEL=PEND.level;
   YOY_IN=!!PEND.yoyIn;BASE_OTHER=PEND.baseOther?new Set(PEND.baseOther):null;BASE_YOY=PEND.baseYoy?new Set(PEND.baseYoy):null;}
-VIEWDEF.register({key:()=>HOME?'cards':EBO?'ebo':'brand',scope:()=>HOME?'home':VIEW,get:viewState,
+if(window.VIEWDEF){VIEWDEF.register({key:()=>HOME?'cards':EBO?'ebo':'brand',scope:()=>HOME?'home':VIEW,get:viewState,
   describe:()=>HOME?'column sequence':'tab, Stores, View by, Columns, Show level and column sequence (not the period, Party, Dept or Category picks)'});
 // no saved visit to put back: open in the admin's default view (tab only when the link names none)
 VIEWDEF.ready().then(()=>{
-  if(!PEND&&!HOME){const mode=EBO?'ebo':'brand';if(adminDefault(mode)&&hashGet('v')==null){const t=defTab(mode);if(t)VIEW=t;}}
+  try{if(!PEND&&!HOME){const mode=EBO?'ebo':'brand';if(adminDefault(mode)&&hashGet('v')==null){const t=defTab(mode);if(t)VIEW=t;}}}catch(e){console.warn('default view',e);}
   loadAll();
-});
+});}else loadAll();
 </script>
 <script src="table-sort.js"></script>
 <script src="ai-knowledge.js"></script>
