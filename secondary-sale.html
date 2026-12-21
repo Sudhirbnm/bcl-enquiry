@@ -1361,8 +1361,10 @@ function wkFilterBar(){
   const part=old&&old.sel.size&&old.sel.size<old.vals.length;let sel=part?new Set(vals.filter(v=>old.sel.has(v))):new Set(vals);if(!sel.size)sel=new Set(vals);
   MS.fWeek={vals,sel,emptyAll:true,note,key,labelFn:()=>{const w=wkPicked();if(!w)return'All';return w.length===1?'Week '+w[0]:w.every((x,i)=>!i||x===w[i-1]+1)?'Week '+w[0]+'–'+w[w.length-1]:w.length+' weeks';}};msDraw('fWeek');
 }
-function monthSel(){
-  const W=wkPicked();
+// noWeeks: the Months filter alone. Store classes (LTL / New / Closed) use it, so picking a week never changes which stores
+// are LTL or New, and every tab (incl. Weekly review, which has its own week picker) classes stores the same way (Sumit, 2026-12-21)
+function monthSel(noWeeks){
+  const W=noWeeks?null:wkPicked();
   if(W){const days=wkDaySet(FY,W),daysLY=wkDaySet(lyFY(),W),ms=new Set([...days].map(k=>Math.floor(k/32))),ix=[...ms].sort((a,b)=>a-b);
     const run=W.every((x,i)=>!i||x===W[i-1]+1),K=wkCal(FY),last=K.idxOf(UPTO[FY]);
     return{months:ms,from:ix[0],to:ix[ix.length-1],days,daysLY,weeks:W,
@@ -1518,15 +1520,16 @@ const GP_TH=()=>'<th title="GP = Net Realisation − COGS, COGS = Sale Qty × GR
 const gpCells=n=>`<td class="${n.gp<0?'down':''}">${n.gpNR?fL(n.gp)+(n.nsvC<n.nsv-1e-9?'<span class="sg" title="Part of this NSV has no purchase cost">*</span>':''):'–'}</td><td class="${n.gp<0?'down':''}">${fP(gpPct(n))}</td>`;
 let ONLY=null;
 function compute(){
-  const {from:f,to:t,months,days,daysLY}=monthSel();
+  const {from:f,to:t,months,days,daysLY}=monthSel(),MC=monthSel(true);
   const ly=SUM[lyFY()],cut=ENGINE.cutOf(UPTO[FY]),modes=baseModes();
   let only=null;
   if(modes.length&&ly){
     // several store classes = the stores in any of them (the classes don't overlap)
     only=new Set();const fr=new Map();
-    modes.forEach(md=>{const s=ENGINE.ltlStores(SUM[FY],ly,{from:f,to:t,months,cut,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:MASTER,keep:keepFn()});
+    modes.forEach(md=>{const s=ENGINE.ltlStores(EBO?eboRows(FY):SUM[FY],EBO?eboRows(lyFY()):ly,{from:MC.from,to:MC.to,months:MC.months,cut,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:EBO?null:MASTER,keep:keepFn()});
       s.forEach(k=>only.add(k));if(s.from)s.from.forEach((v,k)=>fr.set(k,v));});
-    only.from=fr;only.byBrand=!!(MASTER&&MASTER.map);
+    // EBO page: a store is classed as a whole (as on Store performance), so Weekly review / EOSS give the same figures (Sumit, 2026-12-21)
+    only.from=fr;only.byBrand=!EBO&&!!(MASTER&&MASTER.map);
   }
   // EBO page (Store / Category / Style performance): the stores and Brand + Dept lines the EBO filters keep
   EBOX=EBO&&!HOME?eboData():null;
@@ -1549,6 +1552,10 @@ const stkPos=()=>!!(STOCK&&STOCK.byPos);
 const stkOpt=()=>STOCK?{stock:STOCK}:{};
 // Item Master CATEGORY of an item (for the Category filter)
 const catOf=m=>m?(m[5]||'(no category)'):ENGINE.UNMAPPED;
+// EBO page: EBO bill lines within the filters (the store classes are worked out on these, as on Store performance)
+const EBO_RC={};function eboRows(fy){const S=SUM[fy];if(!S)return null;const k=keepFn(),mp=(MASTER&&MASTER.map)||{},key=S.length+'\t'+JSON.stringify(['fBrand','fDept','fCat','fDisc'].map(id=>MS[id]?[...MS[id].sel].sort().join('|'):''));
+  if(EBO_RC[fy]&&EBO_RC[fy].key===key)return EBO_RC[fy].v;
+  const v=S.filter(r=>{if(r[0]!==EBO_PARTY)return false;const m=mp[r[1]];return!k||k(r[0],m?(m[0]||'—'):ENGINE.UNMAPPED,m?(m[1]||'—'):ENGINE.UNMAPPED,m);});EBO_RC[fy]={key,v};return v;}
 function keepFn(){
   const act=['fParty','fBrand','fDept','fCat','fDisc'].filter(id=>MS[id]&&MS[id].sel.size&&MS[id].sel.size<MS[id].vals.length&&!(BRAND&&id==='fBrand'));
   const S=id=>MS[id].sel;
@@ -2239,10 +2246,10 @@ let EBOX=null;
 // every EBO store and its Brand + Dept lines, classed; sel = the stores and lines the filters keep
 function eboData(){
   const ly=SUM[lyFY()];if(!ly||!SUM[FY])return null;
-  const mp=(MASTER&&MASTER.map)||{},keep=eboKeep(),cut=ENGINE.cutOf(UPTO[FY]),ms=monthSel();
+  const mp=(MASTER&&MASTER.map)||{},keep=eboKeep(),cut=ENGINE.cutOf(UPTO[FY]),ms=monthSel(),mc=monthSel(true);
   const ok=r=>{if(r[0]!==EBO_PARTY)return false;const m=mp[r[1]];return keep(r[0],m?(m[0]||'—'):ENGINE.UNMAPPED,m?(m[1]||'—'):ENGINE.UNMAPPED,m);};
   const cyE=SUM[FY].filter(ok),lyE=ly.filter(ok);
-  const base={from:ms.from,to:ms.to,months:ms.months,cut,fy:FY,lastT:UPTO[FY],posStatus:posStat(FY)};
+  const base={from:mc.from,to:mc.to,months:mc.months,cut,fy:FY,lastT:UPTO[FY],posStatus:posStat(FY)};
   // stores: one key per store (classed as a whole); lines: Store × Brand × Dept
   const sets=o=>{const r={};['ltl','new','closed'].forEach(md=>{r[md]=ENGINE.ltlStores(cyE,lyE,{...base,...o,mode:md});});return r;};
   const SS=sets({master:null}),LS=sets({master:MASTER,keep});
@@ -2421,7 +2428,7 @@ function dlMarginMaster(){
 /* ── BRAND LIST: the first page of Secondary Sale ── */
 // Active POS on the cards: stores that sold the brand in the last 30 days (not Closed); All brands = active for any brand
 function activePos(c){
-  const ly=SUM[lyFY()],cut=ENGINE.cutOf(UPTO[FY]),{from:f,to:t,months}=monthSel();
+  const ly=SUM[lyFY()],cut=ENGINE.cutOf(UPTO[FY]),{from:f,to:t,months}=monthSel(true);
   const cl=ENGINE.ltlStores(SUM[FY],ly||null,{from:f,to:t,months,cut,mode:'closed',fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:MASTER,keep:keepFn()});
   const byB=!!(MASTER&&MASTER.map),shut=new Set([...cl].map(k=>byB?k.slice(0,k.lastIndexOf('\t')):k));
   const out=new Map(),all=new Set();
@@ -2562,7 +2569,7 @@ function yoyHtml(c,path){
   if(wait.length){ensureYears(wait);return`<div class="card"><div class="state"><div class="spinner"></div><div class="t">Loading FY ${wait.map(esc).join(', ')}…</div><div>Year on year needs every year's billing file. This happens once; after that it opens from saved data.</div></div></div>`;}
   const failed=fys.filter(fy=>!SUM[fy]);let ys=fys.filter(fy=>SUM[fy]);if(!ys.length)return'';
   // the same window in every year, up to the latest day of the newest year shown (a year still running sets the days for all)
-  const {from,to,months,label}=monthSel(),cutFY=ys[ys.length-1];
+  const {label}=monthSel(),{from,to,months}=monthSel(true),cutFY=ys[ys.length-1];
   // past years are cut to the same days of the running month only with the LTL store filter (Sumit, 2026-12-08); otherwise they show the full month
   const sameDays=modes.includes('LTL'),cut=sameDays?{...ENGINE.cutOf(UPTO[cutFY]),monthOnly:true}:{mi:11,dom:31,monthOnly:true};
   // only the month still running is trimmed to the same days; later months count in full in past years (the running year has no sale there yet)
@@ -2824,9 +2831,9 @@ function weeklyHtml(c,path){
   // Store type summary (Sumit, 2026-12-14): LTL / New / Closed doors for the same three weeks. Stores are classed once, on this
   // year's sale to the latest day (same rules as the Stores filter), and the same stores are followed in LY and the previous week.
   if(SUM[ly]){
-    const ST=[['LTL','LTL'],['New','New'],['Closed','Closed doors']],cutC=ENGINE.cutOf(UPTO[FY]),byB=!!(MASTER&&MASTER.map);
-    const ck=[FY,BRAND,UPTO[FY],SUM[FY].length,SUM[ly].length,...['fParty','fBrand','fDept','fCat','fDisc'].map(id=>MS[id]?[...MS[id].sel].join('|'):'')].join('\u0002');
-    if(!WK_SETS||WK_SETS.k!==ck)WK_SETS={k:ck,v:ST.map(([md])=>{const s=ENGINE.ltlStores(SUM[FY],SUM[ly],{from:0,to:11,months:null,cut:cutC,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:MASTER,keep:keepFn()});s.byBrand=byB;return s;})};
+    const ST=[['LTL','LTL'],['New','New'],['Closed','Closed doors']],cutC=ENGINE.cutOf(UPTO[FY]),byB=!EBO&&!!(MASTER&&MASTER.map);
+    const ck=[FY,BRAND,EBO,UPTO[FY],SUM[FY].length,SUM[ly].length,...['fParty','fBrand','fDept','fCat','fDisc'].map(id=>MS[id]?[...MS[id].sel].join('|'):'')].join('\u0002');
+    if(!WK_SETS||WK_SETS.k!==ck)WK_SETS={k:ck,v:ST.map(([md])=>{const s=ENGINE.ltlStores(EBO?eboRows(FY):SUM[FY],EBO?eboRows(ly):SUM[ly],{from:0,to:11,months:null,cut:cutC,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:byB?MASTER:null,keep:keepFn()});s.byBrand=byB;return s;})};
     const T=EBO?msPicked('fStype'):null,sets=T?WK_SETS.v.map(s=>{const n=new Set([...s].filter(k=>T.has(eboType(String(k).split('\t')[1]||''))));n.byBrand=s.byBrand;return n;}):WK_SETS.v;
     const R=sets.map(s=>{const o={};cols.forEach(([k])=>{const p=P[k];o[k]=p&&SUM[p.fy]?wkTot(wkAgg(p.fy,p.a,p.b,null,s)):null;});return o;});
     const tot={};cols.forEach(([k])=>{tot[k]=R.some(r=>r[k])?wkTot(R.map(r=>r[k]).filter(Boolean)):null;});
