@@ -390,9 +390,9 @@ const ENGINE=(function(){
   // ---- production metrics for a group ----
   function prodMetrics(M,orderSel,eanSel){
     const t=M.t;
-    let prod=0,disp=0,lastDay=0,last15=0;
+    let prod=0,disp=0,lastDay=0,last15=0,mtd=0;
     M.production.forEach(p=>{if(!eanSel(p.ean))return;prod+=p.qty;
-      if(p.date===t-1)lastDay+=p.qty;if(p.date!=null&&p.date>=t-15&&p.date<=t-1)last15+=p.qty;});
+      if(p.date===t-1)lastDay+=p.qty;if(p.date!=null&&p.date>=M.bom&&p.date<=t)mtd+=p.qty;if(p.date!=null&&p.date>=t-15&&p.date<=t-1)last15+=p.qty;});
     M.dispatch.forEach(d=>{if(eanSel(d.ean))disp+=d.qty;});
     const ready=prod-disp;
     const rows=M.orders.filter(orderSel);
@@ -408,7 +408,7 @@ const ENGINE=(function(){
       const dates=[...new Set(live.filter(o=>o.due>t&&o.due<=t+45).map(o=>o.due))];
       dates.forEach(d=>{const cum=live.reduce((s,o)=>s+(o.due<=d?o.pending:0),0);const r=(cum-base)/(d-t);if(r>rrr)rrr=r;});
     }
-    return {prod,disp,ready,due45,latePending,remaining,late,lastDay,last15,arr,rrr};
+    return {prod,disp,ready,due45,latePending,remaining,late,lastDay,mtd,last15,arr,rrr};
   }
 
   // ---- order fulfillment rows ----
@@ -621,22 +621,22 @@ function renderProd(){
   const eOk=(e,fn)=>{const p=M.product[e];return !!p&&(ok(f.brand,p.brand))&&fn(p);};
   const lines=['PP','PC'].concat(uniq(M.orders.map(o=>o.line)).filter(l=>l!=='PP'&&l!=='PC'));
   const lm=lines.map(ln=>[ln,ENGINE.prodMetrics(M,o=>o.line===ln&&bOk(o),e=>eOk(e,p=>p.line===ln))]);
-  const tot={remaining:0,lastDay:0,last15:0,arr:0,late:0,rrr:0};
-  lm.forEach(([,m])=>{tot.remaining+=Math.max(0,m.remaining);['lastDay','last15','arr','late','rrr'].forEach(k=>tot[k]+=m[k]);});
+  const tot={remaining:0,lastDay:0,mtd:0,last15:0,arr:0,late:0,rrr:0};
+  lm.forEach(([,m])=>{tot.remaining+=Math.max(0,m.remaining);['lastDay','mtd','last15','arr','late','rrr'].forEach(k=>tot[k]+=m[k]);});
   let h=kpis([['Remaining to produce (next 45 days)',n0(tot.remaining)],['Actual run rate / day',n0(tot.arr)],
     ['Required run rate / day',n0(tot.rrr),tot.rrr>tot.arr?'warn':'good'],['Late – produce now',n0(tot.late),tot.late>0?'warn':'']]);
   const rrrC=m=>m.rrr>m.arr?'c-red':'c-green';
   const row=(lbl,m,cls,isLine,key)=>`<tr class="${cls}"${key?` onclick="toggle('prod','${esc(key)}')"`:''}><td class="l">${lbl}</td><td>${nRem(m.remaining)}</td>
-    <td class="${isLine&&Math.round(m.lastDay)===0?'c-red':''}">${isLine&&Math.round(m.lastDay)===0?'0':n0(m.lastDay)}</td><td>${n0(m.last15)}</td><td>${n0(m.arr)}</td>
+    <td class="${isLine&&Math.round(m.lastDay)===0?'c-red':''}">${isLine&&Math.round(m.lastDay)===0?'0':n0(m.lastDay)}</td><td>${n0(m.mtd)}</td><td>${n0(m.last15)}</td><td>${n0(m.arr)}</td>
     <td class="${m.late>0?'c-red':''}">${n0(m.late)}</td><td class="${rrrC(m)}">${n0(m.rrr)}</td></tr>`;
-  let t='<table class="data-tbl"><thead><tr><th class="l">Line · Style</th><th>Remaining (Next 45 Days)</th><th>Last Day</th><th>Last 15 Days</th><th>Actual Run Rate / Day</th><th>Late – Produce Now</th><th>Required Run Rate / Day (future committed dates)</th></tr></thead><tbody>';
+  let t='<table class="data-tbl"><thead><tr><th class="l">Line · Style</th><th>Remaining (Next 45 Days)</th><th>Last Day</th><th>MTD ('+M.labels.cur+')</th><th>Last 15 Days</th><th>Actual Run Rate / Day</th><th>Late – Produce Now</th><th>Required Run Rate / Day (future committed dates)</th></tr></thead><tbody>';
   lm.forEach(([ln,m])=>{
     if(ln!=='PP'&&ln!=='PC'&&!m.prod&&!m.due45)return;
     const open=!!OPEN.prod[ln];
     t+=row(`<span class="tog">${open?'−':'+'}</span>${esc(ln)}`,m,'grp',true,ln);
     if(open){
       uniq(M.orders.filter(o=>o.line===ln&&bOk(o)).map(o=>o.style)).map(st=>[st,ENGINE.prodMetrics(M,o=>o.line===ln&&o.style===st&&bOk(o),e=>eOk(e,p=>p.line===ln&&p.style===st))])
-        .filter(([,m])=>m.remaining||m.last15||m.late||m.lastDay).sort((a,b)=>b[1].remaining-a[1].remaining)
+        .filter(([,m])=>m.remaining||m.last15||m.late||m.lastDay||m.mtd).sort((a,b)=>b[1].remaining-a[1].remaining)
         .forEach(([st,m])=>{t+=row(esc(st),m,'sub',false);});
     }
   });
