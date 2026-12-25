@@ -26,7 +26,7 @@
     rows.forEach((r,ri)=>{grid[ri]=grid[ri]||[];let c=0;
       [...r.cells].forEach(th=>{while(grid[ri][c])c++;const cs=th.colSpan||1,rs=th.rowSpan||1;
         for(let y=0;y<rs;y++){grid[ri+y]=grid[ri+y]||[];for(let x=0;x<cs;x++)grid[ri+y][c+x]=1;}
-        if(ri+rs===rows.length&&cs===1)map.set(th,c);   // sortable only if it reaches the bottom header row and spans one column
+        if(ri+rs===rows.length&&cs===1&&th.dataset.cum==null)map.set(th,c);   // sortable only if it reaches the bottom header row and spans one column; a running total (data-cum) has no order of its own
         c+=cs;width=Math.max(width,c);});});
     return {map,width};
   }
@@ -54,6 +54,11 @@
   const isFixed=tr=>FIXED.test(tr.className)||/^(grand\s*)?(total|ttl)\b/i.test((tr.cells[0]&&tr.cells[0].textContent||'').trim())||/\btotal$/i.test((tr.cells[0]&&tr.cells[0].textContent||'').trim());
 
   const numCol=t=>{const r=t.tHead.rows[t.tHead.rows.length-1],c=r&&r.cells[0];return!!c&&hText(c).replace(/[↕▲▼]/g,'').trim()==='#';};
+  // running totals: a cell with data-cum="share" shows the shares added up down the rows on screen, each level inside its parent
+  function cumFill(rows){const run=[];
+    rows.forEach(r=>{if(isFixed(r))return;const c=r.querySelector('td[data-cum]');if(!c)return;
+      const d=depth(r);run.length=d+1;run[d]=(run[d]||0)+(+c.dataset.cum||0);
+      const v=run[d].toFixed(1)+'%';if(c.textContent!==v)c.textContent=v;});}
   function apply(t,st){
     const {map,width}=headMap(t);
     t.querySelectorAll('thead th').forEach(th=>{
@@ -64,7 +69,7 @@
       const want=on?(st.dir<0?'▼':'▲'):'↕';if(ar.textContent!==want)ar.textContent=want;
     });
     for(const tb of t.tBodies){
-      const rows=[...tb.rows];if(rows.length<2)continue;
+      const rows=[...tb.rows];if(rows.length<2){cumFill(rows);continue;}
       rows.forEach((r,i)=>{if(r.dataset.tso==null)r.dataset.tso=i;});
       // segments split by total rows and full-width (colspan) heading rows
       const segs=[];let cur=[];
@@ -96,6 +101,7 @@
       segs.forEach(s=>{if(Array.isArray(s))out.push(...build(s));else out.push(s);});
       let same=out.length===rows.length&&out.every((r,i)=>r===rows[i]);
       if(!same)out.forEach(r=>tb.appendChild(r));
+      cumFill(out);
       // a "#" first column keeps 1, 2, 3… in the order on screen (Sumit, 2026-12-19); rows with a blank # (sub-rows) stay blank
       if(numCol(t)){let n=0;out.forEach(r=>{if(isFixed(r))return;const c=r.cells[0];if(c&&/^\d+$/.test(c.textContent.trim())){const v=String(++n);if(c.textContent!==v)c.textContent=v;}});}
     }
