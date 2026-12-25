@@ -1,4 +1,4 @@
-/* SK Intelligence — admin default views (Sumit, 2026-12-21).
+/* Ganak — admin default views (Sumit, 2026-12-21).
    An admin (level L1) gets a "View" button on every report:
      · Arrange columns — ◀ ▶ arrows (or drag) on every column heading change the column sequence;
        a heading over a group of columns moves the whole group.
