@@ -1162,15 +1162,26 @@ async function fetchFiles(files,showRows){
     const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
   if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
 }
+// Stores the billing and stock files keep under another party (Sumit, 2026-12-25): RCR Indore is billed as FACTORY OUTLET but is a
+// regular EBO. Moved in every year, so LTL and Year on year compare the store with itself. Older files name it "BRAND CONCEPTS LIMITED,RCR,INDORE".
+const partyFix=(p,l)=>p==='FACTORY OUTLET'&&/\bRCR\b.*\bINDORE\b/i.test(l||'')?'EBO':p;
+function moveStores(rows){rows.forEach(r=>{r[0]=partyFix(r[0],r[5]);});return rows;}
+function moveStock(st){
+  const B=st&&st.byPos;if(!B)return st;
+  const put=(o,k,e,q)=>{const m=o[k]||(o[k]={});m[e]=(m[e]||0)+q;};
+  Object.keys(B).forEach(k=>{const [p,l]=k.split('\t'),to=partyFix(p,l);if(to===p)return;
+    for(const e in B[k]){put(B,to+'\t'+l,e,B[k][e]);if(st.byParty){put(st.byParty,to,e,B[k][e]);put(st.byParty,p,e,-B[k][e]);}}delete B[k];});
+  return st;
+}
 function store(g){
   if(g.type==='master'){MASTER=g.data;BLMAP=null;}
-  else if(g.type==='stock')STOCK=g.data;
+  else if(g.type==='stock')STOCK=moveStock(g.data);
   else if(g.type==='margin')setMargin(g.data);
   else if(g.type==='discount')DISC=g.data;
   else if(g.type==='location')setLocM(g.data);
   else if(g.type==='images')IMGS=g.data;
   else if(g.type==='cost'){COSTS[g.name]=g.data;COST=ENGINE.costRates(Object.values(COSTS));}
-  else{SUM[g.fy]=g.data.sum;UPTO[g.fy]=g.data.maxT;}
+  else{SUM[g.fy]=moveStores(g.data.sum);UPTO[g.fy]=g.data.maxT;}
 }
 async function checkFile(f,i){
   const c0=await cacheGet(CACHE_VER+f.name);
@@ -1229,11 +1240,11 @@ async function openFiles(ev){
       if(ENGINE.isSecondary(XLSX,wb)){
         const s=ENGINE.parseSecondary(XLSX,wb);
         const fy=ENGINE.fyFromName(f.name)||(s.maxT!=null?ENGINE.fyFromDate(s.maxT):'');
-        SUM[fy]=ENGINE.summarise(s.rows);UPTO[fy]=s.maxT;FY=fy;
+        SUM[fy]=moveStores(ENGINE.summarise(s.rows));UPTO[fy]=s.maxT;FY=fy;
         if(!FILES.some(x=>x.type==='secondary'&&x.fy===fy))FILES.push({name:f.name,type:'secondary',fy});
       }else if(ENGINE.isLocMaster(XLSX,wb)){setLocM(ENGINE.parseLocMaster(XLSX,wb));toast('✓ Location Master read: '+Object.keys(LOCM.pos).length+' stores');}
       else if(ENGINE.isDiscount(XLSX,wb)){DISC=ENGINE.parseDiscount(XLSX,wb);toast('✓ EOSS discount read for '+Object.keys(DISC.e).length+' EANs');}
-      else if(ENGINE.isStock(XLSX,wb)){STOCK=ENGINE.parseStock(XLSX,wb);}
+      else if(ENGINE.isStock(XLSX,wb)){STOCK=moveStock(ENGINE.parseStock(XLSX,wb));}
       else if(ENGINE.isCost(XLSX,wb)){COSTS[f.name]=ENGINE.parseCost(XLSX,wb);COST=ENGINE.costRates(Object.values(COSTS));toast('✓ Purchase rates read for '+Object.keys(COST).length+' EANs');}
       else if(ENGINE.isMargin(XLSX,wb)){setMargin(ENGINE.parseMargin(XLSX,wb));await cachePut(CACHE_VER+'margin-local',{version:'local',data:MARGIN,savedAt:Date.now()});toast('✓ Party margin read: '+marginFileRows().length+' Party + Brand lines');}
       else{MASTER=ENGINE.parseMaster(XLSX,wb);await cachePut(CACHE_VER+'master',{version:'local',data:MASTER,savedAt:Date.now()});}
@@ -1592,6 +1603,11 @@ function posStat(fy){const fys=FILES.filter(f=>f.type==='secondary'&&f.fy).map(f
 const LOC_SAME={city:{'NEW DELHI':'DELHI',BHUBANESHWAR:'BHUBANESWAR',BHATINDA:'BATHINDA',ALLAHABAD:'PRAYAGRAJ',GACHHIBOLI:'HYDERABAD',KUKATPALLY:'HYDERABAD'},state:{'NEW DELHI':'DELHI'}};
 const LOC_NONE={zone:'Zone not given',state:'State not given',city:'City not given',grade:'Grade not given',asm:'ASM not given'};
 function setLocM(m){if(m&&m.pos)Object.values(m.pos).forEach(o=>['zone','state','city'].forEach(k=>{if(!o[k])return;const v=o[k].replace(/\s+/g,' ').trim().toUpperCase();o[k]=(LOC_SAME[k]||{})[v]||v;}));
+  // corrections Sumit gave on 2026-12-25, for a copy of the master that still has the old entries: Jhansi and Aligarh are North-1 like the
+  // rest of Uttar Pradesh; ABACUS - GOR - ORION is in Gorakhpur (was GORAKUND, state PLEASE VERIFY); two stores had the state typed as their city
+  if(m&&m.pos)Object.keys(m.pos).forEach(k=>{const o=m.pos[k];if(o.city==='GORAKUND'){o.city='GORAKHPUR';o.state='UTTAR PRADESH';}
+    if(o.state==='UTTAR PRADESH'&&['JHANSI','ALIGARH','GORAKHPUR'].includes(o.city)&&/^NORTH-2/.test(o.zone||''))o.zone='NORTH-1 (DELHI & NCR)';
+    if(o.city==='ASSAM'&&/SILCHAR/.test(k))o.city='SILCHAR';if(o.city==='HARYANA'&&/PANCHKULA/.test(k))o.city='PANCHKULA';});
   LOCM=m;POS_STATUS=m?ENGINE.locStatusFn(m):null;WK_SETS=null;}
 function setMargin(m){MARGIN=m;MGFN=m?ENGINE.marginFn(m):null;}
 // Net realisation to BCL = NSV × (1 − party margin); margin % shown is NSV-weighted over the lines that have a margin
