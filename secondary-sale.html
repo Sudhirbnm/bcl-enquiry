@@ -345,7 +345,7 @@ td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
   <div class="fl" id="flDisc" style="display:none" title="EOSS discount planned for each EAN in the discount file (Dropbox Discount.xlsx). Offers that are not a plain % (Buy 1 get 30%, B1G1, flat ₹ off) are Other dis · No offer = EAN not in the discount file"><label>Discount</label><div class="ms" id="fDisc"></div></div>
   <div class="fl" id="flLines" style="display:none" title="EBO page: inside the stores picked, every Brand + Dept line classed on its own. LTL = the store sold that brand + dept last year too · New = not last year (the gain) · Closed / No sale now = had it last year, lost now. All = every line."><label>Brand/Dept status</label><div class="ms" id="fLines"></div></div>
   <div class="fl" id="flStype" style="display:none" title="EBO store type, from the store name: BL- Bagline, DND- DND Bagline, TH- TH Travel Gear, JC- Juicy Couture, Off-White"><label>Store type</label><div class="ms" id="fStype"></div></div>
-  <div class="fl" id="flBase" title="Pick one. LTL = sold in LY YTD and not closed · Active = LTL + New (every store selling now) · All = every store, Closed too · New = no sale in LY YTD (April to the same day) and not closed · Closed = CLOSE in the Location Master (stores not in the master: no sale in the last 30 days)"><label>Stores</label><div class="ms" id="fBase"></div></div>
+  <div class="fl" id="flBase" title="Pick one. LTL = sold in LY YTD and not closed · Active = LTL + New (every store selling now) · All = every store, Closed too · New = no sale in LY YTD (April to the same day) and not closed, plus the first months of a store that opened partway through last year, until its first full month · Closed = CLOSE in the Location Master (stores not in the master: no sale in the last 30 days)"><label>Stores</label><div class="ms" id="fBase"></div></div>
   <div class="fl" id="flLvl"><label>Show</label><div class="seg small" id="lvlSeg">
     <button class="active" data-v="1" onclick="setLevel(1)">Brand</button><button data-v="2" onclick="setLevel(2)">+ Party</button><button data-v="3" onclick="setLevel(3)">+ Dept</button></div></div>
   <div class="fl-actions" id="flAct">
@@ -703,7 +703,7 @@ const ENGINE=(function(){
       const m=mp[ean];
       const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED,mrp=m?m[2]:0;
       const ok=only?(only.byBrand?pk+'\t'+brand+'\t'+dept:pk):null;   // stores are classed per POS × Brand × Dept
-      if(only&&!only.has(ok))continue;
+      if(only&&!inSet(only,ok,mi))continue;
       if(opt.ltlFrom&&mi<(opt.ltlFrom.get(ok)||0))continue;   // LTL: only months from the store's LTL start
       if(opt.keep&&!opt.keep(party,brand,dept,m))continue;
       const mrpV=mrp*qty/1e5,mg=opt.margin?opt.margin(party,brand,dept):null;
@@ -723,7 +723,7 @@ const ENGINE=(function(){
         const m=mp[ean];const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
         if(opt.keep&&!opt.keep(party,brand,dept,m))continue;
         const pk=party+'\t'+(loc||''),ok=only?(only.byBrand?pk+'\t'+brand+'\t'+dept:pk):null;
-        if(only&&!only.has(ok))continue;
+        if(only&&!inSet(only,ok,mi))continue;
         if(opt.ltlFrom&&mi<(opt.ltlFrom.get(ok)||0))continue;
         // Closed view: a store may only have sold last year, so LY rows get their own lines
         const ch=chain(party,loc,brand,dept,m,mi,!!opt.lyNodes);
@@ -741,7 +741,7 @@ const ENGINE=(function(){
         for(const ean in stock.byPos[pk]){
           const q=stock.byPos[pk][ean],m=mp[ean];
           const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
-          if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
+          if(only&&!inSet(only,only.byBrand?pk+'\t'+brand+'\t'+dept:pk,null))continue;
           if(opt.keep&&!opt.keep(p||null,brand,dept,m))continue;
           const ch=chain(p,pk.slice(pk.indexOf('\t')+1),brand,dept,m,null,'stock');if(!ch)continue;
           ch.forEach(n=>{n.stk+=q;n.posS.set(pk,(n.posS.get(pk)||0)+q);});
@@ -870,6 +870,17 @@ const ENGINE=(function(){
     for(const k of earlier){const ks=k.split('\t'),s=st(ks[0],ks[1],ks[2],ks[3]);if(s==='closed'||(s!=='open'&&end!=null&&!recentB.has(byB(k))))out.add(k);}
     return{closed:out,act,K};
   }
+  // is a sale of month mi (null = stock, today) in a store set? s.lim: key -> [from month, to month) when a line belongs to the
+  // set only for part of the year: an LTL line from its LTL start month, a New set's early lines up to it. Stock follows the LTL side.
+  function inSet(s,k,mi){if(!s.has(k))return false;const l=s.lim&&s.lim.get(k);return!l||(mi==null?l[1]>11:mi>=l[0]&&mi<l[1]);}
+  // sets of several classes put together: a line that is LTL from Nov and New until Oct counts for the whole year
+  function joinSets(list){
+    if(list.length===1)return list[0];
+    const o=new Set(),n=new Map();list.forEach(s=>s.forEach(k=>{o.add(k);n.set(k,(n.get(k)||0)+1);}));
+    o.lim=new Map();list.forEach(s=>s.lim&&s.lim.forEach((l,k)=>{if(n.get(k)===1)o.lim.set(k,l);}));return o;
+  }
+  // opt.shareAll (every page but EBO, Sumit 2026-12-25): the classes share out every sale, so LTL + New + Closed = All. The months of an
+  // LTL line before its start month are New (set.lim), and so are lines that sold only before it or had only returns.
   function ltlStores(cy,ly,opt){
     const cut=opt.cut||{mi:11,dom:31};
     const {closed,act,K}=opt.base||closedStores(cy,ly,opt);   // base: closedStores() already worked out for the same options
@@ -885,13 +896,24 @@ const ENGINE=(function(){
     const startOf=k=>{const f=first.get(k);return f==null?null:(f===0?0:f+1);};
     const end=Math.min(opt.to,cut.mi);
     const eligible=k=>b.has(k)&&startOf(k)!=null&&startOf(k)<=end;
-    if(opt.mode==='new')return new Set([...a].filter(k=>!eligible(k)&&!closed.has(k)));
+    if(opt.mode==='new'&&!opt.shareAll)return new Set([...a].filter(k=>!eligible(k)&&!closed.has(k)));
     // LTL: needs a sale this year in the chosen months on or after its start month
     const from=new Map();for(const k of b)if(eligible(k))from.set(k,Math.max(startOf(k),opt.from));
     const a2=new Map();for(const r of cy){const mi=r[2];const k=K(r);if(k==null)continue;const f=from.get(k);
       if(f==null||mi<f||!inM(opt,mi)||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;a2.set(k,(a2.get(k)||0)+r[3]);}
     const out=new Set();a2.forEach((q,k)=>{if(q>0&&!closed.has(k))out.add(k);});
+    if(opt.mode==='new'){
+      // rows of this year in the period, and the pieces sold before the start month (door = last month a New door counts up to)
+      const N=new Set(),early=new Map();N.lim=new Map();N.door=new Map();
+      for(const r of cy){const mi=r[2];if(!inM(opt,mi)||mi>cut.mi||(mi===cut.mi&&(r[6]||1)>cut.dom))continue;
+        const k=K(r);if(k==null||closed.has(k))continue;const f=eligible(k)?startOf(k):12;
+        if(mi<f)early.set(k,(early.get(k)||0)+r[3]);if(!out.has(k))N.add(k);}
+      out.forEach(k=>{const f=startOf(k);if(f>0){N.add(k);N.lim.set(k,[0,f]);}});
+      N.forEach(k=>N.door.set(k,early.get(k)>0?(eligible(k)?startOf(k):12):0));
+      return N;
+    }
     out.from=new Map([...out].map(k=>[k,startOf(k)]));
+    if(opt.shareAll){out.lim=new Map();out.from.forEach((f,k)=>{if(f>0)out.lim.set(k,[f,12]);});}
     return out;
   }
   // ---- Style performance: NSV by style (Item Master STYLE CODE) this year vs LY same days, within the filters and store set ----
@@ -904,7 +926,7 @@ const ENGINE=(function(){
       if(!inM(opt,mi,r[6],isLY)||(!opt.days&&((!cut.monthOnly&&mi>cut.mi)||(mi===cut.mi&&(r[6]||1)>cut.dom))))continue;
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
       if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
-      const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
+      const pk=r[0]+'\t'+(r[5]||'');if(only&&!inSet(only,only.byBrand?pk+'\t'+brand+'\t'+dept:pk,mi))continue;
       const kn=opt.keyOf?opt.keyOf(m,r):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
       if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set(),sea:new Map()};S.set(code,x);}
       if(isLY){x.ly+=r[4];x.lyQ+=r[3];continue;}
@@ -916,7 +938,7 @@ const ENGINE=(function(){
       for(const k in src){const t=k.indexOf('\t'),party=byPos?k.slice(0,t):k,loc=byPos?k.slice(t+1):'';
         for(const ean in src[k]){const q=src[k][ean],m=mp[ean],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
           if(opt.keep&&!opt.keep(party||null,brand,dept,m))continue;
-          if(only&&!only.has(only.byBrand?k+'\t'+brand+'\t'+dept:k))continue;
+          if(only&&!inSet(only,only.byBrand?k+'\t'+brand+'\t'+dept:k,null))continue;
           const kn=opt.keyOf?opt.keyOf(m,[party,ean,0,0,0,loc,1]):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
           if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set(),sea:new Map()};S.set(code,x);}
           x.stk+=q;(x.sq||(x.sq=new Map())).set(ean,(x.sq.get(ean)||0)+q);if(m&&m[8]&&!x.sea.has(m[8]))x.sea.set(m[8],0);}}
@@ -954,7 +976,7 @@ const ENGINE=(function(){
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{parseImages,isLocMaster,parseLocMaster,locStatusFn,gpAdd,isDiscount,parseDiscount,offerRule,DISC_OTHER,DISC_NONE,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,eboLines,closedStores,
+  return{parseImages,isLocMaster,parseLocMaster,locStatusFn,gpAdd,isDiscount,parseDiscount,offerRule,DISC_OTHER,DISC_NONE,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,eboLines,closedStores,inSet,joinSets,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -1570,9 +1592,9 @@ function compute(){
   let only=null;
   if(modes.length&&ly){
     // several store classes = the stores in any of them (the classes don't overlap)
-    only=new Set();const fr=new Map();
-    modes.forEach(md=>{const s=ENGINE.ltlStores(EBO?eboRows(FY):SUM[FY],EBO?eboRows(lyFY()):ly,{from:MC.from,to:MC.to,months:MC.months,cut,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:EBO?null:MASTER,keep:keepFn()});
-      s.forEach(k=>only.add(k));if(s.from)s.from.forEach((v,k)=>fr.set(k,v));});
+    const fr=new Map(),sets=modes.map(md=>{const s=ENGINE.ltlStores(EBO?eboRows(FY):SUM[FY],EBO?eboRows(lyFY()):ly,{from:MC.from,to:MC.to,months:MC.months,cut,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:EBO?null:MASTER,keep:keepFn(),shareAll:!EBO});
+      if(s.from)s.from.forEach((v,k)=>fr.set(k,v));return s;});
+    only=ENGINE.joinSets(sets);
     // EBO page: a store is classed as a whole (as on Store performance), so Weekly review / EOSS give the same figures (Sumit, 2026-12-21)
     only.from=fr;only.byBrand=!EBO&&!!(MASTER&&MASTER.map);
   }
@@ -1592,7 +1614,7 @@ function compute(){
       if(STOCK&&STOCK.byPos)for(const pk in STOCK.byPos)if(pk.startsWith(EBO_PARTY+'\t')&&ok(pk))only.add(pk);only.byBrand=false;}}}
   ONLY=only;
   // Closed view: this year's sale (until they stopped) next to last year's on the same days, incl. stores that sold only last year
-  const c=ENGINE.card(SUM[FY],MASTER,only&&!stkPos()?null:STOCK,{...sumDimOpt(),from:f,to:t,months,days,daysLY,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:FUT||!!only&&modes.includes('Closed'),ltlFrom:only&&modes.includes('LTL')?only.from:null});
+  const c=ENGINE.card(SUM[FY],MASTER,only&&!stkPos()?null:STOCK,{...sumDimOpt(),from:f,to:t,months,days,daysLY,margin:MGFN,cost:COST,keep:keepFn(),ly,cut,only,lyNodes:FUT||!!only&&modes.includes('Closed'),ltlFrom:EBO&&only&&modes.includes('LTL')?only.from:null});
   c.ltl=only?baseLabel():'';return c;
 }
 // stock joined per POS (the stock file has PARTY + Location): stock then follows the LTL / New / Closed store sets too
@@ -1816,7 +1838,7 @@ function render(){
     });
   });
   h+=`<tr class="tot">${posTd(R,'All brands')}<td class="tree">Grand Total</td>${nums(R)}</tr></tbody></table></div>`;
-  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. The grey date beside a party is its last sale date of that brand this year. Active POS = stores (Party + Location) with a net sale in the period. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS. Stores: Overall = all POS; Closed = POS marked CLOSE in the Location Master (for that brand and department); a POS not in the master counts as Closed when it sold earlier (last year's YTD or earlier this FY) but has no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand and department: a POS that sold only another brand, or only another department of this brand, last year is New for that line, so every LTL line has last year's sale in the same brand and department. The Closed view shows their sale this year next to last year's.${c.ltl&&!stkPos()?' Stock is not shown in the '+c.ltl+' view.':''}${stkPos()?' Stock Qty = current stock (latest stock file) of the stores in each line'+(c.ltl?' ('+c.ltl+' stores only)':'')+'.':''}</p>`;
+  h+=`<p class="note" style="margin-top:8px">Click a brand to see its parties, and a party to see its departments. The grey date beside a party is its last sale date of that brand this year. Active POS = stores (Party + Location) with a net sale in the period. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS. Stores: Overall = all POS; Closed = POS marked CLOSE in the Location Master (for that brand and department); a POS not in the master counts as Closed when it sold earlier (last year's YTD or earlier this FY) but has no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed, plus the months of an LTL POS before its first full month, so LTL + New + Closed = All. Stores are classed per brand and department: a POS that sold only another brand, or only another department of this brand, last year is New for that line, so every LTL line has last year's sale in the same brand and department. The Closed view shows their sale this year next to last year's.${c.ltl&&!stkPos()?' Stock is not shown in the '+c.ltl+' view.':''}${stkPos()?' Stock Qty = current stock (latest stock file) of the stores in each line'+(c.ltl?' ('+c.ltl+' stores only)':'')+'.':''}</p>`;
   if(!R.kids.size)h+=`<div class="state">No sales for these filters.</div>`;
   if(STOCK&&!STOCK.hasParty)h+=`<p class="note" style="margin-top:10px">The stock file has no PARTY column, so stock shows only in the Grand Total.</p>`;
   h+=`</div>`+splitHtml(c);
@@ -1977,14 +1999,14 @@ function styStores(code){
   const P=new Map(),scope=new Map(),get=pk=>{let r=P.get(pk);if(!r){r={q:0,v:0,mo:new Set(),gp:0,nr:0,sq:0};P.set(pk,r);}return r;};
   for(const r of SUM[FY]){const mi=r[2];if(o.days?!o.days.has(mi*32+(r[6]||1)):(!inM(mi)||(!cut.monthOnly&&mi>cut.mi)||(mi===cut.mi&&(r[6]||1)>cut.dom)))continue;
     const m=mp[r[1]],brand=m?(m[0]||'—'):ENGINE.UNMAPPED,dept=m?(m[1]||'—'):ENGINE.UNMAPPED,pk=r[0]+'\t'+(r[5]||'');
-    if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
+    if(only&&!ENGINE.inSet(only,only.byBrand?pk+'\t'+brand+'\t'+dept:pk,mi))continue;
     if(k0&&!k0(r[0],brand,dept,m))continue;scope.set(pk,(scope.get(pk)||0)+r[3]);
     if(kf(m)!==code||(k1&&!k1(r[0],brand,dept,m)))continue;
     const x=get(pk);x.q+=r[3];x.v+=r[4];if(r[3]>0)x.mo.add(mi);
     if(MGFN&&COST){const rt=COST[r[1]],mg=rt==null?null:MGFN(r[0],brand,dept);if(mg!=null){const nr=r[4]*(1-mg);x.gp+=nr-r[3]*rt/1e5;x.nr+=nr;}}}
   if(STOCK&&STOCK.byPos)for(const pk in STOCK.byPos){if(!scope.has(pk)&&!P.has(pk))continue;const t=pk.indexOf('\t');
     for(const ean in STOCK.byPos[pk]){const m=mp[ean];if(kf(m)!==code)continue;const brand=m?(m[0]||'—'):ENGINE.UNMAPPED,dept=m?(m[1]||'—'):ENGINE.UNMAPPED;
-      if(only&&only.byBrand&&!only.has(pk+'\t'+brand+'\t'+dept))continue;if(k1&&!k1(pk.slice(0,t),brand,dept,m))continue;get(pk).sq+=STOCK.byPos[pk][ean];}}
+      if(only&&only.byBrand&&!ENGINE.inSet(only,pk+'\t'+brand+'\t'+dept,null))continue;if(k1&&!k1(pk.slice(0,t),brand,dept,m))continue;get(pk).sq+=STOCK.byPos[pk][ean];}}
   const rows=[];let ns=0;
   P.forEach((x,pk)=>{if(x.q>0)rows.push([pk,x.q,x.v,0,x.mo.size,x.gp,x.nr,x.sq]);});
   const sell=rows.length;
@@ -2192,12 +2214,12 @@ function sumSplit(){
   const src=[SUM[FY],ly,MASTER,STOCK,MGFN,COST,POS_STATUS],key=JSON.stringify([FY,BRAND,from,to,months?[...months]:0,days?[...days]:0,...['fParty','fBrand','fDept','fCat','fDisc'].map(id=>MS[id]?[...MS[id].sel]:0)]);
   if(SPLIT_C&&SPLIT_C.key===key&&SPLIT_C.src.every((x,i)=>x===src[i]))return SPLIT_C.v;
   const o={from:MC.from,to:MC.to,months:MC.months,cut,fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:MASTER,keep};o.base=ENGINE.closedStores(SUM[FY],ly,o);
-  const L=ENGINE.ltlStores(SUM[FY],ly,{...o,mode:'ltl'}),C=o.base.closed;
+  const [L,N]=['ltl','new'].map(mode=>ENGINE.ltlStores(SUM[FY],ly,{...o,mode,shareAll:true})),C=o.base.closed;
   // stock counts where the first table counts it: brands and parties that sold in the period
-  const sold=new Set(),line=new Set(),inP=(mi,dom)=>days?days.has(mi*32+(dom||1)):months?months.has(mi):mi>=from&&mi<=to;
-  for(const r of SUM[FY])if(inP(r[2],r[6])){const m=mp[r[1]];const b=m?(m[0]||'—'):ENGINE.UNMAPPED;sold.add(r[0]+'\t'+b);line.add(r[0]+'\t'+(r[5]||'')+(byB?'\t'+b+'\t'+(m?(m[1]||'—'):ENGINE.UNMAPPED):''));}
+  const sold=new Set(),inP=(mi,dom)=>days?days.has(mi*32+(dom||1)):months?months.has(mi):mi>=from&&mi<=to;
+  for(const r of SUM[FY])if(inP(r[2],r[6])){const m=mp[r[1]];const b=m?(m[0]||'—'):ENGINE.UNMAPPED;sold.add(r[0]+'\t'+b);}
   const cls=(p,l,b,d,m,mi)=>{if(mi==null&&!sold.has(p+'\t'+b))return null;const pk=p+'\t'+(l||''),k=byB?pk+'\t'+b+'\t'+d:pk;
-    return C.has(k)?'Closed':L.has(k)?(mi==null||mi>=(L.from.get(k)||0)?'LTL':'New'):mi!=null||line.has(k)?'New':SPLIT_NONE;};
+    return C.has(k)?'Closed':ENGINE.inSet(L,k,mi)?'LTL':ENGINE.inSet(N,k,mi)?'New':SPLIT_NONE;};
   const R=ENGINE.card(SUM[FY],MASTER,stkPos()?STOCK:null,{noBrand:true,dims:[()=>'All',cls],from,to,months,days,daysLY,margin:MGFN,cost:COST,keep}).root;
   const kids=(R.kids.get('All')||{kids:new Map()}).kids,ctx=t=>({hasLY:false,closed:false,ltl:t});
   const rows=SPLIT.map(t=>kids.get(t)||{name:t,qty:0,nsv:0,mrp:0,nsvM:0,stk:0,nr:0,nsvMg:0,nsvC:0,gp:0,gpNR:0,pos:0,pm:0,stores:[]});
@@ -2251,7 +2273,7 @@ function renderBrand(c){
   });
   h+=`<tr class="tot">${posTd(B,BRAND)}<td class="tree">${esc(BRAND)} Total</td>${nums(B)}</tr></tbody></table></div>`;
   }
-  h+=`<p class="note" style="margin-top:8px">${ST?(ST.deep?'Click a row with ▸ to open the '+esc(ST.T.slice(1).join(' › '))+' under it. ':'')+'View by · rows: tick fields in the order you want (first = main row).':'Click a party to see its departments.'} The grey date beside a party is its last sale date this year. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS. Stores: Overall = all POS; Closed = POS marked CLOSE in the Location Master (for that brand and department); a POS not in the master counts as Closed when it sold earlier (last year's YTD or earlier this FY) but has no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed. Stores are classed per brand and department: a POS that sold only another brand, or only another department of this brand, last year is New for that line, so every LTL line has last year's sale in the same brand and department. The Closed view shows their sale this year next to last year's.${c.ltl&&!stkPos()?' Stock is not shown in the '+c.ltl+' view.':''}${stkPos()?' Stock Qty = current stock (latest stock file) of the stores in each line'+(c.ltl?' ('+c.ltl+' stores only)':'')+'.':''}</p>`;
+  h+=`<p class="note" style="margin-top:8px">${ST?(ST.deep?'Click a row with ▸ to open the '+esc(ST.T.slice(1).join(' › '))+' under it. ':'')+'View by · rows: tick fields in the order you want (first = main row).':'Click a party to see its departments.'} The grey date beside a party is its last sale date this year. Active POS = stores (Party + Location) that sold ${esc(BRAND)} in the period. Sale / POS = NSV ÷ POS-months (each POS counted once for every month it sold): one month = MTD sale per POS, several months = average monthly sale per POS. Stores: Overall = all POS; Closed = POS marked CLOSE in the Location Master (for that brand and department); a POS not in the master counts as Closed when it sold earlier (last year's YTD or earlier this FY) but has no sale in the last 30 days up to the latest sale date; LTL = POS that also sold in last year's YTD (April to the same day) and are not closed; a POS that started selling partway through last year counts as LTL from the first full month after its first sale (first sale in Oct LY → compared from Nov, in both years); New = POS with no sale in last year's YTD (or not yet a full comparable month) and not closed, plus the months of an LTL POS before its first full month, so LTL + New + Closed = All. Stores are classed per brand and department: a POS that sold only another brand, or only another department of this brand, last year is New for that line, so every LTL line has last year's sale in the same brand and department. The Closed view shows their sale this year next to last year's.${c.ltl&&!stkPos()?' Stock is not shown in the '+c.ltl+' view.':''}${stkPos()?' Stock Qty = current stock (latest stock file) of the stores in each line'+(c.ltl?' ('+c.ltl+' stores only)':'')+'.':''}</p>`;
   if(!B.kids.size)h+=`<div class="state">No ${esc(BRAND)} sales for these filters.</div>`;
   h+=`</div>`+splitHtml(c);
   document.getElementById('view').innerHTML=h;notesDown();
@@ -2673,8 +2695,8 @@ function yoyHtml(c,path){
   // Stores filter (LTL / New / Closed): worked out for each year on its own, against the year before it, with the same rules
   // as the other tabs (LTL from the first full month after the first sale; Closed = no sale in the last 30 days of that year)
   const noPrev=modes.length?ys.filter(fy=>!SUM[ENGINE.prevFY(fy)]):[];ys=ys.filter(fy=>!noPrev.includes(fy));if(!ys.length)return'';
-  const onlyOf=fy=>{if(!modes.length)return null;const ly=SUM[ENGINE.prevFY(fy)],cf=fy===cutFY?ENGINE.cutOf(UPTO[fy]):{mi:11,dom:31},s=new Set();
-    modes.forEach(md=>ENGINE.ltlStores(SUM[fy],ly,{from,to,months,cut:cf,mode:md.toLowerCase(),fy,lastT:UPTO[fy],posStatus:posStat(fy),master:MASTER,keep:o.keep}).forEach(k=>s.add(k)));
+  const onlyOf=fy=>{if(!modes.length)return null;const ly=SUM[ENGINE.prevFY(fy)],cf=fy===cutFY?ENGINE.cutOf(UPTO[fy]):{mi:11,dom:31},
+    s=ENGINE.joinSets(modes.map(md=>ENGINE.ltlStores(SUM[fy],ly,{from,to,months,cut:cf,mode:md.toLowerCase(),fy,lastT:UPTO[fy],posStatus:posStat(fy),master:MASTER,keep:o.keep,shareAll:true})));
     s.byBrand=!!(MASTER&&MASTER.map);return s;};
   const WY=wkPicked();
   const leaf={};ys.forEach(fy=>{leaf[fy]=ENGINE.styles(SUM[fy],null,MASTER,{...o,...(WY?{days:wkDaySet(fy,WY)}:{}),only:onlyOf(fy),keyOf:(m,r)=>[dimDefs.map(d=>d[1](m,r)).join(SEP),'']});});
@@ -2928,7 +2950,7 @@ function weeklyHtml(c,path){
   if(SUM[ly]){
     const ST=[['LTL','LTL'],['New','New'],['Closed','Closed doors']],cutC=ENGINE.cutOf(UPTO[FY]),byB=!EBO&&!!(MASTER&&MASTER.map);
     const ck=[FY,BRAND,EBO,UPTO[FY],SUM[FY].length,SUM[ly].length,...['fParty','fBrand','fDept','fCat','fDisc'].map(id=>MS[id]?[...MS[id].sel].join('|'):'')].join('\u0002');
-    if(!WK_SETS||WK_SETS.k!==ck)WK_SETS={k:ck,v:ST.map(([md])=>{const s=ENGINE.ltlStores(EBO?eboRows(FY):SUM[FY],EBO?eboRows(ly):SUM[ly],{from:0,to:11,months:null,cut:cutC,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:byB?MASTER:null,keep:keepFn()});s.byBrand=byB;return s;})};
+    if(!WK_SETS||WK_SETS.k!==ck)WK_SETS={k:ck,v:ST.map(([md])=>{const s=ENGINE.ltlStores(EBO?eboRows(FY):SUM[FY],EBO?eboRows(ly):SUM[ly],{from:0,to:11,months:null,cut:cutC,mode:md.toLowerCase(),fy:FY,lastT:UPTO[FY],posStatus:posStat(FY),master:byB?MASTER:null,keep:keepFn(),shareAll:!EBO});s.byBrand=byB;return s;})};
     const T=EBO?msPicked('fStype'):null;let sets=T?WK_SETS.v.map(s=>{const n=new Set([...s].filter(k=>T.has(eboType(String(k).split('\t')[1]||''))));n.byBrand=s.byBrand;return n;}):WK_SETS.v;
     // EBO, Brand/Dept status picked: each door keeps only the brand + dept lines of that status
     if(EBO&&EBOX&&EBOX.lm){const LS=new Map();EBOX.stores.forEach(st=>LS.set(st.pk,st.lines.filter(EBOX.keepL).map(l=>l.lk)));
@@ -2941,7 +2963,7 @@ function weeklyHtml(c,path){
     h+=`<div class="card"><div class="card-h"><div><div class="card-t">${TT} | LTL, New and Closed door sale (NSV)</div></div></div>
     <div class="tw"><table class="rep dt"><thead><tr>${thd('NSV ₹ Lac')}</tr></thead><tbody>`;
     [...ST.map(([,n],i)=>[n,R[i]]),['Total',tot]].forEach(([n,r],gi)=>{SM.forEach(([kn,v,f,kind],j)=>{const V=k=>r[k]?v(r[k]):null;
-      h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${gi<ST.length?`<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">${esc(n)} (${fQ(doorCount(sets[gi]))}</a>/${NS[gi].length?`<a class="poslink nslink" href="javascript:void 0" onclick="showNoSale(${gi})" title="${NS[gi].length} ${esc(n)} door(s) with no sale in ${esc(L.cy.toLowerCase())}: click for the list">${fQ(NS[gi].length)}</a>`:'<span class="card-s">0</span>'}<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">) ›</a>`:esc(n)}</td>${cols.map(([k],i)=>`<td class="n">${i?f(V(k)):'<b>'+f(V(k))+'</b>'}</td>`).join('')}${G.map(([k])=>chg(kind,V('cy'),V(k))).join('')}</tr>`;});});
+      h+=`<tr${gi===ST.length?' class="tot"':''}><td class="lbl">${gi<ST.length?`<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">${esc(n)} (${fQ(doorCount(sets[gi],P.cy))}</a>/${NS[gi].length?`<a class="poslink nslink" href="javascript:void 0" onclick="showNoSale(${gi})" title="${NS[gi].length} ${esc(n)} door(s) with no sale in ${esc(L.cy.toLowerCase())}: click for the list">${fQ(NS[gi].length)}</a>`:'<span class="card-s">0</span>'}<a class="poslink" href="javascript:void 0" onclick="showDoors(${gi})" title="See the ${esc(n)} door-wise performance">) ›</a>`:esc(n)}</td>${cols.map(([k],i)=>`<td class="n">${i?f(V(k)):'<b>'+f(V(k))+'</b>'}</td>`).join('')}${G.map(([k])=>chg(kind,V('cy'),V(k))).join('')}</tr>`;});});
     h+=`</tbody></table></div></div>`;
     WKST={ST,R,tot,sets,NS};
   }
@@ -3080,31 +3102,35 @@ function dlEoss(){const X=EOSSX;if(!X)return;const aoa=[];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'EOSS '+String(X.dept).slice(0,20));
   XLSX.writeFile(wb,'BCL_EOSS_'+String(X.path).replace(/[^A-Za-z0-9]+/g,'_')+'_'+String(X.dept).replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+(X.wk?'_Week'+X.wk:'')+'_'+(X.isV?'Value':'Qty')+'.xlsx');}
 // stores in a class (Party + Location), whether the class is kept per brand + dept or per store
-function doorCount(s){const u=new Set();s.forEach(k=>{const p=String(k).split('\t');u.add(p[0]+'\t'+(p[1]||''));});return u.size;}
+// a line that is in the class for part of the year counts only in a period that touches those months
+function doorOn(s,p){const l=s.lim,d=s.door;if(!l&&!d)return()=>true;
+  const K=p&&wkCal(p.fy),mOf=i=>{let m=11;while(m>0&&K.mStart[m]>i)m--;return m;},a=K?mOf(p.a):0,b=K?mOf(p.b):11;
+  return k=>{const x=l&&l.get(k);return d?a<d.get(k):!x||(b>=x[0]&&a<x[1]);};}
+function doorCount(s,p){const u=new Set(),on=doorOn(s,p);s.forEach(k=>{if(!on(k))return;const p=String(k).split('\t');u.add(p[0]+'\t'+(p[1]||''));});return u.size;}
 // doors (Party + Location) of a store class with no sale in period p, within the class's brand + dept and the filters.
 // A door counts as selling if any bill line in the period sold a piece (qty above 0), even when a return on the same
 // days nets it to zero (an exchange): Sumit, 2026-12-16, store with a sale on 15 Dec must not show as no sale.
 function noSaleDoors(s,p){
-  const all=new Set();s.forEach(k=>{const q=String(k).split('\t');all.add(q[0]+'\t'+(q[1]||''));});
+  const all=new Set(),on=doorOn(s,p);s.forEach(k=>{if(!on(k))return;const q=String(k).split('\t');all.add(q[0]+'\t'+(q[1]||''));});
   const K=p&&wkCal(p.fy),S=p&&SUM[p.fy];if(!K||!S)return[];
   const mp=(MASTER&&MASTER.map)||{},keep=keepFn(),U=ENGINE.UNMAPPED,sold=new Set();
   for(const r of S){if(!(r[3]>0))continue;const pk=r[0]+'\t'+(r[5]||'');if(!all.has(pk)||sold.has(pk))continue;
     const i=K.mStart[r[2]]+(r[6]||1)-1;if(i<p.a||i>p.b)continue;
     const m=mp[r[1]],bb=m?(m[0]||'—'):U,d=m?(m[1]||'—'):U;
-    if(!s.has(s.byBrand?pk+'\t'+bb+'\t'+d:pk)||(keep&&!keep(r[0],bb,d,m)))continue;sold.add(pk);}
+    if(!ENGINE.inSet(s,s.byBrand?pk+'\t'+bb+'\t'+d:pk,r[2])||(keep&&!keep(r[0],bb,d,m)))continue;sold.add(pk);}
   return[...all].filter(d=>!sold.has(d));
 }
 // last day each door sold (qty above 0) in this FY or LY, and its stock today, both within the class's brand + dept and the filters
 function doorInfo(s,doors){
   const mp=(MASTER&&MASTER.map)||{},keep=keepFn(),U=UNM(),out=new Map();doors.forEach(d=>out.set(d,{last:null,stk:0}));
   const bd=ean=>{const m=mp[ean];return[m,m?(m[0]||'—'):U,m?(m[1]||'—'):U];};
-  const inS=(pk,b,d)=>s.has(s.byBrand?pk+'\t'+b+'\t'+d:pk);
+  const inS=(pk,b,d,mi)=>ENGINE.inSet(s,s.byBrand?pk+'\t'+b+'\t'+d:pk,mi);
   [lyFY(),FY].forEach(fy=>{const K=wkCal(fy),S=SUM[fy];if(!K||!S)return;
     for(const r of S){if(!(r[3]>0))continue;const pk=r[0]+'\t'+(r[5]||''),o=out.get(pk);if(!o)continue;
-      const [m,b,d]=bd(r[1]);if(!inS(pk,b,d)||(keep&&!keep(r[0],b,d,m)))continue;
+      const [m,b,d]=bd(r[1]);if(!inS(pk,b,d,r[2])||(keep&&!keep(r[0],b,d,m)))continue;
       const t=K.date(K.mStart[r[2]]+(r[6]||1)-1).getTime();if(o.last==null||t>o.last)o.last=t;}});
   if(stkPos())out.forEach((o,pk)=>{const e=STOCK.byPos[pk];if(!e)return;const party=pk.slice(0,pk.indexOf('\t'));
-    for(const ean in e){const [m,b,d]=bd(ean);if(!inS(pk,b,d)||(keep&&!keep(party,b,d,m)))continue;o.stk+=e[ean];}});
+    for(const ean in e){const [m,b,d]=bd(ean);if(!inS(pk,b,d,null)||(keep&&!keep(party,b,d,m)))continue;o.stk+=e[ean];}});
   return out;
 }
 const UNM=()=>ENGINE.UNMAPPED;
@@ -3192,7 +3218,7 @@ function dlWeekly(){
   const wb=XLSX.utils.book_new(),tt=X.TT.replace(/[^A-Za-z0-9 -]+/g,'').slice(0,22);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),tt+' summary');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(bd.length?bd:[{Brand:'No sale'}]),'Brand & Dept');
-  if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>{const V=k=>r[k]?r[k].nsv:null,gi=WKST.ST.findIndex(x=>x[1]===n),o={Stores:n,Doors:gi>=0?doorCount(WKST.sets[gi]):'','No-sale doors':gi>=0?WKST.NS[gi].length:'',KPI:'NSV ₹ Lac'};
+  if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>{const V=k=>r[k]?r[k].nsv:null,gi=WKST.ST.findIndex(x=>x[1]===n),o={Stores:n,Doors:gi>=0?doorCount(WKST.sets[gi],WKX.P.cy):'','No-sale doors':gi>=0?WKST.NS[gi].length:'',KPI:'NSV ₹ Lac'};
     cols.forEach(([k,cn])=>{o[cn]=V(k)==null?'':r1(V(k));});G.forEach(([k,gn])=>{const a=V('cy'),b=V(k);o[gn+' %']=a==null||b==null||!(b>0)?'':pc(a/b-1);});st.push(o);});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(st),'LTL New Closed');}
   XLSX.writeFile(wb,'BCL_'+{wtd:'Weekly',mtd:'MTD',ytd:'YTD'}[X.m]+'_Review_'+X.path.replace(/[^A-Za-z0-9]+/g,'_')+(X.ltl?'_'+X.ltl.replace(/[^A-Za-z0-9]+/g,'_'):'')+'_FY'+FY+'_'+X.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
