@@ -905,6 +905,7 @@ const ENGINE=(function(){
       const m=mp[r[1]],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
       if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
       const pk=r[0]+'\t'+(r[5]||'');if(only&&!only.has(only.byBrand?pk+'\t'+brand+'\t'+dept:pk))continue;
+      if(opt.ltlFrom&&mi<(opt.ltlFrom.get(only&&only.byBrand?pk+'\t'+brand+'\t'+dept:pk)||0))continue;   // LTL: only months from the store's LTL start, both years
       const kn=opt.keyOf?opt.keyOf(m,r):[(m&&m[3])||(m?'(no style code)':UNMAPPED),(m&&m[4])||''],code=kn[0];let x=S.get(code);
       if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set(),sea:new Map()};S.set(code,x);}
       if(isLY){x.ly+=r[4];x.lyQ+=r[3];continue;}
@@ -982,7 +983,7 @@ const hashGet=k=>{try{const m=location.hash.match(new RegExp('[#&]'+k+'=([^&]*)'
 const EBO_PARTY='EBO';
 let EBO=hashGet('ebo')!=null;
 let BRAND=(()=>{const b=hashGet('brand');return b&&b!=='all'&&!EBO?b:'';})(),HOME=hashGet('brand')==null&&!EBO,BRANDS=[];
-const VIEWS=[['sum','Summary'],['pos','POS performance'],['cat','Category'],['yoy','Year on year'],['style','Style'],['zone','Zone'],['mg','Margin master'],['wk','Weekly review'],['eoss','EOSS']].filter(([v])=>v!=='mg'||OWNER);   // Margin master: only Sumit's login (Sumit, 2026-12-25)
+const VIEWS=[['sum','Summary'],['pos','Performance'],['cat','Category'],['yoy','Year on year'],['style','Style'],['zone','Zone'],['mg','Margin master'],['wk','Weekly review'],['eoss','EOSS']].filter(([v])=>v!=='mg'||OWNER);   // Margin master: only Sumit's login (Sumit, 2026-12-25)
 const EBO_VIEWS=[['ebos','Store performance'],['cat','Category performance'],['style','Style performance'],['wk','Weekly review'],['eoss','EOSS']];   // Sumit, 2026-12-20
 const homeView=()=>EBO?'ebos':'sum';
 let VIEW=(()=>{const v=hashGet('v');return (EBO?EBO_VIEWS:VIEWS).some(x=>x[0]===v)?v:homeView();})();
@@ -1823,7 +1824,40 @@ function render(){
   document.getElementById('view').innerHTML=h;notesDown();
 }
 
-/* ── POS PERFORMANCE: how many POS grew or fell vs LY (same days), and what each group sold ── */
+/* ── PERFORMANCE (Sumit, 2026-12-25; the tab was "POS performance"): like-to-like by channel (the party), click one for its
+   departments: Qty and NSV this year next to last year, this year's ASP, Disc%, GP and GP%. The POS performance table stays as the second table under it. */
+let PERF=null;
+function perfTog(on){TGL=new Set([...TGL].filter(k=>!k.startsWith('perf\t')));if(on&&PERF)PERF.P.forEach(x=>TGL.add('perf\t'+x.code));render();}
+function perfHtml(c,path){
+  PERF=null;
+  const {from,to,months,days,daysLY}=monthSel(),hasLY=c.hasLY;
+  const o={from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY,ltlFrom:ONLY&&baseModes().includes('LTL')?ONLY.from:null,...gpOpt()};
+  const run=keyOf=>ENGINE.styles(SUM[FY],hasLY?SUM[lyFY()]:null,MASTER,{...o,keyOf}).filter(x=>x.qty||x.nsv||x.ly||x.lyQ);
+  const dept=m=>m?(m[1]||'—'):ENGINE.UNMAPPED;
+  const P=run((m,r)=>[r[0],r[0]]),D=run((m,r)=>[r[0]+'\t'+dept(m),dept(m)]);if(!P.length)return'';
+  const kids=new Map();D.forEach(x=>{const k=x.code.slice(0,x.code.indexOf('\t'));if(!kids.has(k))kids.set(k,[]);kids.get(k).push(x);});
+  const T={name:'Total'};['qty','lyQ','nsv','ly','mrp','nsvM','gp','gpNR'].forEach(k=>{T[k]=P.reduce((a,x)=>a+(x[k]||0),0);});
+  PERF={P,kids,T,path,hasLY,ltl:c.ltl};
+  const cells=x=>`<td class="${x.qty<0?'neg':''}">${fQ(x.qty)}</td><td>${hasLY?fQ(x.lyQ):'–'}</td><td>${fL(x.nsv)}</td><td>${hasLY?fL(x.ly):'–'}</td><td>${fR(ENGINE.asp(x))}</td><td>${fP(ENGINE.disc(x))}</td>${gp2(x.gp,x.gpNR)}`;
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+    <div class="card-s">Click a channel for its departments · NSV and GP in ₹ Lakhs · TY = this year, LY = last year on the same months and days · ASP = NSV ÷ Qty (₹ per piece), Disc% = 1 − NSV ÷ MRP value, GP = Net Realisation − purchase cost, GP% = GP ÷ Net Realisation, all of this year · the grey date beside a channel is its last sale date this year</div>${rangeLine(c)}</div>
+    <div><button class="btn btn-sm" onclick="dlPerf()">⬇ Excel</button></div></div>
+    <div class="note" style="margin:0 0 8px"><a href="#" onclick="perfTog(true);return false">Expand all</a> · <a href="#" onclick="perfTog(false);return false">Collapse all</a></div>
+    <div class="tw"><table class="rep nopos" id="perfTbl"><thead><tr><th class="tree">Channel / Dept</th><th>Qty TY</th><th>Qty LY</th><th>NSV TY</th><th>NSV LY</th><th>ASP</th><th>Disc%</th>${GP2_TH()}</tr></thead><tbody>`;
+  P.forEach(x=>{const k='perf\t'+x.code,op=TGL.has(k);
+    h+=`<tr class="lb l0" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td class="tree"><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)}${partyLast(x.name)}</td>${cells(x)}</tr>`;
+    if(op)(kids.get(x.code)||[]).forEach(d=>{h+=`<tr class="lp l1"><td class="tree">${esc(d.name)}</td>${cells(d)}</tr>`;});});
+  return h+`<tr class="tot"><td class="tree">Total</td>${cells(T)}</tr></tbody></table></div></div>`;
+}
+function dlPerf(){
+  if(!PERF)return;const {P,kids,T,path,hasLY,ltl}=PERF,out=[];
+  const line=(ch,d,x)=>out.push({Channel:ch,Dept:d,'Qty TY':Math.round(x.qty),'Qty LY':hasLY?Math.round(x.lyQ):'','NSV TY (₹L)':+x.nsv.toFixed(3),'NSV LY (₹L)':hasLY?+x.ly.toFixed(3):'',
+    'ASP (₹)':ENGINE.asp(x)==null?'':Math.round(ENGINE.asp(x)),'Disc%':ENGINE.disc(x)==null?'':+(ENGINE.disc(x)*100).toFixed(1),...gpXl(x.gp,x.gpNR)});
+  P.forEach(x=>{line(x.name,'',x);(kids.get(x.code)||[]).forEach(d=>line(x.name,d.name,d));});line('Total','',T);
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Performance');
+  XLSX.writeFile(wb,'BCL_Performance_'+(ltl?ltl+'_':'')+path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+/* ── POS PERFORMANCE (second table of the Performance tab): how many POS grew or fell vs LY (same days), and what each group sold ── */
 function posPerfHtml(c,N,path){
   if(!c.hasLY||c.closed||!N.stores)return'';
   const G=[
@@ -1842,7 +1876,7 @@ function posPerfHtml(c,N,path){
     return`<tr class="${cls}"><td class="pos">${gp.pos?`<a class="poslink" href="javascript:void 0" onclick="showStores(${id})" title="See these ${gp.pos} stores">${fQ(gp.pos)}</a>`:'–'}</td><td class="tree">${t}</td>
       <td>${totPos?Math.round(gp.pos/totPos*100)+'%':'–'}</td><td>${fL(gp.v)}</td><td>${fL(gp.l)}</td><td class="${gCls(g)}">${gp.l>0?fG(g):(gp.v>0?'new':'–')}</td>
       <td>${totV>0?Math.round(gp.v/totV*100)+'%':'–'}</td><td>${gp.mo?fL2(gp.v/gp.mo):'–'}</td>${hasS?`<td>${fQ(gp.sq)}</td><td>${gp.pos?fQ(gp.sq/gp.pos):'–'}</td>`:''}${gp2(gp.gp,gp.nr)}</tr>`;};
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">POS performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+  let h=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">POS performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">How many POS grew or fell vs last year (same months and days), and what each group sold. NSV in ₹ Lakhs. Click a POS number for the store list.</div>${rangeLine(c)}</div></div>
     <div class="tw"><table class="rep"><thead><tr><th>POS</th><th class="lbl">Group</th><th>% of POS</th><th>NSV</th><th>LY NSV</th><th>GOLY</th><th>% of NSV</th><th>Sale / POS (₹L/month)</th>${hasS?'<th title="Current stock (latest stock file) in these stores">Stock Qty.</th><th title="Stock Qty ÷ number of POS">Stock / POS</th>':''}${GP2_TH()}</tr></thead><tbody>`;
   h+=line('lb','<b>In growth</b>',growth,'Growth');
@@ -2048,7 +2082,7 @@ function catHtml(c,path){
   if(ids.length>1)h+=`<div class="note" style="margin:0 0 8px"><a href="#" onclick="catAll(true);return false">Expand all</a> · <a href="#" onclick="catAll(false);return false">Collapse all</a></div>`;
   h+=`<div class="tw"><table class="rep"><thead><tr><th>Active POS</th><th class="lbl">${esc(head)}</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th><th>GOLY</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${GP2_TH()}</tr></thead><tbody>`;
   const walk=(a,d)=>byMonth(a,d).forEach(x=>{const has=d+1<ids.length&&(kids[d+1].get(x.code)||[]).length>0,k='cat\t'+ids.join('|')+'\t'+x.code,op=has&&TGL.has(k);
-    h+=row(x,(has?`<span class="xp">${op?'▾':'▸'}</span>`:'')+esc(x.name)+(ids[d]==='party'?partyLast(x.name):''),['lb','lp','ld'][Math.min(d,2)],has?k:null,d);
+    h+=row(x,(has?`<span class="xp">${op?'▾':'▸'}</span>`:'')+esc(x.name)+(ids[d]==='party'?partyLast(x.name):''),['lb','lp','ld'][Math.min(d,2)]+' l'+d,has?k:null,d);   // lN: a heading sort keeps opened rows under their parent
     if(op)walk(kids[d+1].get(x.code),d+1);});
   walk(shown,0);
   if(ids.length>1)(function all(a,d){a.forEach(x=>{const ch=kids[d+1]&&kids[d+1].get(x.code);if(ch&&ch.length){const k='cat\t'+ids.join('|')+'\t'+x.code;keys.add(k);if(d+2<ids.length)all(ch,d+1);}});})(shown,0);
@@ -2266,9 +2300,9 @@ function renderView(c){
   if(VIEW==='ebos')h=eboStoreHtml(c);
   else if((VIEW==='cat'||VIEW==='style')&&EBO&&!EBOX)h=eboWait();
   else if(VIEW==='pos'){
-    h=posPerfHtml(c,N,path);
-    if(!h)h=c.hasLY&&!c.closed?msg('No stores for these filters','Nothing sold in '+esc(path)+' for these filters.'):c.closed?msg('Not available for Closed stores','POS performance compares this year with last year, and closed stores have no current sale. Pick Overall, LTL or New in Stores.')
-      :lyWait?msg('Loading last year…','POS performance needs FY '+esc(ly)+' for the comparison.'):msg('No last-year data','POS performance needs the FY '+esc(ly)+' file for the comparison.');
+    // like-to-like needs last year's file; without one the table shows this year only
+    h=lyWait?msg('Loading last year…','Performance needs FY '+esc(ly)+' for the comparison.')
+      :(p=>p?p+posPerfHtml(c,N,path):'')(perfHtml(c,path))||msg('No stores for these filters','Nothing sold in '+esc(path)+' for these filters.');
   }
   else if(VIEW==='cat')h=catHtml(c,path)||msg('No category data','The Item Master has no Category column, or nothing sold for these filters.');
   else if(VIEW==='style')h=styleHtml(c,path)||msg('No style data','The Item Master has no Style column, or nothing sold for these filters.');
