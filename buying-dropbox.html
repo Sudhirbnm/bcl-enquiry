@@ -113,7 +113,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
 .tbl-head{padding:14px 16px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between}
 .tbl-head h3{font-size:13px;font-weight:600}
 .data-tbl{width:100%;border-collapse:collapse;font-size:12px}
-.data-tbl th{background:var(--s2);color:var(--t2);font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:9px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--bd)}
+.data-tbl th{background:var(--s2);color:var(--t2);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:9px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--bd)}
 .data-tbl td{padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.07);white-space:nowrap;vertical-align:middle}
 .data-tbl tr:hover td{background:rgba(0,0,0,.03)}
 .data-tbl tr.highlighted td{background:rgba(79,142,247,.08);box-shadow:inset 3px 0 0 var(--blue)}
@@ -175,6 +175,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
 .subrow td:first-child{padding-left:26px!important}
 </style>
 <link rel="stylesheet" href="hud-theme.css">
+<link rel="stylesheet" href="report-look.css">
 </head>
 <body>
 
@@ -770,9 +771,9 @@ function mkChart(id,config){
 }
 
 const chartDefaults={
-  color:'#86868b',
-  plugins:{legend:{labels:{color:'#86868b',font:{size:11}}},tooltip:{backgroundColor:'rgba(29,29,31,.92)',titleColor:'#fff',bodyColor:'#e5e5ea',borderColor:'rgba(0,0,0,0)',borderWidth:1}},
-  scales:{x:{ticks:{color:'#86868b',font:{size:10}},grid:{color:'rgba(0,0,0,.06)'}},y:{ticks:{color:'#86868b',font:{size:10}},grid:{color:'rgba(0,0,0,.06)'}}}
+  color:'#3f3f44',
+  plugins:{legend:{labels:{color:'#3f3f44',font:{size:11}}},tooltip:{backgroundColor:'rgba(29,29,31,.92)',titleColor:'#fff',bodyColor:'#e5e5ea',borderColor:'rgba(0,0,0,0)',borderWidth:1}},
+  scales:{x:{ticks:{color:'#3f3f44',font:{size:10}},grid:{color:'rgba(0,0,0,.2)'}},y:{ticks:{color:'#3f3f44',font:{size:10}},grid:{color:'rgba(0,0,0,.2)'}}}
 };
 
 // ── PAGE ROUTING ──
@@ -826,7 +827,7 @@ function renderFullData(d){
     const start=page*PAGE,end=Math.min(start+PAGE,total);
     const rows=filteredData.slice(start,end);
     const thead='<tr>'+cols.map(c=>`<th style="background:var(--s2);padding:7px 10px;font-size:10px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.04em;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap;position:sticky;top:0">${c}</th>`).join('')+'</tr>';
-    const tbody=rows.map(r=>'<tr>'+cols.map(c=>`<td style="padding:5px 10px;font-size:11px;color:var(--t2);border-bottom:1px solid rgba(0,0,0,.07);white-space:nowrap">${r[c]!==undefined&&r[c]!==''?r[c]:'—'}</td>`).join('')+'</tr>').join('');
+    const tbody=rows.map((r,i)=>`<tr style="background:${i%2?'var(--row)':'#fff'}">`+cols.map(c=>`<td style="padding:5px 10px;font-size:11px;color:var(--t2);border-bottom:1px solid rgba(0,0,0,.07);white-space:nowrap">${r[c]!==undefined&&r[c]!==''?r[c]:'—'}</td>`).join('')+'</tr>').join('');
     const nav=total>PAGE?`<div style="display:flex;align-items:center;gap:10px;padding:10px 0;font-size:12px;color:var(--t2)">
       <button onclick="window._fdPage=Math.max(0,window._fdPage-1);renderPage('fulldata')" style="background:var(--s2);border:1px solid var(--bd);color:var(--t2);border-radius:5px;padding:5px 10px;cursor:pointer;font-family:var(--font)">← Prev</button>
       <span>Showing ${start+1}–${end} of ${total.toLocaleString()} records</span>
@@ -925,12 +926,12 @@ function renderSummary(d){
   // FY Trend chart
   setTimeout(()=>{
     mkChart('ch-fyTrend',{type:'bar',data:{labels:fys,datasets:[
-      {label:'Buying Value (₹)',data:fyVals,backgroundColor:fys.map((_,i)=>FY_COLORS[i%FY_COLORS.length]+'cc'),borderColor:fys.map((_,i)=>FY_COLORS[i%FY_COLORS.length]),borderWidth:2,borderRadius:5},
-      {label:'Qty (Units)',data:fyQtys,type:'line',yAxisID:'y2',borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,.1)',tension:.4,pointRadius:4}
+      {label:'Buying Value (₹)',data:fyVals,backgroundColor:fys.map((_,i)=>FY_COLORS[i%FY_COLORS.length]),borderColor:fys.map((_,i)=>FY_COLORS[i%FY_COLORS.length]),borderWidth:2,borderRadius:5},
+      {label:'Qty (Units)',data:fyQtys,type:'line',yAxisID:'y2',order:-1,borderColor:'#3a3a3c',backgroundColor:'#3a3a3c',tension:.4,pointRadius:4}
     ]},options:{...JSON.parse(JSON.stringify(chartDefaults)),responsive:true,maintainAspectRatio:false,scales:{
-      x:{ticks:{color:'#86868b'},grid:{color:'rgba(0,0,0,.06)'}},
-      y:{suggestedMax:Math.max(0,...fyVals)*1.25,ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}},
-      y2:{position:'right',suggestedMax:Math.max(0,...fyQtys)*1.25,ticks:{color:'#f59e0b',callback:v=>fmtK(v)},grid:{drawOnChartArea:false}}
+      x:{ticks:{color:'#3f3f44'},grid:{color:'rgba(0,0,0,.2)'}},
+      y:{suggestedMax:Math.max(0,...fyVals)*1.25,ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}},
+      y2:{position:'right',suggestedMax:Math.max(0,...fyQtys)*1.25,ticks:{color:'#3a3a3c',callback:v=>fmtK(v)},grid:{drawOnChartArea:false}}
     }},plugins:[{id:'barLabels',afterDatasetsDraw(c){
       const ctx=c.ctx,meta=c.getDatasetMeta(0);if(meta.hidden)return;
       const small=c.width<480;
@@ -939,7 +940,7 @@ function renderSummary(d){
         const v=fyVals[i],g=fyGr[i];let y=bar.y-4;
         if(g!==null&&g!==undefined&&isFinite(g)){
           ctx.font='700 '+(small?10:11)+'px -apple-system,Segoe UI,sans-serif';
-          ctx.fillStyle=g>=0?'#16a34a':'#dc2626';
+          ctx.fillStyle=g>=0?'#0b5a22':'#a8000f';
           ctx.strokeText((g>=0?'▲ +':'▼ ')+g.toFixed(1)+'%',bar.x,y);ctx.fillText((g>=0?'▲ +':'▼ ')+g.toFixed(1)+'%',bar.x,y);y-=small?13:15;
         }
         ctx.font='700 '+(small?10:12)+'px -apple-system,Segoe UI,sans-serif';
@@ -952,12 +953,12 @@ function renderSummary(d){
     // Brand Mix
     const brandG=groupBy(filteredData,COLS.BRAND);
     const bLabels=Object.keys(brandG).sort((a,b)=>sumBy(brandG[b],COLS.NET)-sumBy(brandG[a],COLS.NET)).slice(0,8);
-    mkChart('ch-brandMix',{type:'doughnut',data:{labels:bLabels,datasets:[{data:bLabels.map(b=>sumBy(brandG[b],COLS.NET)),backgroundColor:bLabels.map(b=>getBrandColor(b)+'cc'),borderColor:bLabels.map(b=>getBrandColor(b)),borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#86868b',font:{size:10}}},tooltip:{callbacks:{label:ctx=>ctx.label+': '+fmtCr(ctx.raw)}}}}});
+    mkChart('ch-brandMix',{type:'doughnut',data:{labels:bLabels,datasets:[{data:bLabels.map(b=>sumBy(brandG[b],COLS.NET)),backgroundColor:bLabels.map(b=>getBrandColor(b)),borderColor:bLabels.map(b=>getBrandColor(b)),borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#3f3f44',font:{size:10}}},tooltip:{callbacks:{label:ctx=>ctx.label+': '+fmtCr(ctx.raw)}}}}});
 
     // Category Mix
     const catG=groupBy(filteredData,COLS.CAT);
     const cLabels=Object.keys(catG).sort((a,b)=>sumBy(catG[b],COLS.NET)-sumBy(catG[a],COLS.NET));
-    mkChart('ch-catMix',{type:'doughnut',data:{labels:cLabels,datasets:[{data:cLabels.map(c=>sumBy(catG[c],COLS.NET)),backgroundColor:cLabels.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]+'cc'),borderColor:cLabels.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]),borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#86868b',font:{size:10}}},tooltip:{callbacks:{label:ctx=>ctx.label+': '+fmtCr(ctx.raw)}}}}});
+    mkChart('ch-catMix',{type:'doughnut',data:{labels:cLabels,datasets:[{data:cLabels.map(c=>sumBy(catG[c],COLS.NET)),backgroundColor:cLabels.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]),borderColor:cLabels.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]),borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#3f3f44',font:{size:10}}},tooltip:{callbacks:{label:ctx=>ctx.label+': '+fmtCr(ctx.raw)}}}}});
 
     // Monthly
     const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -967,7 +968,7 @@ function renderSummary(d){
     // Top vendors
     const vG=groupBy(filteredData,COLS.VENDOR);
     const vTop=Object.keys(vG).sort((a,b)=>sumBy(vG[b],COLS.NET)-sumBy(vG[a],COLS.NET)).slice(0,5);
-    mkChart('ch-topVendors',{type:'bar',data:{labels:vTop,datasets:[{label:'Net Value',data:vTop.map(v=>sumBy(vG[v],COLS.NET)),backgroundColor:vTop.map((_,i)=>FY_COLORS[i%FY_COLORS.length]+'cc'),borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,...chartDefaults,scales:{x:{ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}},y:{ticks:{color:'#86868b'},grid:{display:false}}}}});
+    mkChart('ch-topVendors',{type:'bar',data:{labels:vTop,datasets:[{label:'Net Value',data:vTop.map(v=>sumBy(vG[v],COLS.NET)),backgroundColor:vTop.map((_,i)=>FY_COLORS[i%FY_COLORS.length]),borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,...chartDefaults,scales:{x:{ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}},y:{ticks:{color:'#3f3f44'},grid:{display:false}}}}});
   },50);
 }
 
@@ -1012,7 +1013,7 @@ function calcRows(data, groupKey, fys, sortByTotal){
 function golyPct(curr,prev){if(!prev||prev===0)return null;return((curr-prev)/prev*100);}
 function golyStr(pct){
   if(pct===null)return'';
-  const c=pct>=0?'#22c55e':'#ef4444';
+  const c=pct>=0?'#0b5a22':'#a8000f';
   return`<span style="font-size:9px;font-weight:600;color:${c}">${pct>=0?'+':''}${pct.toFixed(0)}%</span>`;
 }
 function fmtCost(v){return v>0?'₹'+Math.round(v).toLocaleString('en-IN'):'—';}
@@ -1041,11 +1042,11 @@ function buildUnifiedTable(rows, fys, labelKey, labelFn, clickFn, title, subtitl
 
   const nFy=fys.length+1; // FY cols + Total
 
-  const th=(t,align='right',extra='')=>`<th style="background:var(--s3);color:var(--t2);font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${align};border:1px solid var(--bd);white-space:nowrap;${extra}">${t}</th>`;
+  const th=(t,align='right',extra='')=>`<th style="background:var(--s3);color:var(--t2);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${align};border:1px solid var(--bd);white-space:nowrap;${extra}">${t}</th>`;
   const td=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
   const tdL=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:left;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
-  const tdGT=(t,extra='')=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--s3);${extra}">${t}</td>`;
-  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--s3)">${t}</td>`;
+  const tdGT=(t,extra='')=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--sum);${extra}">${t}</td>`;
+  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
   const sep=`<td style="padding:0;border:none;width:5px;background:var(--bg)"></td>`;
   const thSep=(c)=>`<th style="padding:0;border:none;width:5px;background:${c}"></th>`;
 
@@ -1055,14 +1056,14 @@ function buildUnifiedTable(rows, fys, labelKey, labelFn, clickFn, title, subtitl
     const v=val>0?fmtCr(val):'—';
     return`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${bold?'font-weight:700;color:var(--text)':''}">
       <div>${v}</div>
-      ${pct!==null?`<div style="font-size:9px;font-weight:600;color:${pct>=0?'#22c55e':'#ef4444'};margin-top:1px">${pct>=0?'+':''}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px;color:var(--t3)"> </div>'}
+      ${pct!==null?`<div style="font-size:10.5px;font-weight:600;color:${pct>=0?'#0b5a22':'#a8000f'};margin-top:1px">${pct>=0?'▲ +':'▼ '}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px;color:var(--t3)"> </div>'}
     </td>`;
   }
   function buyCellGT(val, prevVal){
     const pct=prevVal>0?golyPct(val,prevVal):null;
     return`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--s3)">
       <div>${val>0?fmtCr(val):'—'}</div>
-      ${pct!==null?`<div style="font-size:9px;font-weight:600;color:${pct>=0?'#22c55e':'#ef4444'}">${pct>=0?'+':''}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px"> </div>'}
+      ${pct!==null?`<div style="font-size:10.5px;font-weight:600;color:${pct>=0?'#0b5a22':'#a8000f'}">${pct>=0?'▲ +':'▼ '}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px"> </div>'}
     </td>`;
   }
 
@@ -1087,10 +1088,10 @@ function buildUnifiedTable(rows, fys, labelKey, labelFn, clickFn, title, subtitl
 
   // Data rows
   const dataRows=rows.map((r,ri)=>{
-    const rowBg=ri%2===0?'':'background:rgba(0,0,0,.018)';
+    const rowBg=ri%2===0?'':'background:var(--row)';
     const clickAttr=clickFn?`onclick="${clickFn}('${r.key.replace(/'/g,"\\'")}',event)"`:'' ;
     return`<tr ${clickAttr} style="cursor:${clickFn?'pointer':'default'};${rowBg}"
-      onmouseover="this.style.background='rgba(79,142,247,.07)'" onmouseout="this.style.background='${ri%2===0?'':'rgba(0,0,0,.018)'}' ">
+      onmouseover="this.style.background='var(--hov)'" onmouseout="this.style.background='${ri%2===0?'':'var(--row)'}' ">
       ${tdL(labelFn(r.key))}
       ${r.grossVals.map((v,i)=>buyCell(v,r.grossVals[i-1]||0)).join('')}
       ${buyCell(r.totalGross,0,true)}
@@ -1143,7 +1144,7 @@ function renderBrand(d){
       rows,fys,'Brand',
       k=>`<span style="display:flex;align-items:center;gap:6px">
         <span style="width:7px;height:7px;border-radius:50%;background:${getBrandColor(k)};flex-shrink:0;display:inline-block"></span>
-        <span style="color:${getBrandColor(k)};font-weight:700">${k}</span>
+        <span style="color:var(--text);font-weight:700">${k}</span>
       </span>`,
       'drillBrand',
       'Brand-wise Buying Summary',
@@ -1165,8 +1166,8 @@ function drillBrand(brand,evt){
   sec.style.display='block';
   document.getElementById('vendorDrillSection').style.display='none';
   sec.innerHTML=`
-    <div style="background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
-      <span style="color:${getBrandColor(brand)};font-weight:700">▼ ${brand}</span> — Category breakdown
+    <div style="background:rgba(59,130,246,.16);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
+      <span style="color:var(--text);font-weight:700">▼ ${brand}</span> — Category breakdown
     </div>
     ${buildUnifiedTable(
       rows,fys,'Category',
@@ -1188,8 +1189,8 @@ function drillCat(brand,cat){
   const sec=document.getElementById('vendorDrillSection');
   sec.style.display='block';
   sec.innerHTML=`
-    <div style="background:rgba(124,58,237,.06);border:1px solid rgba(124,58,237,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
-      <span style="color:${getBrandColor(brand)};font-weight:700">${brand}</span>
+    <div style="background:rgba(124,58,237,.16);border:1px solid rgba(124,58,237,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
+      <span style="color:var(--text);font-weight:700">${brand}</span>
       <span style="color:var(--t3);margin:0 6px">›</span>
       <span style="color:var(--blue2);font-weight:600">${cat}</span> — Vendor breakdown
     </div>
@@ -1246,11 +1247,11 @@ function buildVendorTable(rows, fys, groupKey, labelKey, labelFn, clickFn, title
   const gtTotalFactor=gtGross>0?gtTotalMRPCr/gtGross:0;
   const gtTotalGross=gtGross;
 
-  const th=(t,al='right',extra='')=>`<th style="background:var(--s3);color:var(--t2);font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${al};border:1px solid var(--bd);white-space:nowrap;${extra}">${t}</th>`;
+  const th=(t,al='right',extra='')=>`<th style="background:var(--s3);color:var(--t2);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${al};border:1px solid var(--bd);white-space:nowrap;${extra}">${t}</th>`;
   const td=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
   const tdL=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:left;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
-  const tdGT=(t,extra='')=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--s3);${extra}">${t}</td>`;
-  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--s3)">${t}</td>`;
+  const tdGT=(t,extra='')=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--sum);${extra}">${t}</td>`;
+  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
   const sep=`<td style="padding:0;border:none;width:5px;background:var(--bg)"></td>`;
   const thSep=`<th style="padding:0;border:none;width:5px;background:var(--bg)"></th>`;
 
@@ -1258,14 +1259,14 @@ function buildVendorTable(rows, fys, groupKey, labelKey, labelFn, clickFn, title
     const pct=prevVal>0?golyPct(val,prevVal):null;
     return`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${bold?'font-weight:700':''}">
       <div>${val>0?fmtCr(val):'—'}</div>
-      ${pct!==null?`<div style="font-size:9px;font-weight:600;color:${pct>=0?'#22c55e':'#ef4444'}">${pct>=0?'+':''}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px"> </div>'}
+      ${pct!==null?`<div style="font-size:10.5px;font-weight:600;color:${pct>=0?'#0b5a22':'#a8000f'}">${pct>=0?'▲ +':'▼ '}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px"> </div>'}
     </td>`;
   }
   function buyCellGT(val,prevVal){
     const pct=prevVal>0?golyPct(val,prevVal):null;
     return`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--s3)">
       <div>${val>0?fmtCr(val):'—'}</div>
-      ${pct!==null?`<div style="font-size:9px;font-weight:600;color:${pct>=0?'#22c55e':'#ef4444'}">${pct>=0?'+':''}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px"> </div>'}
+      ${pct!==null?`<div style="font-size:10.5px;font-weight:600;color:${pct>=0?'#0b5a22':'#a8000f'}">${pct>=0?'▲ +':'▼ '}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px"> </div>'}
     </td>`;
   }
 
@@ -1285,10 +1286,10 @@ function buildVendorTable(rows, fys, groupKey, labelKey, labelFn, clickFn, title
   headerRow2+=`</tr>`;
 
   const dataRows=rows.map((r,ri)=>{
-    const rowBg=ri%2===0?'':'background:rgba(0,0,0,.018)';
+    const rowBg=ri%2===0?'':'background:var(--row)';
     const clickAttr=clickFn?`onclick="${clickFn}('${r.key.replace(/'/g,"\\'")}',event)"` :'';
     let row=`<tr ${clickAttr} style="cursor:${clickFn?'pointer':'default'};${rowBg}"
-      onmouseover="this.style.background='rgba(79,142,247,.07)'" onmouseout="this.style.background='${ri%2===0?'':'rgba(0,0,0,.018)'}' ">
+      onmouseover="this.style.background='var(--hov)'" onmouseout="this.style.background='${ri%2===0?'':'var(--row)'}' ">
       ${tdL(labelFn(r.key))}`;
     if(showBuying){
       row+=r.grossVals.map((v,i)=>buyCell(v,r.grossVals[i-1]||0)).join('');
@@ -1391,7 +1392,7 @@ function drillVendor(vendor,evt){
   sec.style.display='block';
   document.getElementById('vendorBrandSection').style.display='none';
   sec.innerHTML=`
-    <div style="background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
+    <div style="background:rgba(59,130,246,.16);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
       <span style="color:var(--blue2);font-weight:700">▼ ${vendor}</span> — Category breakdown — click category for brand detail
     </div>
     ${buildVendorTable(rows,fys,COLS.CAT,'Category',
@@ -1410,13 +1411,13 @@ function drillVendorCat(vendor,cat){
   const sec=document.getElementById('vendorBrandSection');
   sec.style.display='block';
   sec.innerHTML=`
-    <div style="background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
+    <div style="background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
       <span style="color:var(--blue2);font-weight:700">${vendor}</span>
       <span style="color:var(--t3);margin:0 6px">›</span>
       <span style="color:var(--amber);font-weight:700">${cat}</span> — Brand breakdown
     </div>
     ${buildVendorTable(rows,fys,COLS.BRAND,'Brand',
-      k=>`<span style="color:${getBrandColor(k)};font-weight:700">${k}</span>`,
+      k=>`<span style="color:var(--text);font-weight:700">${k}</span>`,
       null,
       vendor+' · '+cat+' · Brand Performance',false)}`;
   setTimeout(()=>sec.scrollIntoView({behavior:'smooth',block:'start'}),100);
@@ -1454,17 +1455,17 @@ function renderCategory(d){
   const gtAvgCost=gtQty>0?(gtGross/gtQty):0;
   const gtFactor=gtGross>0?gtMRPCr/gtGross:0;
 
-  const th=(t,al='right')=>`<th style="background:var(--s3);color:var(--t2);font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${al};border:1px solid var(--bd);white-space:nowrap">${t}</th>`;
+  const th=(t,al='right')=>`<th style="background:var(--s3);color:var(--t2);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${al};border:1px solid var(--bd);white-space:nowrap">${t}</th>`;
   const td=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
   const tdL=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:left;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
-  const tdGT=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--s3)">${t}</td>`;
-  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--s3)">${t}</td>`;
+  const tdGT=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
+  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
 
   // Level 1 table
   const l1rows=styleRows.map((r,ri)=>`<tr onclick="drillStyle('${r.key.replace(/'/g,"\'")}',event)"
-    style="cursor:pointer;${ri%2===0?'':'background:rgba(0,0,0,.018)'}"
-    onmouseover="this.style.background='rgba(79,142,247,.07)'"
-    onmouseout="this.style.background='${ri%2===0?'':'rgba(0,0,0,.018)'}'">
+    style="cursor:pointer;${ri%2===0?'':'background:var(--row)'}"
+    onmouseover="this.style.background='var(--hov)'"
+    onmouseout="this.style.background='${ri%2===0?'':'var(--row)'}'">
     ${tdL(`<span style="color:var(--blue2);font-weight:600">${r.key}</span>`)}
     ${td(r.qty>0?Math.round(r.qty).toLocaleString('en-IN'):'—')}
     ${td(r.avgCost>0?'₹'+Math.round(r.avgCost).toLocaleString('en-IN'):'—')}
@@ -1503,11 +1504,11 @@ function drillStyle(style,evt){
   const vendorG=groupBy(styleData,COLS.VENDOR);
   const vendors=Object.keys(vendorG).sort((a,b)=>sumBy(vendorG[b],COLS.GRN_QTY)-sumBy(vendorG[a],COLS.GRN_QTY));
 
-  const th=(t,al='right')=>`<th style="background:var(--s3);color:var(--t2);font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${al};border:1px solid var(--bd);white-space:nowrap">${t}</th>`;
+  const th=(t,al='right')=>`<th style="background:var(--s3);color:var(--t2);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${al};border:1px solid var(--bd);white-space:nowrap">${t}</th>`;
   const td=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
   const tdL=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:left;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
-  const tdGT=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--s3)">${t}</td>`;
-  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--s3)">${t}</td>`;
+  const tdGT=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
+  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
   const thSep=`<th style="padding:0;border:none;width:5px;background:var(--bg)"></th>`;
   const sep=`<td style="padding:0;border:none;width:5px;background:var(--bg)"></td>`;
 
@@ -1530,7 +1531,7 @@ function drillStyle(style,evt){
   const gtTotalGross=sumBy(styleData,COLS.GROSS);
   const gtTotalCost=gtTotalQty>0?(gtTotalGross/gtTotalQty):0;
 
-  const vendorRows=vRows.map((r,ri)=>`<tr style="${ri%2===0?'':'background:rgba(0,0,0,.018)'}">
+  const vendorRows=vRows.map((r,ri)=>`<tr style="${ri%2===0?'':'background:var(--row)'}">
     ${tdL(`<span style="font-weight:600;color:var(--blue2)">${r.v}</span>`)}
     ${r.qtyVals.map(v=>td(v>0?Math.round(v).toLocaleString('en-IN'):'—')).join('')}${td(Math.round(r.totalQty).toLocaleString('en-IN'),';font-weight:700')}
     ${sep}
@@ -1551,7 +1552,7 @@ function drillStyle(style,evt){
       const qty=sumBy(md,COLS.GRN_QTY);
       const gross=sumBy(md,COLS.GROSS);
       const avgCost=qty>0?(gross/qty):0;
-      return`<tr style="${mi%2===0?'':'background:rgba(0,0,0,.018)'}">
+      return`<tr style="${mi%2===0?'':'background:var(--row)'}">
         ${mi===0?`<td rowspan="${months.length}" style="padding:6px 9px;border:1px solid rgba(0,0,0,.07);text-align:left;font-weight:700;vertical-align:top;color:var(--amber);font-size:11.5px">${fy}</td>`:''}
         ${tdL(mo)}
         ${td(qty>0?Math.round(qty).toLocaleString('en-IN'):'—')}
@@ -1564,7 +1565,7 @@ function drillStyle(style,evt){
   sec.style.display='block';
   document.getElementById('styleDrillL3').style.display='none';
   sec.innerHTML=`
-    <div style="background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
+    <div style="background:rgba(59,130,246,.16);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--t2)">
       <span style="color:var(--blue2);font-weight:700">▼ ${style}</span> — Vendor & Month breakdown
     </div>
     <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:12px">
@@ -1671,17 +1672,17 @@ function renderSeason(d){
       {label:'SS (Spring/Summer)',data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&ssCodes.includes(r[COLS.SEASON])),COLS.NET)),backgroundColor:'rgba(6,182,212,.6)',borderColor:'#06b6d4',borderWidth:2,borderRadius:4},
       {label:'FW (Fall/Winter)',data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&fwCodes.includes(r[COLS.SEASON])),COLS.NET)),backgroundColor:'rgba(124,58,237,.6)',borderColor:'#7c3aed',borderWidth:2,borderRadius:4},
       {label:'Core/Other',data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&!ssCodes.includes(r[COLS.SEASON])&&!fwCodes.includes(r[COLS.SEASON])),COLS.NET)),backgroundColor:'rgba(245,158,11,.6)',borderColor:'#f59e0b',borderWidth:2,borderRadius:4}
-    ]},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#86868b'},grid:{color:'rgba(0,0,0,.06)'}},y:{stacked:true,ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}}}}});
+    ]},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#3f3f44'},grid:{color:'rgba(0,0,0,.2)'}},y:{stacked:true,ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}}}}});
 
     // Category YoY
-    mkChart('ch-catYoy',{type:'line',data:{labels:fys,datasets:cats.slice(0,6).map((c,i)=>({label:c,data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.CAT]===c&&r[COLS.FY]===fy),COLS.NET)),borderColor:CAT_COLORS[i],backgroundColor:CAT_COLORS[i]+'22',tension:.4,pointRadius:3,fill:false}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{ticks:{color:'#86868b'},grid:{color:'rgba(0,0,0,.06)'}},y:{ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}}}}});
+    mkChart('ch-catYoy',{type:'line',data:{labels:fys,datasets:cats.slice(0,6).map((c,i)=>({label:c,data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.CAT]===c&&r[COLS.FY]===fy),COLS.NET)),borderColor:CAT_COLORS[i],backgroundColor:CAT_COLORS[i]+'22',tension:.4,pointRadius:3,fill:false}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{ticks:{color:'#3f3f44'},grid:{color:'rgba(0,0,0,.2)'}},y:{ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}}}}});
 
     // Month FY
     const mths=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    mkChart('ch-monthFy',{type:'bar',data:{labels:mths,datasets:fys.map((fy,i)=>({label:fy,data:mths.map(m=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&r[COLS.MONTH]&&r[COLS.MONTH].includes(m)),COLS.GRN_QTY)),backgroundColor:FY_COLORS[i]+'99',borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{ticks:{color:'#86868b'},grid:{color:'rgba(0,0,0,.06)'}},y:{ticks:{color:'#86868b',callback:v=>fmtK(v)},grid:{color:'rgba(0,0,0,.06)'}}}}});
+    mkChart('ch-monthFy',{type:'bar',data:{labels:mths,datasets:fys.map((fy,i)=>({label:fy,data:mths.map(m=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&r[COLS.MONTH]&&r[COLS.MONTH].includes(m)),COLS.GRN_QTY)),backgroundColor:FY_COLORS[i],borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{ticks:{color:'#3f3f44'},grid:{color:'rgba(0,0,0,.2)'}},y:{ticks:{color:'#3f3f44',callback:v=>fmtK(v)},grid:{color:'rgba(0,0,0,.2)'}}}}});
 
     // Cat × Season
-    mkChart('ch-catSeason',{type:'bar',data:{labels:cats.slice(0,8),datasets:seasons.slice(0,6).map((s,i)=>({label:s,data:cats.slice(0,8).map(c=>sumBy(filteredData.filter(r=>r[COLS.CAT]===c&&r[COLS.SEASON]===s),COLS.NET)),backgroundColor:CAT_COLORS[i]+'aa',borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#86868b',font:{size:9}},grid:{color:'rgba(0,0,0,.06)'}},y:{stacked:true,ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}}}}});
+    mkChart('ch-catSeason',{type:'bar',data:{labels:cats.slice(0,8),datasets:seasons.slice(0,6).map((s,i)=>({label:s,data:cats.slice(0,8).map(c=>sumBy(filteredData.filter(r=>r[COLS.CAT]===c&&r[COLS.SEASON]===s),COLS.NET)),backgroundColor:CAT_COLORS[i],borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#3f3f44',font:{size:9}},grid:{color:'rgba(0,0,0,.2)'}},y:{stacked:true,ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}}}}});
   },50);
 }
 
@@ -1737,16 +1738,16 @@ function renderChannel(d){
     ${subChannelTable(fys,channels,totalVal)}`;
 
   setTimeout(()=>{
-    mkChart('ch-chYoy',{type:'bar',data:{labels:fys,datasets:channels.slice(0,6).map((c,i)=>({label:c,data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.CHANNEL]===c&&r[COLS.FY]===fy),COLS.NET)),backgroundColor:CAT_COLORS[i]+'aa',borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#86868b'},grid:{color:'rgba(0,0,0,.06)'}},y:{stacked:true,ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}}}}});
-    mkChart('ch-chMix',{type:'doughnut',data:{labels:channels,datasets:[{data:channels.map(c=>sumBy(chG[c],COLS.NET)),backgroundColor:channels.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]+'cc'),borderColor:channels.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]),borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#86868b',font:{size:10}}},tooltip:{callbacks:{label:ctx=>ctx.label+': '+fmtCr(ctx.raw)}}}}});
+    mkChart('ch-chYoy',{type:'bar',data:{labels:fys,datasets:channels.slice(0,6).map((c,i)=>({label:c,data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.CHANNEL]===c&&r[COLS.FY]===fy),COLS.NET)),backgroundColor:CAT_COLORS[i],borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#3f3f44'},grid:{color:'rgba(0,0,0,.2)'}},y:{stacked:true,ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}}}}});
+    mkChart('ch-chMix',{type:'doughnut',data:{labels:channels,datasets:[{data:channels.map(c=>sumBy(chG[c],COLS.NET)),backgroundColor:channels.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]),borderColor:channels.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]),borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#3f3f44',font:{size:10}}},tooltip:{callbacks:{label:ctx=>ctx.label+': '+fmtCr(ctx.raw)}}}}});
 
     const brandG=groupBy(filteredData,COLS.BRAND);
     const brands=Object.keys(brandG).sort((a,b)=>sumBy(brandG[b],COLS.NET)-sumBy(brandG[a],COLS.NET)).slice(0,6);
-    mkChart('ch-chBrand',{type:'bar',data:{labels:channels.slice(0,8),datasets:brands.map((b,i)=>({label:b,data:channels.slice(0,8).map(c=>sumBy(filteredData.filter(r=>r[COLS.CHANNEL]===c&&r[COLS.BRAND]===b),COLS.NET)),backgroundColor:getBrandColor(b)+'aa',borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#86868b',font:{size:9}},grid:{color:'rgba(0,0,0,.06)'}},y:{stacked:true,ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}}}}});
+    mkChart('ch-chBrand',{type:'bar',data:{labels:channels.slice(0,8),datasets:brands.map((b,i)=>({label:b,data:channels.slice(0,8).map(c=>sumBy(filteredData.filter(r=>r[COLS.CHANNEL]===c&&r[COLS.BRAND]===b),COLS.NET)),backgroundColor:getBrandColor(b),borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#3f3f44',font:{size:9}},grid:{color:'rgba(0,0,0,.2)'}},y:{stacked:true,ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}}}}});
 
     const catG=groupBy(filteredData,COLS.CAT);
     const cats=Object.keys(catG).sort((a,b)=>sumBy(catG[b],COLS.NET)-sumBy(catG[a],COLS.NET)).slice(0,6);
-    mkChart('ch-chCat',{type:'bar',data:{labels:channels.slice(0,8),datasets:cats.map((c,i)=>({label:c,data:channels.slice(0,8).map(ch=>sumBy(filteredData.filter(r=>r[COLS.CHANNEL]===ch&&r[COLS.CAT]===c),COLS.NET)),backgroundColor:CAT_COLORS[i]+'aa',borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#86868b',font:{size:9}},grid:{color:'rgba(0,0,0,.06)'}},y:{stacked:true,ticks:{color:'#86868b',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.06)'}}}}});
+    mkChart('ch-chCat',{type:'bar',data:{labels:channels.slice(0,8),datasets:cats.map((c,i)=>({label:c,data:channels.slice(0,8).map(ch=>sumBy(filteredData.filter(r=>r[COLS.CHANNEL]===ch&&r[COLS.CAT]===c),COLS.NET)),backgroundColor:CAT_COLORS[i],borderRadius:3}))},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#3f3f44',font:{size:9}},grid:{color:'rgba(0,0,0,.2)'}},y:{stacked:true,ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}}}}});
   },50);
 }
 
@@ -1996,7 +1997,7 @@ function addAIMsg(role,text,chartData,tableData){
       const colors=['#4f8ef7','#22c55e','#f59e0b','#ef4444','#7c3aed','#06b6d4'];
       const datasets=chartData.datasets.map((ds,i)=>({
         ...ds,
-        backgroundColor:chartData.type==='line'?ds.color||colors[i]+'22':ds.color||colors[i]+'aa',
+        backgroundColor:chartData.type==='line'?ds.color||colors[i]+'22':ds.color||colors[i],
         borderColor:ds.color||colors[i],
         borderWidth:2,borderRadius:chartData.type!=='line'?4:0,
         tension:chartData.type==='line'?.4:0,
