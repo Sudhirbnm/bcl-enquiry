@@ -13,7 +13,7 @@
 <meta name="application-name" content="Ganak">
 <meta name="theme-color" content="#0a1733">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* ═══ Ganak — portal · macOS-style minimal theme ═══ */
 *{box-sizing:border-box;margin:0;padding:0}
@@ -38,9 +38,9 @@ button{font-family:inherit}
 .site-name{font-size:15px;font-weight:600;color:var(--text);flex:1;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .site-name{display:flex;align-items:center}
 .logo-img{height:30px;width:30px;border-radius:8px;display:block;box-shadow:0 1px 3px rgba(10,23,51,.25)}
-.brand-name{margin-left:10px;font-weight:700;letter-spacing:-.02em;color:#0a1733}
-.brand-name b{font-weight:700;color:#0a1733}
-.brand-name i{font-style:normal;font-weight:500;color:var(--t2)}
+/* the app name: navy capitals over a gold bar, as in the app icon */
+.ganak{display:inline-block;font-weight:800;letter-spacing:.12em;margin-right:-.12em;color:#0a1733;line-height:1.05;padding-bottom:.2em;background:linear-gradient(90deg,#b8861b,#f0c75e) 0 100%/calc(100% - .12em) .1em no-repeat}
+.brand-name{margin-left:12px;font-size:19px}
 @keyframes logoBlink{0%,100%{opacity:1}50%{opacity:.35}}
 .logo-img{animation:logoBlink 2.4s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.logo-img{animation:none}}
@@ -65,22 +65,21 @@ button{font-family:inherit}
 #page-home{position:relative;overflow:hidden}
 #page-home .home-wrap{position:relative;z-index:1}
 .home-float{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.home-aura{position:absolute;left:50%;top:42%;width:min(1100px,150vw);height:min(820px,120vh);transform:translate(-50%,-50%);pointer-events:none;
-  background:radial-gradient(closest-side at 36% 45%,rgba(0,113,227,.14),transparent),radial-gradient(closest-side at 68% 52%,rgba(232,176,58,.15),transparent);
+/* the glow stays at the sides (on phones: at the bottom), never behind the logo */
+.home-aura{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle 440px at calc(50% - 700px) 52%,rgba(0,113,227,.17),transparent),radial-gradient(circle 440px at calc(50% + 700px) 52%,rgba(232,176,58,.19),transparent);
   animation:auraBreathe 9s ease-in-out infinite}
-@keyframes auraBreathe{0%,100%{opacity:.65;transform:translate(-50%,-50%) scale(.94)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}
+@keyframes auraBreathe{0%,100%{opacity:.6}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.home-aura{animation:none}}
-/* the logo is the headline: no box, a soft blue glow and a slow light sweep kept inside its own shape */
-.home-logo{position:relative;width:clamp(250px,33vw,440px);margin:0 auto;filter:drop-shadow(0 0 20px rgba(0,140,255,.26))}
+/* the logo is the headline: plain, no effects; the patch of page colour behind it keeps dots and words off it */
+.home-logo{position:relative;width:clamp(250px,33vw,440px);margin:0 auto}
+.home-logo::before{content:'';position:absolute;z-index:-1;inset:-75px -110px;background:var(--bg);-webkit-mask:radial-gradient(closest-side,#000 72%,transparent);mask:radial-gradient(closest-side,#000 72%,transparent)}
 .home-logo img{display:block;width:100%;height:auto}
-.home-logo::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 45%,rgba(255,255,255,.75) 50%,transparent 55%) 150% 0/300% 100% no-repeat;
-  -webkit-mask:url(img/brand-concepts.svg) center/100% 100% no-repeat;mask:url(img/brand-concepts.svg) center/100% 100% no-repeat;animation:logoSweep 7s ease-in-out infinite}
-@keyframes logoSweep{0%,35%{background-position:150% 0}75%,100%{background-position:-50% 0}}
-@media (prefers-reduced-motion:reduce){.home-logo::after{display:none}}
 /* faint dot grid, fading out towards the edges */
 #page-home::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(rgba(1,118,189,.28) 1px,transparent 1.4px) center/26px 26px;
   -webkit-mask:radial-gradient(ellipse 60% 62% at 50% 42%,#000,transparent);mask:radial-gradient(ellipse 60% 62% at 50% 42%,#000,transparent)}
-.home-foot{margin-top:24px;font-size:15px;font-weight:700;color:#0a1733}
+.home-foot{margin-top:26px;text-align:center;font-size:36px}
+.home-foot span{display:block;margin-top:8px;font-size:14px;font-weight:700;color:#0a1733}
 /* brand logos moving along the bottom; the script repeats the set so the loop has no gap */
 .brand-strip{position:relative;z-index:1;flex:none;height:76px;display:flex;align-items:center;overflow:hidden;background:rgba(255,255,255,.35);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid rgba(1,118,189,.16)}
 .bs-track{display:flex;flex:none;animation:stripMove 60s linear infinite}
@@ -93,7 +92,7 @@ button{font-family:inherit}
   .home-wrap{padding:16px 24px}
   .home-logo{width:330px}
   .home-hd{margin-bottom:28px}
-  .home-foot{margin-top:14px}
+  .home-foot{margin-top:18px;font-size:30px}.home-foot span{margin-top:6px}
   .brand-strip{height:60px}.bs-set{--bs:.85px}
 }
 
@@ -240,6 +239,7 @@ input[type=date]{color-scheme:light}
   /* landing */
   .home-wrap{min-height:calc(100vh - 112px);padding:26px 16px 20px;justify-content:flex-start}
   .home-hd{margin-bottom:24px}
+  .home-aura{background:radial-gradient(circle 260px at 0 88%,rgba(0,113,227,.17),transparent),radial-gradient(circle 260px at 100% 88%,rgba(232,176,58,.19),transparent)}
   .home-foot{margin-top:18px}
   .brand-strip{height:64px}.bs-set{--bs:.8px}.bs-set img{margin:0 26px}
   /* enquiry */
@@ -276,7 +276,7 @@ input[type=date]{color-scheme:light}
 
 <!-- TOPBAR -->
 <div class="topbar">
-  <div class="site-name" onclick="switchTab('home')" title="Home"><img class="logo-img" src="img/ganak-mark-128.png" alt="Ganak"><span class="brand-name"><b>Ganak</b></span><span id="headerSub"></span></div>
+  <div class="site-name" onclick="switchTab('home')" title="Home"><img class="logo-img" src="img/ganak-mark-128.png" alt="Ganak"><span class="brand-name"><b class="ganak">GANAK</b></span><span id="headerSub"></span></div>
   <div class="user-chip" id="userChip">
     <div class="user-av" id="userAv">SJ</div>
     <span class="user-name" id="userChipName">Sumit Jain</span>
@@ -311,7 +311,7 @@ input[type=date]{color-scheme:light}
       <button class="login-link" onclick="loginStep('signin')">Back to sign in</button>
     </div>
   </div>
-  <div class="home-foot">Ganak by Brand Concepts</div>
+  <div class="home-foot"><b class="ganak">GANAK</b><span>by Brand Concepts</span></div>
 </div>
 <div class="brand-strip"><div class="bs-track" id="brandTrack">
   <div class="bs-set">
