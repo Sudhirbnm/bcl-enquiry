@@ -735,8 +735,9 @@ async function submitEnquiry(){
   const btn=document.getElementById('submitBtn');
   btn.textContent='Submitting…';btn.disabled=true;
 
+  const ref='ENQ-'+Date.now().toString(36).toUpperCase();
   const payload={
-    action:'enquiry',source:enquiryType,
+    action:'enquiry',id:ref,source:enquiryType,
     clientName:req('clientName'),contactPerson:req('contactPerson'),
     phone:req('phone'),email:req('email'),city:req('city'),
     agencyName:req('agencyName'),
@@ -755,7 +756,6 @@ async function submitEnquiry(){
     const fd=new FormData();
     fd.append('payload',JSON.stringify(payload));
     await fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',body:fd});
-    const ref='ENQ-'+Date.now().toString(36).toUpperCase();
     document.getElementById('enquiryForm').style.display='none';
     document.getElementById('successBanner').style.display='block';
     document.getElementById('successRef').textContent='We\u2019ve got it — someone will be in touch shortly. Reference: '+ref+' · Logged by '+payload.ownerName;

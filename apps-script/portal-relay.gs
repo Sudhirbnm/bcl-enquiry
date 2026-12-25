@@ -30,13 +30,23 @@ function doPost(e) {
     if (data.action && data.action !== 'enquiry') return json_({ status: 'error', message: 'Unknown action' });
     const ss = SpreadsheetApp.openById(SHEET_ID);
     const sheet = ss.getSheetByName('Institutional Enquiries') || ss.getSheetByName('Sheet1');
-    sheet.appendRow([
-      data.id, data.submittedAt, data.type, data.company, data.thirdParty,
-      data.contact, data.phone, data.email, data.city, data.brands,
-      data.category, data.productName, data.productSize, data.quantity, data.budget,
-      data.occasion, data.deliveryDate, data.deliveryLocCount,
-      data.deliveryLoc, data.specialReq, data.salesName, data.channel, data.reference
-    ]);
+    sheet.appendRow(enquiryRow_(data));
     return json_({ status: 'success' });
   } catch (err) { return json_({ status: 'error', message: String(err) }); }
+}
+
+// One sheet row, in the order of the sheet's headings. The names are the ones the form in index.html sends.
+function enquiryRow_(d) {
+  const text = v => { const s = String(v == null ? '' : v).trim(); return s && "'" + s; };   // the ' keeps "+91 98…" or "=…" as plain text
+  const number = v => /^\d[\d,]*(\.\d+)?$/.test(String(v || '').trim()) ? Number(String(v).replace(/,/g, '')) : text(v);
+  const today = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd MMM yyyy');
+  const id = /^ENQ-\w{1,20}$/.test(d.id || '') ? d.id : 'ENQ-' + Date.now().toString(36).toUpperCase();
+  const deliveryDate = /^\d{4}-\d\d-\d\d$/.test(d.deliveryDate || '') ? d.deliveryDate : text(d.deliveryDate);
+  return [
+    id, today, d.source === 'third' ? 'Via 3rd Party' : 'Direct', text(d.clientName), text(d.agencyName),
+    text(d.contactPerson), text(d.phone), text(d.email), text(d.city), text(d.brands),
+    text(d.category), text(d.productName), text(d.sizes), number(d.quantity), number(d.budget),
+    text(d.occasion), deliveryDate, '',                    // No. of Locations: the form does not ask for it
+    text(d.deliveryLoc), text(d.specialReq), text(d.ownerName), text(d.ownerChannel), text(d.refNo)
+  ];
 }
