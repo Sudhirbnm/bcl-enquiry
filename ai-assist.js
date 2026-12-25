@@ -3,7 +3,9 @@
    ─ Automatic insights (no AI) supplied by each report
    ─ "Analyse" write-up and chat through the company AI Relay (key never in the browser)
    ─ Voice: speak in Hindi or English, answers read aloud; hands-free "Talk" mode
-   A page sets it up with:  BCLAI.register({ report, about, context(), insights(), tasks, tabMount })  */
+   A page sets it up with:  BCLAI.register({ report, about, context(), insights(), tasks, tabMount })
+   data: { tools(), system(about), context(voice), run(name, input), doing(name, input), excel(question, answer, calls) } lets the AI ask
+   the page for tables worked out from its full data (relay action dataChat, portal owner only; see secondary-ask.js)  */
 (function () {
   const AI_RELAY = 'https://script.google.com/macros/s/AKfycbwWP1jZqjr0gFvPlHL_4DNeEARJ1bk3Hc79HLSAQpLz63zjJdtFnBezmhlJHO2iHsdNMQ/exec';   // ← AI Relay web-app URL (ends in /exec)
   const TOKEN_KEY = 'bcl_ai_token';
@@ -71,6 +73,10 @@
 .bai-seg button.on{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .bai-talk{margin-left:auto;border:1px solid #c7c7cc;background:#fff;border-radius:14px;padding:4px 11px;font:500 12px -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;color:#1d1d1f;cursor:pointer}
 .bai-talk.on{background:#34c759;border-color:#34c759;color:#fff}
+.bai-msg .bai-src{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #f0f0f3;font-size:12px;color:#6e6e73}
+.bai-src button{background:#fff;color:#1d1d1f;border:1px solid #c7c7cc;border-radius:7px;padding:4px 10px;font:500 12px -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;cursor:pointer}
+.bai-src button:disabled{opacity:.5}
+.bai-doing{display:block;font-size:12px;color:#6e6e73}
 .bai-note{font-size:12px;color:#86868b;text-align:center;padding:4px 0 10px}
 .bai-inline{height:calc(100vh - 210px);min-height:520px;max-width:980px;margin:0 auto;border-radius:16px;overflow:hidden;background:#f5f5f7;box-shadow:0 1px 2px rgba(0,0,0,.04),0 3px 12px rgba(0,0,0,.05);border:1px solid rgba(0,0,0,.06)}
 @media(max-width:760px){
@@ -96,7 +102,7 @@
     const t = token(); if (!t) throw new Error('Please sign out and sign in to the portal again to use AI.');
     const r = await fetch(AI_RELAY, { method: 'POST', body: JSON.stringify(Object.assign({ token: t }, body)) });
     const j = await r.json();
-    if (j.status !== 'ok') throw new Error(j.message || 'AI request failed');
+    if (j.status !== 'ok') { const e = new Error(j.message || 'AI request failed'); e.fromRelay = true; throw e; }
     return j;
   }
 
@@ -252,6 +258,7 @@
     }
     history.forEach(m => { h += msgHtml(m.role === 'user' ? 'u' : 'a', m.shown || m.content); });
     body.innerHTML = h;
+    const els = body.querySelectorAll('.bai-msg'); history.forEach((m, i) => addSource(els[i], i));
     body.querySelectorAll('.bai-sug button').forEach(b => b.onclick = () => send(b.textContent));
     const an = $('.bai-an', body); if (an) an.onclick = analyse;
     body.scrollTop = body.scrollHeight;
@@ -272,11 +279,66 @@
   }
   function save() { try { sessionStorage.setItem(histKey(), JSON.stringify(history.slice(-30))); } catch (e) { } }
 
-  async function ask(userText, shown, voice) {
+  /* ───────── answers from the page's full data (CFG.data) ───────── */
+  const STEPS = 8;               // most rounds of tables for one question
+  const PRICE = { input_tokens: 2, cache_creation_input_tokens: 2.5, cache_read_input_tokens: 0.1, output_tokens: 10 };   // Claude Sonnet 5.5, US$ per million tokens
+  async function askData(voice, onStep) {
+    // earlier questions go as plain text; the tables of this question are added after them
+    let past = history.slice(-9).map(m => ({ role: m.role, content: m.content }));
+    while (past.length && past[0].role !== 'user') past.shift();
+    past[past.length - 1] = { role: 'user', content: CFG.data.context(voice) + '\n' + past[past.length - 1].content };
+    const messages = past, tools = CFG.data.tools(), sys = CFG.data.system(CFG.about), calls = []; let cost = 0;
+    for (let i = 0; i < STEPS; i++) {
+      const j = await relay({ action: 'dataChat', system: sys, tools: tools, messages: messages, last: i === STEPS - 1 });
+      const u = j.usage || {}; for (const k in PRICE) cost += (u[k] || 0) * PRICE[k] / 1e6;
+      if (j.stop_reason !== 'tool_use') {
+        const text = j.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+        if (j.stop_reason === 'refusal') throw new Error('The AI would not answer this one. Please ask it another way.');
+        if (!text) throw new Error('The AI did not finish the answer. Please ask again, or ask for less at once.');
+        return { text: text + (j.stop_reason === 'max_tokens' ? '\n\n(The answer was cut short. Ask for less at once.)' : ''), calls, cost };
+      }
+      messages.push({ role: 'assistant', content: j.content });   // sent back unchanged, thinking blocks included
+      const results = [];
+      for (const b of j.content.filter(b => b.type === 'tool_use')) {
+        onStep(CFG.data.doing(b.name, b.input)); await new Promise(r => setTimeout(r, 30));
+        try { results.push({ type: 'tool_result', tool_use_id: b.id, content: await CFG.data.run(b.name, b.input) }); calls.push({ name: b.name, input: b.input }); }
+        catch (e) { results.push({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: String(e.message || e) }); }
+      }
+      messages.push({ role: 'user', content: results }); onStep('Writing the answer');
+    }
+    throw new Error('This needs too many steps. Please ask a narrower question.');
+  }
+  // under an answer from the full data: Excel of the tables behind it, and what the question cost
+  function addSource(el, i) {
+    const m = history[i]; if (!el || !m || m.cost == null) return;
+    const w = document.createElement('div'); w.className = 'bai-src';
+    if (m.calls && m.calls.some(c => c.name === 'sales_table')) {
+      const b = document.createElement('button'); b.textContent = '⬇ Excel'; b.title = 'This answer and the full tables behind it';
+      b.onclick = async () => { b.disabled = true; await new Promise(r => setTimeout(r, 30));
+        try { const q = history[history.indexOf(m) - 1]; await CFG.data.excel(q ? q.shown || q.content : '', m.content, m.calls); } catch (e) { addMsg('e', 'Excel not made: ' + e.message); } b.disabled = false; };
+      w.appendChild(b);
+    }
+    const s = document.createElement('span'); s.textContent = 'AI cost about $' + m.cost.toFixed(m.cost < 0.1 ? 3 : 2); w.appendChild(s);
+    $('.b', el).appendChild(w);
+  }
+
+  async function ask(userText, shown, voice, screenOnly) {
     if (busy) return; busy = true; $('.bai-send', node).disabled = true;
     history.push({ role: 'user', content: userText, shown: shown || userText }); addMsg('u', shown || userText); save();
     const body = $('.bai-body', node); body.insertAdjacentHTML('beforeend', '<div class="bai-msg a bai-wait"><div class="b"><span class="bai-typing"><i></i><i></i><i></i></span></div></div>'); body.scrollTop = body.scrollHeight;
     try {
+      let r = null;
+      if (CFG.data && !screenOnly) {
+        try { r = await askData(voice, t => { const d = $('.bai-wait .b', node); if (!d) return; let s = $('.bai-doing', d); if (!s) { s = document.createElement('span'); s.className = 'bai-doing'; d.appendChild(s); } s.textContent = t + '…'; }); }
+        catch (e) { if (!(e.fromRelay && e.message === 'Unknown action')) throw e; }   // relay not updated yet: answer from the screen as before
+      }
+      if (r) {
+        $('.bai-wait', node) && $('.bai-wait', node).remove();
+        history.push({ role: 'assistant', content: r.text, calls: r.calls, cost: r.cost }); save(); addMsg('a', r.text);
+        addSource([...node.querySelectorAll('.bai-msg.a')].pop(), history.length - 1);
+        if (speakOn || voice) speak(r.text, () => { if (talkMode) listen(true); });
+        return;
+      }
       const j = await relay({ action: 'chat', system: system(voice), tasks: !!CFG.tasks, max_tokens: voice ? 500 : 1800,
         messages: history.map(m => ({ role: m.role, content: m.content })) });
       $('.bai-wait', node) && $('.bai-wait', node).remove();
@@ -294,7 +356,7 @@
   }
   function analyse() {
     const q = CFG.analysePrompt || ('Analyse the data on screen for ' + CFG.report + '. Give: 1) a 2-line summary, 2) the main issues or risks with numbers, 3) what is going well, 4) 3–5 specific actions with owners where obvious. Be concise.');
-    ask(q, '✨ Analyse this ' + (CFG.viewName ? CFG.viewName() : 'report'));
+    ask(q, '✨ Analyse this ' + (CFG.viewName ? CFG.viewName() : 'report'), false, true);
   }
 
   /* ───────── voice ───────── */
