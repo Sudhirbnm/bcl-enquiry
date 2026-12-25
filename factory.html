@@ -31,6 +31,7 @@
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="win-buttons.js"></script>
 <script src="ai-knowledge.js"></script>
 <script src="ai-assist.js"></script>
 <style>
@@ -142,13 +143,15 @@ td.c-red,td.c-amber,td.c-green{background:transparent}
 .sh-back{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
 .sh-box{background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.25);width:440px;max-width:100%;max-height:90vh;display:flex;flex-direction:column}
 .sh-h{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 8px;font-size:15px;font-weight:600}
-.sh-h button{border:none;background:none;font-size:20px;cursor:pointer;color:var(--muted)}
+.sh-h>button{border:none;background:none;font-size:20px;cursor:pointer;color:var(--muted)}
 .sh-b{padding:4px 18px 10px;overflow:auto}
 .sh-sub{font-size:12px;color:var(--muted);margin:8px 0 4px}
 .sh-b select{width:100%;font:inherit;padding:6px 8px;border:1px solid var(--bd2);border-radius:8px}
 .sh-acts{display:flex;gap:12px;font-size:12px;margin:2px 0 4px}
 .sh-acts button{border:none;background:none;color:var(--accent);cursor:pointer;font:inherit;padding:0}
 .sh-cols{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+.sh-box.win-full .sh-b{flex:1}.sh-box.win-full .sh-cols{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.sh-box.win-full .sh-f .btn{flex:0 1 220px}
 .sh-cols label,.sh-opt{display:flex;gap:6px;align-items:center;padding:3px 0;cursor:pointer}
 .sh-f{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--hair)}
 .sh-f .btn{flex:1 1 calc(50% - 8px)}
@@ -811,7 +814,7 @@ function shareOpen(){
   let d=0;T.forEach((t,k)=>{if(bodyRows(t.tb).length>=bodyRows(T[d].tb).length)d=k;});
   SH={T,k:d};
   const back=document.createElement('div');back.className='sh-back';back.id='shBack';
-  back.innerHTML=`<div class="sh-box"><div class="sh-h">Share ${esc(VIEW_NAMES[VIEW])}<button onclick="shareClose()">×</button></div>
+  back.innerHTML=`<div class="sh-box" data-win><div class="sh-h" data-winbar><span>${WIN.bar('shareClose()')}Share ${esc(VIEW_NAMES[VIEW])}</span><button onclick="shareClose()">×</button></div>
     <div class="sh-b">
       ${T.length>1?`<div class="sh-sub">Table</div><select id="shTbl" onchange="SH.k=+this.value;shCols()">${T.map((t,k)=>`<option value="${k}"${k===d?' selected':''}>${esc(t.label)}</option>`).join('')}</select>`:''}
       <div class="sh-sub">Filters: ${esc(shFilt()||'none')}</div>
