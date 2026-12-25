@@ -172,6 +172,7 @@ input[type=date]{color-scheme:light}
 .login-btn{width:100%;margin-top:8px}
 .login-link{display:block;width:100%;margin-top:12px;background:none;border:none;color:var(--blue);font-size:13px;font-family:inherit;cursor:pointer}
 .login-link:hover{text-decoration:underline}
+.login-help{margin-top:10px;text-align:center;font-size:12px;color:var(--t3)}
 .login-note{display:none;background:rgba(0,113,227,.07);border-radius:var(--r2);padding:10px 14px;font-size:13px;color:var(--text);margin-bottom:14px;line-height:1.45}
 .login-foot{margin-top:20px;text-align:center;font-size:12px;color:var(--t3)}
 
@@ -507,14 +508,14 @@ input[type=date]{color-scheme:light}
         <div id="signInStep">
           <div class="lf"><label>Password</label><input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></div>
           <button class="login-btn" id="loginBtnEl" onclick="doLogin()">Sign In →</button>
-          <button class="login-link" onclick="askCode()">Set or forgot password</button>
+          <button class="login-link" onclick="loginStep('change')">Change password</button>
+          <div class="login-help">Forgot your password? Ask Sumit for a new one.</div>
         </div>
         <div id="newPassStep" style="display:none">
-          <div class="lf" id="npCodeRow"><label>Code from the email</label><input type="text" id="npCode" inputmode="numeric" maxlength="6" placeholder="6 digits" autocomplete="one-time-code"></div>
+          <div class="lf" id="npOldRow"><label>Current password</label><input type="password" id="npOld" placeholder="••••••••" autocomplete="current-password"></div>
           <div class="lf"><label>New password</label><input type="password" id="npPass" placeholder="At least 8 characters" autocomplete="new-password"></div>
           <div class="lf"><label>New password again</label><input type="password" id="npPass2" placeholder="Type it once more" autocomplete="new-password" onkeydown="if(event.key==='Enter')saveNewPassword()"></div>
           <button class="login-btn" id="npBtn" onclick="saveNewPassword()">Save and sign in →</button>
-          <button class="login-link" id="npAgain" onclick="askCode()">Send a new code</button>
           <button class="login-link" onclick="loginStep('signin')">Back to sign in</button>
         </div>
         <div class="login-credit">Conceived by Sumit Kumar</div>
@@ -558,7 +559,7 @@ input[type=date]{color-scheme:light}
     <div id="adminView" style="display:none">
       <div class="admin-hdr">
         <h3>Team Access</h3>
-        <button class="add-btn" onclick="openAddUser()">+ Add User</button>
+        <button class="add-btn" id="addUserBtn" onclick="openAddUser()">+ Add User</button>
       </div>
       <div class="user-tbl">
         <table><thead><tr><th>Name</th><th>Username</th><th>Department</th><th>Level</th><th>Tools</th><th>Actions</th></tr></thead>
@@ -577,8 +578,7 @@ input[type=date]{color-scheme:light}
     <h3 id="modalTitle">New Member</h3>
     <div class="mf"><label>Full Name <span class="req">*</span></label><input type="text" id="mName" placeholder="e.g. Roshan Mishra"></div>
     <div class="mf"><label>Username <span class="req">*</span></label><input type="text" id="mUsername" placeholder="e.g. roshan.mishra"></div>
-    <div class="mf"><label>Company email</label><input type="email" id="mEmail" placeholder="The code to set a password goes here"></div>
-    <div class="mf"><label>Temporary password <span style="color:var(--t3);font-size:11px">(optional · only if they can’t get the email; they must change it at first sign-in)</span></label><input type="password" id="mPassword" placeholder="Leave empty to use the email code" autocomplete="new-password"></div>
+    <div class="mf" id="mPassRow"><label>Temporary password <span class="req">*</span> <span style="color:var(--t3);font-size:11px">(they must change it at first sign-in)</span></label><input type="text" id="mPassword" autocomplete="off"></div>
     <div class="mf">
       <label>Department <span class="req">*</span></label>
       <select id="mDept">
@@ -615,6 +615,18 @@ input[type=date]{color-scheme:light}
     <div class="modal-acts">
       <button class="m-cancel" onclick="closeModal()">Cancel</button>
       <button class="m-save" onclick="saveUser()">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ov" id="passModal">
+  <div class="modal-box">
+    <h3>New password for <span id="tpUser"></span></h3>
+    <div class="mf"><input type="text" id="tpPass" readonly style="font-size:18px;letter-spacing:.04em" onclick="this.select()"></div>
+    <p style="font-size:13px;color:var(--t2);line-height:1.5">Send this to them now; it is not shown again. They sign in with it once and choose their own password.</p>
+    <div class="modal-acts">
+      <button class="m-cancel" onclick="closeTemp()">Close</button>
+      <button class="m-save" onclick="copyTemp()">Copy</button>
     </div>
   </div>
 </div>
@@ -772,15 +784,15 @@ let oldPass='';   // the temporary password, kept only while its owner picks a n
 const loginEl=id=>document.getElementById(id);
 function loginError(t){loginEl('loginErrText').textContent=t||'';loginEl('loginErr').classList.toggle('show',!!t);}
 function loginNote(t){loginEl('loginNote').textContent=t||'';loginEl('loginNote').style.display=t?'block':'none';}
-// step: 'signin', 'code' (new password with an emailed code) or 'change' (new password in place of a temporary one)
+// step: 'signin', 'change' (own password, needs the current one) or 'first' (straight after signing in with a temporary one)
 function loginStep(step){
   loginError('');loginNote('');
   loginEl('signInStep').style.display=step==='signin'?'':'none';
   loginEl('newPassStep').style.display=step==='signin'?'none':'';
-  loginEl('npCodeRow').style.display=loginEl('npAgain').style.display=step==='code'?'':'none';
-  loginEl('loginUser').readOnly=step!=='signin';
-  ['npCode','npPass','npPass2','loginPass'].forEach(id=>loginEl(id).value='');
-  if(step!=='change')oldPass='';
+  loginEl('npOldRow').style.display=step==='change'?'':'none';
+  loginEl('loginUser').readOnly=step==='first';
+  ['npOld','npPass','npPass2','loginPass'].forEach(id=>loginEl(id).value='');
+  if(step!=='first')oldPass='';
 }
 async function busy(btnId,text,fn){
   const btn=loginEl(btnId),was=btn.textContent;
@@ -799,30 +811,18 @@ async function doLogin(){
   await busy('loginBtnEl','Signing in…',async()=>{
     const d=await account({action:'login',username,password});
     if(d.status==='ok')signedIn(d);
-    else if(d.status==='setPassword'){await askCode();}
-    else if(d.status==='changePassword'){loginStep('change');oldPass=password;loginNote('This password was only temporary. Choose your own to continue.');}
+    else if(d.status==='reset'){loginError('Your old password no longer works. Please ask Sumit for a new one.');loginEl('loginPass').value='';}
+    else if(d.status==='changePassword'){loginStep('first');oldPass=password;loginNote('This password was only temporary. Choose your own to continue.');}
     else{loginError(d.message||'That username or password doesn\u2019t match our records');loginEl('loginPass').value='';}
   });
 }
-async function askCode(){
-  const username=loginEl('loginUser').value.trim();
-  if(!username){loginError('Type your username first, then press \u201cSet or forgot password\u201d');return;}
-  const again=loginEl('newPassStep').style.display!=='none';
-  await busy(again?'npAgain':'loginBtnEl','Sending code…',async()=>{
-    const d=await account({action:'sendCode',username});
-    if(d.status!=='ok'){loginError(d.message||NO_SERVER);return;}
-    loginStep('code');
-    loginNote('Set a new password. We\u2019ve sent a 6-digit code to the company email saved for this username. If nothing arrives in a few minutes, check spam or ask your admin.');
-    loginEl('npCode').focus();
-  });
-}
 async function saveNewPassword(){
-  const username=loginEl('loginUser').value.trim(),newPassword=loginEl('npPass').value,code=loginEl('npCode').value.trim();
-  if(!oldPass&&!code){loginError('Type the code from the email');return;}
+  const username=loginEl('loginUser').value.trim(),newPassword=loginEl('npPass').value,password=oldPass||loginEl('npOld').value;
+  if(!username||!password){loginError('Enter your username and current password');return;}
   if(newPassword.length<8){loginError('Use at least 8 characters');return;}
   if(newPassword!==loginEl('npPass2').value){loginError('The two passwords don\u2019t match');return;}
   await busy('npBtn','Saving…',async()=>{
-    const d=await account(oldPass?{action:'changePassword',username,password:oldPass,newPassword}:{action:'setPassword',username,code,newPassword});
+    const d=await account({action:'changePassword',username,password,newPassword});
     if(d.status==='ok')signedIn(d);else loginError(d.message||NO_SERVER);
   });
 }
@@ -847,7 +847,7 @@ function portalAI(on){
 }
 function showPortal(user){
   currentUser=user;
-  try{sessionStorage.setItem('bcl_user',JSON.stringify({name:user.name,username:user.username,dept:user.dept,level:user.level,tools:user.tools||'',isAdmin:!!user.isAdmin}));}catch(e){}
+  try{sessionStorage.setItem('bcl_user',JSON.stringify({name:user.name,username:user.username,dept:user.dept,level:user.level,tools:user.tools||'',isAdmin:!!user.isAdmin,owner:!!user.owner}));}catch(e){}
   document.body.classList.remove('on-login');
   document.getElementById('loginState').style.display='none';
   document.getElementById('portalState').style.display='block';
@@ -927,6 +927,7 @@ async function loadUsers(){
 
 function renderUsers(us){
   users=us;
+  document.getElementById('addUserBtn').style.display=currentUser.owner?'':'none';
   const tb=document.getElementById('userTableBody');
   if(!us.length){tb.innerHTML='<tr><td colspan="5" style="color:var(--t3);padding:20px;text-align:center">No one\u2019s been added yet — bring your team in.</td></tr>';return;}
   tb.innerHTML=us.map((u,i)=>{
@@ -935,13 +936,14 @@ function renderUsers(us){
       '<br><span style="color:var(--t3)">Brands: '+(tBr.length?tBr.map(b=>escA(b)).join(', '):'all')+'</span>';
     return`<tr>
     <td><b>${escA(u.name)}</b></td>
-    <td style="color:var(--t3);font-size:12px">${escA(u.username)}${u.passwordSet?'':'<br><span style="color:var(--red)">New password not set yet</span>'}</td>
+    <td style="color:var(--t3);font-size:12px">${escA(u.username)}${u.passwordSet?'':'<br><span style="color:var(--red)">Own password not set yet</span>'}</td>
     <td style="font-size:12px">${escA(u.dept)}</td>
     <td><span class="lvl-badge">${escA(u.level)}</span></td>
     <td style="font-size:11px;max-width:200px;white-space:normal">${toolNames}</td>
     <td>
-      <button class="action-btn" onclick="editUser(${i})">Edit</button>
-      <button class="action-btn del" onclick="delUser(${i})">Remove</button>
+      ${u.owner&&!currentUser.owner?'':`<button class="action-btn" onclick="editUser(${i})">Edit</button>`}
+      ${currentUser.owner&&!u.owner?`<button class="action-btn" onclick="resetPassword(${i})">Reset password</button>`:''}
+      ${u.owner?'':`<button class="action-btn del" onclick="delUser(${i})">Remove</button>`}
     </td>
   </tr>`;}).join('');
 }
@@ -974,7 +976,9 @@ function openAddUser(){
   editingIdx=null;
   document.getElementById('modalTitle').textContent='New Member';
   document.getElementById('mUsername').readOnly=false;
-  ['mName','mUsername','mEmail','mPassword'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('mPassRow').style.display='';
+  ['mName','mUsername','mPassword'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('mPassword').value=tempPassword();
   document.getElementById('mDept').value='';
   document.getElementById('mLevel').value='';
   buildToolCheckboxes([]);buildBrandCheckboxes([]);
@@ -985,8 +989,8 @@ function editUser(i){
   document.getElementById('modalTitle').textContent='Edit Access';
   document.getElementById('mName').value=u.name;
   document.getElementById('mUsername').value=u.username;document.getElementById('mUsername').readOnly=true;
-  document.getElementById('mEmail').value=u.email||'';
-  document.getElementById('mPassword').value='';
+  
+  document.getElementById('mPassword').value='';document.getElementById('mPassRow').style.display='none';
   document.getElementById('mDept').value=u.dept;
   document.getElementById('mLevel').value=u.level;
   buildToolCheckboxes(u.tools?u.tools.split(','):[]);
@@ -998,19 +1002,39 @@ function closeModal(){document.getElementById('userModal').classList.remove('sho
 async function saveUser(){
   const name=document.getElementById('mName').value.trim();
   const username=document.getElementById('mUsername').value.trim();
-  const email=document.getElementById('mEmail').value.trim();
   const password=document.getElementById('mPassword').value;
   const dept=document.getElementById('mDept').value;
   const level=document.getElementById('mLevel').value;
   if(!name||!username||!dept||!level){showToast('All fields required');return;}
   const isNew=editingIdx===null;
   try{
-    const d=await account({action:'saveUser',isNew,password,user:{name,username,email,dept,level,tools:getSelectedTools().join(',')}});
+    const d=await account({action:'saveUser',isNew,password,user:{name,username,dept,level,tools:getSelectedTools().join(',')}});
     if(d.status!=='ok'){showToast(d.message||'Error saving user');return;}
     showToast(isNew?'User added!':'User updated!');
     closeModal();loadUsers();
   }catch(e){showToast('Error saving user');}
 }
+
+// easy to read out or type: no 0/O, 1/l/I
+function tempPassword(){
+  const c='abcdefghjkmnpqrstuvwxyz23456789';
+  return [...crypto.getRandomValues(new Uint32Array(10))].map((n,i)=>(i===5?'-':'')+c[n%c.length]).join('');
+}
+// owner only: a new temporary password, shown once so it can be passed on
+async function resetPassword(i){
+  const u=users[i],password=tempPassword();
+  if(!confirm('Give "'+u.username+'" a new password? Their current one stops working.'))return;
+  try{
+    const d=await account({action:'saveUser',password,user:{name:u.name,username:u.username,dept:u.dept,level:u.level,tools:u.tools}});
+    if(d.status!=='ok'){showToast(d.message||'Error resetting password');return;}
+    document.getElementById('tpUser').textContent=u.username;
+    document.getElementById('tpPass').value=password;
+    document.getElementById('passModal').classList.add('show');
+    loadUsers();
+  }catch(e){showToast('Error resetting password');}
+}
+function copyTemp(){navigator.clipboard.writeText('Portal username: '+document.getElementById('tpUser').textContent+'\nTemporary password: '+document.getElementById('tpPass').value).then(()=>showToast('Copied'),()=>document.getElementById('tpPass').select());}
+function closeTemp(){document.getElementById('tpPass').value='';document.getElementById('passModal').classList.remove('show');}
 
 async function delUser(i){
   const username=users[i].username;

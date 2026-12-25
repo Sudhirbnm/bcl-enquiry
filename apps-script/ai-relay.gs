@@ -4,7 +4,8 @@
  * and stores tasks given in chat (sheet "Tasks"). Never touches any report data sheet.
  * Holds the portal's logins (Script properties USER_<username>): only a salted hash of each password is kept,
  * and no action ever returns a password or a hash. Only an admin (level L1) can list or change users.
- * People set or reset their own password with a code sent to their company email.
+ * Only the owner (the user saved with owner: true) can add people or reset a password; a password the owner sets is
+ * temporary and must be changed at first sign-in. People change their own password with their current one.
  * Also keeps the admin's default report views (Script properties VIEW_<page>): every portal page reads them
  * with ?action=views; only an admin (level L1) can save them (action saveView).
  *
@@ -29,8 +30,6 @@ function handle(p) {
     switch (p.action) {
       case 'ping':   return out({ status: 'ok', model: MODEL });
       case 'login':  return out(login(p));
-      case 'sendCode': return out(sendCode(p));
-      case 'setPassword': return out(setPassword(p));
       case 'changePassword': return out(changePassword(p));
       case 'users':  requireAdmin(p.token); return out({ status: 'ok', users: allUsers().map(publicUser) });
       case 'saveUser': return out(saveUser(p));
@@ -62,7 +61,7 @@ function allUsers() {
 }
 // what the People tab may see: never the hash
 function publicUser(u) {
-  return { name: u.name, username: u.username, email: u.email || '', dept: u.dept, level: u.level, tools: u.tools || '', passwordSet: !!u.hash && !u.temp };
+  return { name: u.name, username: u.username, dept: u.dept, level: u.level, tools: u.tools || '', owner: !!u.owner, passwordSet: !!u.hash && !u.temp };
 }
 function withLock(fn) {
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -100,43 +99,10 @@ function login(p) {
   if (!p.username || !p.password) return fail('Enter your username and password');
   if (tooMany('bad_', p.username, MAX_WRONG)) return fail(WAIT);
   const u = getUser(p.username);
-  if (u && !u.hash) return { status: 'setPassword' };
+  if (u && !u.hash) return { status: 'reset' };        // the owner has not given a new password yet
   if (!u || !passwordOk(u, p.password)) { countTry('bad_', p.username, 900); return { status: 'failed' }; }
   if (u.temp) return { status: 'changePassword' };
   return { status: 'ok', token: issueToken(u), user: publicUser(u) };
-}
-function sendCode(p) {
-  const name = String(p.username || '').trim();
-  if (!name) return fail('Enter your username');
-  const c = CacheService.getScriptCache();
-  if (c.get('wait_' + userKey(name))) return fail('A code was just sent. Please wait a minute before asking again.');
-  if (tooMany('codes_', name, 8)) return fail('Too many codes asked for. Please try again later.');
-  c.put('wait_' + userKey(name), '1', 60);
-  countTry('codes_', name, 21600);
-  const u = getUser(name);
-  if (u && u.email) {
-    const n = Utilities.computeHmacSha256Signature(Utilities.getUuid(), secret()).slice(0, 6).reduce((a, b) => a * 256 + (b & 255), 0);
-    const code = String(n % 1000000).padStart(6, '0');
-    c.put('code_' + userKey(name), code, 900);
-    c.remove('codebad_' + userKey(name));
-    MailApp.sendEmail({ to: u.email, name: 'BCL Report Portal', subject: 'Your code to set a new portal password',
-      body: 'Hello,\n\nYour code for the Brand Concepts report portal is ' + code + '\n\nUsername: ' + u.username +
-        '\n\nType it on the portal\u2019s login page to set your new password. It works for 15 minutes.\nIf you did not ask for this, ignore this mail; your login stays as it is. Never give this code to anyone.\n\nBrand Concepts Limited' });
-  }
-  return { status: 'ok' };          // the same answer for unknown usernames
-}
-function setPassword(p) {
-  return withLock(() => {
-    const c = CacheService.getScriptCache(), k = userKey(p.username), code = c.get('code_' + k), u = getUser(p.username);
-    if (!code || !u) return fail('That code has expired. Please ask for a new one.');
-    if (tooMany('codebad_', p.username, 5)) { c.remove('code_' + k); return fail('Too many wrong codes. Please ask for a new one.'); }
-    if (String(p.code || '').trim() !== code) { countTry('codebad_', p.username, 900); return fail('That code does not match'); }
-    const weak = weakPassword(p.newPassword, u.username);
-    if (weak) return fail(weak);
-    applyPassword(u, p.newPassword, false); putUser(u);
-    c.removeAll(['code_' + k, 'codebad_' + k, 'bad_' + k]);
-    return { status: 'ok', token: issueToken(u), user: publicUser(u) };
-  });
 }
 function changePassword(p) {
   return withLock(() => {
@@ -156,25 +122,25 @@ function requireAdmin(token) {
   if (u.l !== 'L1') throw new Error('Only a portal admin can do this');
   return u;
 }
-const otherAdmins = name => allUsers().filter(x => x.level === 'L1' && !same(x.username, name)).length;
 function saveUser(p) {
-  requireAdmin(p.token);
+  const me = requireAdmin(p.token);
   const x = p.user || {}, t = v => String(v == null ? '' : v).trim();
-  const name = t(x.name), username = t(x.username), email = t(x.email), dept = t(x.dept), level = t(x.level), password = String(p.password || '');
+  const name = t(x.name), username = t(x.username), dept = t(x.dept), level = t(x.level), password = String(p.password || '');
   if (!name || !username || !dept || !level) return fail('All fields required');
   if (!/^[\w.@+ -]{2,80}$/.test(username)) return fail('Use letters, numbers, dots and dashes in the username');
   if (!/^L[1-4]$/.test(level)) return fail('Pick a level');
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('That email address does not look right');
-  if (!email && !password && p.isNew) return fail('Give an email address, or set a temporary password');
+  if (!me.owner && (p.isNew || password)) return fail('Only the portal owner can add people or reset passwords');
+  if (p.isNew && !password) return fail('Password required for new user');
   const weak = password ? weakPassword(password, username) : '';
   if (weak) return fail(weak);
   return withLock(() => {
     const old = getUser(username);
     if (p.isNew && old) return fail('That username is already taken');
     if (!p.isNew && !old) return fail('That user no longer exists');
-    if (old && old.level === 'L1' && level !== 'L1' && !otherAdmins(username)) return fail('This is the only admin, so the level must stay L1');
-    const u = Object.assign(old || { username: username, v: Utilities.getUuid().slice(0, 8) }, { name: name, email: email, dept: dept, level: level, tools: t(x.tools) });
-    if (password) applyPassword(u, password, true);   // a password set by an admin is temporary: the person must change it at sign-in
+    if (old && old.owner && !me.owner) return fail('Only the owner can change this login');
+    if (old && old.owner && level !== 'L1') return fail('The owner\u2019s level must stay L1');
+    const u = Object.assign(old || { username: username, v: Utilities.getUuid().slice(0, 8) }, { name: name, dept: dept, level: level, tools: t(x.tools) });
+    if (password) applyPassword(u, password, true);   // temporary: the person must change it at sign-in
     const json = JSON.stringify(u);
     if (json.length > 8500) return fail('Too many reports or brands ticked to save');
     putUser(u);
@@ -185,7 +151,9 @@ function deleteUser(p) {
   const me = requireAdmin(p.token);
   return withLock(() => {
     if (same(p.username, me.u)) return fail('You can\u2019t remove your own login');
-    if (!getUser(p.username)) return fail('That user no longer exists');
+    const u = getUser(p.username);
+    if (!u) return fail('That user no longer exists');
+    if (u.owner) return fail('The owner\u2019s login can\u2019t be removed');
     props().deleteProperty(userKey(p.username));
     return { status: 'ok' };
   });
@@ -216,7 +184,7 @@ function auth(token) {
   if (Date.now() > info.exp) throw new Error('Session expired — please sign in to the portal again');
   const u = getUser(info.u);
   if (!u || !info.v || u.v !== info.v) throw new Error(again);
-  return { u: info.u, n: u.name, l: u.level };
+  return { u: info.u, n: u.name, l: u.level, owner: !!u.owner };
 }
 function countUse(user) {
   const key = 'use_' + user + '_' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyyMMdd');
