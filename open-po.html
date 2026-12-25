@@ -37,7 +37,9 @@ a{color:inherit;text-decoration:none}
 .logo-co{font-size:12px;font-weight:600;color:var(--muted)}
 .logo-title{font-size:17px;font-weight:600;letter-spacing:-.02em}
 .logo-sub{font-size:12px;color:var(--muted);margin-top:1px}
-.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.topbar-left,.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.topbar-left{flex:none}
+.topbar-left+.logo{margin-right:auto}
 .badge{font-size:12px;color:var(--muted);background:rgba(0,0,0,.05);padding:5px 11px;border-radius:20px;white-space:nowrap}
 .badge b{color:var(--text);font-weight:500}
 .badge.warn{background:#fff4e5;color:var(--amber);cursor:pointer}
@@ -47,7 +49,6 @@ a{color:inherit;text-decoration:none}
 .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn-primary:hover{background:#0077ed}
 .btn-sm{font-size:12px;padding:4px 10px}
-#fileInput{display:none}
 
 .tabs{display:flex;justify-content:center;padding:14px 16px 4px}
 .seg{display:inline-flex;background:#e3e3e8;border-radius:9px;padding:2px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
@@ -153,6 +154,10 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 <body>
 
 <div class="topbar">
+  <div class="topbar-left">
+    <a class="btn" href="index.html">‹ Portal</a>
+    <button class="btn btn-primary" onclick="loadAll(true)">Refresh</button>
+  </div>
   <div class="logo">
     <div class="logo-co">Ganak</div>
     <div class="logo-title">Open PO</div>
@@ -162,10 +167,6 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
     <span class="badge" id="asOf" style="display:none">As of <b id="asOfVal">—</b></span>
     <span class="badge warn" id="mmPill" style="display:none" onclick="switchPage('check')"></span>
     <span class="badge warn" id="unPill" style="display:none" onclick="switchPage('check')"></span>
-    <button class="btn btn-primary" onclick="loadAll(true)">Refresh</button>
-    <button class="btn" onclick="document.getElementById('fileInput').click()" title="Open Pending PO.xlsx (and Item Master) from this computer">Open file…</button>
-    <a class="btn" href="index.html">‹ Portal</a>
-    <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsb" multiple onchange="openFiles(event)">
   </div>
 </div>
 
@@ -264,7 +265,6 @@ const ENGINE=(function(){
     return hdr.indexOf('buying');
   }
   let PO_INFO=null;
-  function isPO(XLSX,wb){return !!findHeader(XLSX,wb,['barcode','itempendingqty'],15);}
   // rows: [ean,qty,po,orderT,delT,vendor,cur,rate,landed,amount,remark,buyingFor]
   function parsePO(XLSX,wb){
     const f=findHeader(XLSX,wb,['barcode','itempendingqty'],15);
@@ -390,7 +390,7 @@ const ENGINE=(function(){
     return root;
   }
 
-  return{getPOInfo:()=>PO_INFO,isPO,parsePO,parseMaster,buildRows,buckets,tree,fmtD,dateT,MON,UNMAPPED,TOL};
+  return{getPOInfo:()=>PO_INFO,parsePO,parseMaster,buildRows,buckets,tree,fmtD,dateT,MON,UNMAPPED,TOL};
 })();
 /*ENGINE-END*/
 
@@ -409,7 +409,7 @@ const brandOK=b=>!ALLOWED||ALLOWED.has(String(b).trim().toUpperCase());
 const COST_OK=!ALLOWED;
 
 let ROWS=[],UNMAPPED=[],MISMATCH=[],PAGE='brand',MEAS='qty',PER='m';
-let MASTER=null,POROWS=null,POINFO=null,SRC='';
+let MASTER=null,POROWS=null,POINFO=null;
 const OPEN=new Set();   // expanded row ids
 
 /* ── saved copies (IndexedDB) — the Item Master is only downloaded again when it changes ── */
@@ -462,9 +462,7 @@ let _loading=false,AUTO_CHECKED=false,DATA_T=null;
 async function loadAll(refresh){
   if(_loading)return;
   if(!OPENPO_RELAY){
-    const m=await cacheGet(CACHE_VER+'master');
-    if(m){MASTER=m.data;}
-    stateMsg('Live data connection isn’t set up yet','The Open PO Relay URL has not been added to this page.<br>Meanwhile use <b>Open file…</b> to open Pending PO.xlsx (and the Item Master) from this computer.',false);
+    stateMsg('Live data connection isn’t set up yet','The Open PO Relay URL has not been added to this page.<br>Please tell the portal admin.',false);
     document.getElementById('ldRows').innerHTML='';return;
   }
   _loading=true;USE_SAVED=!refresh;const had=ROWS.length>0;
@@ -477,7 +475,7 @@ async function loadAll(refresh){
     if(!had)ldRows(files);
     const checks=files.map((f,i)=>checkFile(f,i));checks.forEach(p=>p.catch(()=>{}));
     const got=[];for(let i=0;i<files.length;i++)got.push(await readFile(files[i],i,await checks[i]));
-    {const g=got.find(g=>g.type==='openpo');POROWS=g.data;POINFO=g.meta||null;}MASTER=got.find(g=>g.type==='master').data;SRC='Dropbox';
+    {const g=got.find(g=>g.type==='openpo');POROWS=g.data;POINFO=g.meta||null;}MASTER=got.find(g=>g.type==='master').data;
     DATA_T=USE_SAVED||got.some(g=>g.stale)?await savedInfo():Date.now();
     build(had);
     const stale=got.filter(g=>g.stale).map(g=>g.name);
@@ -494,7 +492,8 @@ async function loadAll(refresh){
   _loading=false;USE_SAVED=true;
 }
 async function checkFile(f,i){
-  const cached=await cacheGet(CACHE_VER+f.type);
+  let cached=await cacheGet(CACHE_VER+f.type);
+  if(cached&&cached.version==='local')cached=null;   // opened from a computer with the old “Open file…” button (removed, Sumit 2026-12-25): read Dropbox instead
   if(USE_SAVED&&cached)return{cached,saved:true};
   ldRow(i,'Checking Dropbox…');
   try{return{j:await relay({action:'file',name:f.name,have:cached?cached.version:''}),cached};}
@@ -517,23 +516,6 @@ async function readFile(f,i,res){
   return{...f,data,meta};
 }
 
-/* ── OPEN FILE(S) from this computer ── */
-async function openFiles(ev){
-  const fs=[...ev.target.files];ev.target.value='';if(!fs.length)return;
-  stateMsg('Reading file…','',true);document.getElementById('ldRows').innerHTML='';await yieldUI();
-  try{
-    for(const f of fs){
-      const wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array'});
-      if(ENGINE.isPO(XLSX,wb)){POROWS=ENGINE.parsePO(XLSX,wb);POINFO=ENGINE.getPOInfo();SRC=f.name;}
-      else{MASTER=ENGINE.parseMaster(XLSX,wb);await cachePut(CACHE_VER+'master',{version:'local',data:MASTER,savedAt:Date.now()});}
-    }
-    if(!MASTER){const m=await cacheGet(CACHE_VER+'master');if(m)MASTER=m.data;}
-    if(!POROWS){stateMsg('Now open Pending PO.xlsx','Item Master read ✓ — open the Pending PO file next.',false);return;}
-    if(!MASTER)toast('⚠ No Item Master yet — brand/category show as Unmapped. Open the Item Master too.');
-    build(ROWS.length>0);
-  }catch(e){console.error(e);stateMsg('Couldn’t read the file',esc(e.message),false);}
-}
-
 /* ── BUILD + FILTERS ── */
 function todayT(){const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate());}
 function build(keep){
@@ -543,7 +525,7 @@ function build(keep){
   document.getElementById('view').style.display='block';
   document.getElementById('filterBar').style.display='flex';
   document.getElementById('asOf').style.display='';
-  document.getElementById('asOfVal').textContent=ENGINE.fmtD(todayT())+(SRC&&SRC!=='Dropbox'?' · '+SRC:DATA_T?' · data '+fmtWhen(DATA_T):'');
+  document.getElementById('asOfVal').textContent=ENGINE.fmtD(todayT())+(DATA_T?' · data '+fmtWhen(DATA_T):'');
   document.getElementById('asOf').title='Overdue is counted up to today. Data = when this browser last got the Pending PO file from Dropbox.';
   const mp=document.getElementById('mmPill');
   if(MISMATCH.length){mp.textContent='⚠ '+MISMATCH.length+' amount mismatch'+(MISMATCH.length>1?'es':'');mp.style.display='';}else mp.style.display='none';

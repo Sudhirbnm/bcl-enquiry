@@ -39,12 +39,13 @@ a{color:inherit;text-decoration:none}
 .logo-co{font-size:12px;font-weight:600;color:var(--muted)}
 .logo-title{font-size:17px;font-weight:600;letter-spacing:-.02em}
 .logo-sub{font-size:12px;color:var(--muted);margin-top:1px}
-/* header: one centred title "Secondary Business" (Sumit, 2026-12-10); buttons stay on the right */
+/* header: one centred title "Secondary Business" (Sumit, 2026-12-10); ‹ Portal and Refresh on the left (2026-12-25) */
 .topbar{display:grid;grid-template-columns:1fr auto 1fr}
 .topbar .logo{grid-column:2;text-align:center}
 .topbar .logo-title{font-size:22px;font-weight:700}
+.topbar-left{grid-column:1;justify-self:start}
 .topbar-right{grid-column:3;justify-self:end}
-.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.topbar-left,.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .badge{font-size:12px;color:var(--muted);background:rgba(0,0,0,.05);padding:5px 11px;border-radius:20px;white-space:nowrap}
 .badge b{color:var(--text);font-weight:500}
 .badge.warn{background:#fff4e5;color:var(--amber);cursor:pointer}
@@ -54,7 +55,6 @@ a{color:inherit;text-decoration:none}
 .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn-primary:hover{background:#0077ed}
 .btn-sm{font-size:12px;padding:4px 10px}
-#fileInput{display:none}
 
 .tabs{display:flex;justify-content:center;padding:14px 16px 4px}
 .seg{display:inline-flex;background:#e3e3e8;border-radius:9px;padding:2px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
@@ -217,6 +217,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 @media(max-width:760px){
   .topbar{padding:10px 12px;grid-template-columns:1fr}
   .topbar .logo,.topbar-right{grid-column:1;justify-self:center}
+  .topbar-left{justify-self:start}
   .filter-bar{padding:10px 12px;gap:10px;width:auto}
   .fl{flex:1 1 45%}
   .ms-btn{min-width:0;max-width:none}
@@ -271,17 +272,19 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .rb-back{flex:none}
 .rb-asof{font-size:12px;color:var(--muted);background:#ececf0;border-radius:999px;padding:3px 10px;white-space:nowrap}
 .rb-asof b{color:var(--text)}
-.rb-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rb-left,.rb-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rb-left .topbar-left{display:contents}
+.rb-left .btn-primary{order:1}   /* ‹ Portal, ‹ Brands, Refresh */
 .rb-right .topbar-right{gap:6px}
 body.inbrand .topbar,body.inbrand #asOf{display:none!important}
 .viewbar{display:flex;justify-content:center;margin:0 auto 12px;max-width:100%;padding:0 16px}
 /* brand report: compact header so the report gets the room (Sumit) */
 @media(min-width:761px){
   body.inbrand .tabs{display:none}
-  body.inbrand .brandbar{display:grid!important;grid-template-columns:minmax(70px,1fr) auto auto minmax(max-content,1fr);align-items:center;gap:10px;width:85vw;max-width:1700px;margin:10px auto 6px;padding:0;min-height:34px}
-  body.inbrand .rb-back{justify-self:start}
+  body.inbrand .brandbar{display:grid!important;grid-template-columns:minmax(max-content,1fr) auto auto minmax(max-content,1fr);align-items:center;gap:10px;width:85vw;max-width:1700px;margin:10px auto 6px;padding:0;min-height:34px}
+  body.inbrand .rb-left{justify-self:start;flex-wrap:nowrap}
   body.inbrand .rb-right,body.inbrand .rb-right .topbar-right{justify-self:end;flex-wrap:nowrap}
-  body.inbrand #pageSeg button,body.inbrand .rb-right .btn{padding:4px 12px;font-size:12.5px}
+  body.inbrand #pageSeg button,body.inbrand .rb-left .btn{padding:4px 12px;font-size:12.5px}
   body.inbrand .rb-title.haslogo{background:none;padding:0;line-height:0}
   body.inbrand .rb-title{font-size:20px;font-weight:700;color:var(--accent);background:rgba(0,113,227,.08);padding:4px 18px;border-radius:999px;letter-spacing:.01em}
   body.inbrand .viewbar{margin:0 auto 6px}
@@ -326,16 +329,16 @@ td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
 <body>
 
 <div class="topbar">
+  <div class="topbar-left">
+    <a class="btn" href="index.html">‹ Portal</a>
+    <button class="btn btn-primary" onclick="loadAll(true)">Refresh</button>
+  </div>
   <div class="logo">
     <div class="logo-title">Secondary Business</div>
   </div>
   <div class="topbar-right">
     <span class="badge" id="asOf" style="display:none">Sales up to <b id="asOfVal">—</b></span>
     <span class="badge warn" id="unPill" style="display:none" onclick="switchPage('check')"></span>
-    <button class="btn btn-primary" onclick="loadAll(true)">Refresh</button>
-    <button class="btn" onclick="document.getElementById('fileInput').click()" title="Open Secondary Billing, Item Master and stock files from this computer">Open file…</button>
-    <a class="btn" href="index.html">‹ Portal</a>
-    <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsb" multiple onchange="openFiles(event)">
   </div>
 </div>
 
@@ -344,7 +347,7 @@ td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
   <button data-p="check" onclick="switchPage('check')">Data Check</button>
 </div></div>
 
-<div class="brandbar" id="brandBar" style="display:none"><button class="btn btn-sm rb-back" id="rbBack" onclick="goHome()">‹ Brands</button><span class="rb-title" id="rbTitle"></span><span class="rb-asof" id="rbAsOf" title="Latest sale day in the billing files loaded"></span><div class="rb-right" id="rbRight"></div></div>
+<div class="brandbar" id="brandBar" style="display:none"><div class="rb-left" id="rbLeft"><button class="btn rb-back" id="rbBack" onclick="goHome()">‹ Brands</button></div><span class="rb-title" id="rbTitle"></span><span class="rb-asof" id="rbAsOf" title="Latest sale day in the billing files loaded"></span><div class="rb-right" id="rbRight"></div></div>
 <div class="viewbar" id="viewBar" style="display:none"><div class="seg" id="viewSeg"></div></div>
 
 <div class="filter-bar" id="filterBar" style="display:none">
@@ -441,7 +444,6 @@ const ENGINE=(function(){
   const SEC_COLS={party:['party','partyname','channelpartner'],loc:['location','store','storename'],date:['date','billdate','saledate'],
     ean:['eancode','ean','barcode'],qty:['saleqty','qty','saleqnty'],nsv:['nsv','netsale','netsalesvalue']};
   const isSecHdr=h=>colOf(h,SEC_COLS.party)>=0&&colOf(h,SEC_COLS.ean)>=0&&colOf(h,SEC_COLS.nsv)>=0;
-  function isSecondary(XLSX,wb){return !!findHeader(XLSX,wb,isSecHdr,15);}
   // returns {rows:[[party,loc,dayT,ean,qty,nsv]], maxT}
   function parseSecondary(XLSX,wb){
     const f=findHeader(XLSX,wb,isSecHdr,15);
@@ -489,7 +491,6 @@ const ENGINE=(function(){
   // An EAN listed for more than one channel takes its RETAIL line.
   const DISC_PCT=['discount','discountpercent','discountpct','disc','discpercent','discpct','eossdiscount'];
   const isDiscHdr=h=>colOf(h,SEC_COLS.ean)>=0&&colOf(h,DISC_PCT)>=0&&colOf(h,SEC_COLS.nsv)<0&&colOf(h,SEC_COLS.party)<0;
-  function isDiscount(XLSX,wb){return !!findHeader(XLSX,wb,isDiscHdr,15);}
   const DISC_OTHER='Other dis',DISC_NONE='No offer';
   // Stock value of an offer (Sumit, 2026-12-16): MRP less the consumer offer; flat offer = flat price per piece; B1G1 = 50% off.
   // Claude's reading for mixed offers: "Buy 1 get 30%, Buy 2 get 40%" takes the first step (30%); "Flat 30% and B1G1" = 30% then 50%
@@ -547,7 +548,6 @@ const ENGINE=(function(){
   // CD % is the margin the party keeps; net realisation to BCL = NSV × (1 − CD %).
   const MG_BRAND=['brand','branddept','branddepartment','category'];
   const isMgHdr=h=>colOf(h,SEC_COLS.party)>=0&&colOf(h,MG_BRAND)>=0&&colOf(h,['cd','cdpercent','cdpct'])>=0&&colOf(h,SEC_COLS.ean)<0;
-  function isMargin(XLSX,wb){return !!findHeader(XLSX,wb,isMgHdr,15);}
   // returns {rows:[[PARTY, brand token, dept token, cd fraction]]}
   function parseMargin(XLSX,wb){
     const f=findHeader(XLSX,wb,isMgHdr,15);
@@ -594,7 +594,6 @@ const ENGINE=(function(){
     qty:['stockqty','stock','soh','closingstock','closingqty','stockinhand','qtyinhand','qty']};
   const isStkHdr=h=>colOf(h,STK_COLS.ean)>=0&&colOf(h,STK_COLS.qty)>=0&&colOf(h,SEC_COLS.nsv)<0&&h.indexOf('mrp')<0&&
     colOf(h,['stockqty','stock','soh','closingstock','closingqty','stockinhand','qtyinhand'])>=0;
-  function isStock(XLSX,wb){return !!findHeader(XLSX,wb,isStkHdr,15);}
   // returns {byParty:{PARTY:{ean:qty}}, byPos:{'PARTY\tLOCATION':{ean:qty}}, hasParty, hasLoc}
   // POS key = Party + Location written the same way as in the billing files (spaces collapsed, upper case), so stock joins each store
   function parseStock(XLSX,wb){
@@ -618,7 +617,6 @@ const ENGINE=(function(){
   // 30-day rule; stores not in the master keep the 30-day rule. LTL and New keep their own rules (Sumit).
   const LM_STATUS=['activeclosed','activeclose','status','storestatus','locationstatus'];
   const isLocHdr=h=>colOf(h,SEC_COLS.party)>=0&&colOf(h,['location'])>=0&&colOf(h,LM_STATUS)>=0&&colOf(h,['brand'])>=0&&colOf(h,SEC_COLS.ean)<0&&colOf(h,SEC_COLS.nsv)<0;
-  function isLocMaster(XLSX,wb){return !!findHeader(XLSX,wb,isLocHdr,15);}
   const LM_INFO=[['code',['locationcode','loccode']],['type',['locationtype']],['grade',['grade']],['city',['city']],['state',['state']],['zone',['zone']],['mall',['mallstreet','mall']],['asm',['asm']],['tl',['teamleader']]];
   // returns {rows:[[PARTY, LOCATION, brand, dept, status]], pos:{'PARTY\tLOCATION':{code,type,grade,city,state,zone,mall,asm,tl}}, upto}
   function parseLocMaster(XLSX,wb){
@@ -1000,7 +998,7 @@ const ENGINE=(function(){
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{parseImages,isLocMaster,parseLocMaster,locStatusFn,gpAdd,isDiscount,parseDiscount,offerRule,DISC_OTHER,DISC_NONE,isSecondary,parseSecondary,isStock,parseStock,parseCost,isCost:(XLSX,wb)=>!!findHeader(XLSX,wb,isGrnHdr,15),costRates,isMargin,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,eboLines,closedStores,inSet,joinSets,
+  return{parseImages,parseLocMaster,locStatusFn,gpAdd,parseDiscount,offerRule,DISC_OTHER,DISC_NONE,parseSecondary,parseStock,parseCost,costRates,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,eboLines,closedStores,inSet,joinSets,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -1009,7 +1007,7 @@ if(typeof module!=='undefined')module.exports=ENGINE;
 
 /* ───────────────── SETTINGS ───────────────── */
 // Web App URL of the "Secondary Sale Relay" Google Apps Script (apps-script/secondary-relay.gs).
-// It serves the Secondary Billing files (and later the stock file) from Dropbox. Until it is set, use "Open file…".
+// It serves the Secondary Billing files (and later the stock file) from Dropbox.
 const SECONDARY_RELAY='https://script.google.com/macros/s/AKfycbzDV-OoZDV8jyluM9MVzFnLA-4YGcunX6-e0jDtJNPFiZDdk3a1O4OgtPumNNzYEmGt/exec';
 // The Item Master comes from the Buying Relay (buying-dropbox.html) when the Secondary relay does not list one.
 const BUYING_RELAY='https://script.google.com/macros/s/AKfycbx8iEh_5d0dB1e6xysjv9WJ9Khw9AiaUayOINTftbgTKEtssoUSTd13iZrCaS_2uBAA/exec';
@@ -1032,7 +1030,7 @@ const VIEWS=[['sum','Summary'],['pos','Performance'],['cat','Category'],['yoy','
 const EBO_VIEWS=[['ebos','Store performance'],['cat','Category performance'],['style','Style performance'],['wk','Weekly review'],['eoss','EOSS']];   // Sumit, 2026-12-20
 const homeView=()=>EBO?'ebos':'sum';
 let VIEW=(()=>{const v=hashGet('v');return (EBO?EBO_VIEWS:VIEWS).some(x=>x[0]===v)?v:homeView();})();
-let FILES=[],FY='',LEVEL=1,PAGE='card',SRC='';
+let FILES=[],FY='',LEVEL=1,PAGE='card';
 const SUM={};          // FY → summarised billing [[party,ean,monthIdx,qty,nsv,pos,day]]
 const UPTO={};         // FY → last sale date
 let IMGS=null,LOCM=null,DISC=null,MASTER=null,STOCK=null,LAST=null,MARGIN=null,MGFN=null,COSTS={},COST=null;   // COSTS: GRN file → {e}; COST: ean → ₹ rate   // MARGIN: party margin file (CD % by Party + Brand + Dept)
@@ -1052,6 +1050,8 @@ async function cachePut(k,v){try{const db=await idb();await new Promise(res=>{
 // Open from saved data: the page opens on the copies saved in this browser and only goes to Dropbox on Refresh
 // (or for a file it has never saved). USE_SAVED is false while a Refresh runs.
 let USE_SAVED=true;
+// copies opened from a computer with the old “Open file…” button (removed, Sumit 2026-12-25) are deleted, so everyone reads Dropbox
+(async()=>{try{const db=await idb(),st=db.transaction(CACHE_STORE,'readwrite').objectStore(CACHE_STORE);['master','margin-local'].forEach(k=>st.delete(CACHE_VER+k));}catch(e){}})();
 async function savedInfo(){const r=await cacheGet(CACHE_VER+'refreshedAt');return r&&r.t?r.t:null;}
 function fmtWhen(t){const d=new Date(t);return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});}
 
@@ -1082,8 +1082,7 @@ let _loading=false;
 async function loadAll(refresh){
   if(_loading)return;
   if(!SECONDARY_RELAY){
-    const m=await cacheGet(CACHE_VER+'master');if(m)MASTER=m.data;
-    stateMsg('Live data connection isn’t set up yet','The Secondary Sale Relay URL has not been added to this page.<br>Meanwhile use <b>Open file…</b> to open a Secondary Billing file and the Item Master (and a stock file, if you have one) from this computer.',false);
+    stateMsg('Live data connection isn’t set up yet','The Secondary Sale Relay URL has not been added to this page.<br>Please tell the portal admin.',false);
     document.getElementById('ldRows').innerHTML='';return;
   }
   _loading=true;USE_SAVED=!refresh;const had=!!LAST;
@@ -1102,10 +1101,8 @@ async function loadAll(refresh){
     if(!FY||!secs.some(f=>f.fy===FY))FY=homeFY(secs.map(f=>f.fy));   // opens on the current FY
     const want=FILES.filter(f=>f.type!=='secondary'||f.fy===FY||(refresh&&SUM[f.fy])).sort((a,b)=>(a.type==='secondary'?0:a.type==='stock'?1:2)-(b.type==='secondary'?0:b.type==='stock'?1:2));
     await fetchFiles(want,!had);
-    if(!MARGIN){const m=await cacheGet(CACHE_VER+'margin-local');if(m)setMargin(m.data);}   // opened from this computer earlier
     if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});if(had)toast('✓ Latest data from Dropbox loaded');}
     else{const t=await savedInfo();toast(t?'Saved data from '+fmtWhen(t)+'. Press Refresh for the latest from Dropbox.':'Showing saved data. Press Refresh for the latest from Dropbox.');}
-    SRC='Dropbox';
     pruneCosts();
     // Refresh keeps the filters, tab and week on screen (Sumit, 2026-12-14)
     if(refresh&&had){saveState();try{PEND=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');}catch(e){PEND=null;}}
@@ -1233,34 +1230,6 @@ async function pickFY(fy){
   build(true);
 }
 
-/* ── OPEN FILE(S) from this computer ── */
-async function openFiles(ev){
-  const fs=[...ev.target.files];ev.target.value='';if(!fs.length)return;
-  stateMsg('Reading file…','',true);document.getElementById('ldRows').innerHTML='';await yieldUI();
-  try{
-    for(const f of fs){
-      const wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array'});
-      if(ENGINE.isSecondary(XLSX,wb)){
-        const s=ENGINE.parseSecondary(XLSX,wb);
-        const fy=ENGINE.fyFromName(f.name)||(s.maxT!=null?ENGINE.fyFromDate(s.maxT):'');
-        SUM[fy]=moveStores(ENGINE.summarise(s.rows));UPTO[fy]=s.maxT;FY=fy;
-        if(!FILES.some(x=>x.type==='secondary'&&x.fy===fy))FILES.push({name:f.name,type:'secondary',fy});
-      }else if(ENGINE.isLocMaster(XLSX,wb)){setLocM(ENGINE.parseLocMaster(XLSX,wb));toast('✓ Location Master read: '+Object.keys(LOCM.pos).length+' stores');}
-      else if(ENGINE.isDiscount(XLSX,wb)){DISC=ENGINE.parseDiscount(XLSX,wb);toast('✓ EOSS discount read for '+Object.keys(DISC.e).length+' EANs');}
-      else if(ENGINE.isStock(XLSX,wb)){STOCK=moveStock(ENGINE.parseStock(XLSX,wb));}
-      else if(ENGINE.isCost(XLSX,wb)){COSTS[f.name]=ENGINE.parseCost(XLSX,wb);COST=ENGINE.costRates(Object.values(COSTS));toast('✓ Purchase rates read for '+Object.keys(COST).length+' EANs');}
-      else if(ENGINE.isMargin(XLSX,wb)){setMargin(ENGINE.parseMargin(XLSX,wb));await cachePut(CACHE_VER+'margin-local',{version:'local',data:MARGIN,savedAt:Date.now()});toast('✓ Party margin read: '+marginFileRows().length+' Party + Brand lines');}
-      else{MASTER=ENGINE.parseMaster(XLSX,wb);await cachePut(CACHE_VER+'master',{version:'local',data:MASTER,savedAt:Date.now()});}
-      SRC=f.name;
-    }
-    if(!MASTER){const m=await cacheGet(CACHE_VER+'master');if(m)MASTER=m.data;}
-    if(!MARGIN){const m=await cacheGet(CACHE_VER+'margin-local');if(m)setMargin(m.data);}
-    if(!Object.keys(SUM).length){stateMsg('Now open a Secondary Billing file','Item Master'+(STOCK?' and stock':'')+' read ✓. Open a Secondary Billing file next.',false);return;}
-    if(!MASTER)toast('⚠ No Item Master yet: Brand and Dept show as Unmapped. Open the Item Master too.');
-    build(!!LAST);
-  }catch(e){console.error(e);stateMsg('Couldn’t read the file',esc(e.message),false);}
-}
-
 /* ── BUILD + FILTERS ── */
 function build(keep){
   if(!SUM[FY]){const fys=Object.keys(SUM).sort().reverse();if(!fys.length)return;FY=fys[0];}
@@ -1268,8 +1237,8 @@ function build(keep){
   document.getElementById('view').style.display='block';
   document.getElementById('filterBar').style.display=PAGE==='check'||(HOME&&PAGE==='card')?'none':'flex';
   document.getElementById('asOf').style.display=UPTO[FY]!=null?'':'none';
-  document.getElementById('asOfVal').textContent=ENGINE.fmtD(UPTO[FY])+(SRC&&SRC!=='Dropbox'?' · '+SRC:'');
-  // FY list: every year the relay knows + any opened from this computer
+  document.getElementById('asOfVal').textContent=ENGINE.fmtD(UPTO[FY]);
+  // FY list: every year the relay knows
   const fys=[...new Set(FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)))].sort().reverse();
   document.getElementById('fFY').innerHTML=fys.map(f=>`<option value="${esc(f)}"${f===FY?' selected':''}>FY ${esc(f)}${SUM[f]?'':' (load)'}</option>`).join('');
   if(!MS.fMonth)MS.fMonth={vals:ENGINE.FY_MONTHS.slice(),sel:new Set(ENGINE.FY_MONTHS),labelFn:()=>monthSel().label};
@@ -1543,12 +1512,14 @@ function drawBrandBar(){
   const card=PAGE==='card'&&BRANDS.length,rep=card&&!HOME;
   document.getElementById('brandBar').style.display=rep?'flex':'none';
   document.getElementById('viewBar').style.display=rep?'flex':'none';
-  // inside a brand report the header is one compact row: ‹ Brands left, brand name in the middle, Report Card / Data Check right
+  // inside a brand report the header is one compact row: ‹ Portal, ‹ Brands and Refresh left, brand name in the middle, Report Card / Data Check right
   document.body.classList.toggle('inbrand',!!rep);
   const av=document.getElementById('asOfVal'),ao=document.getElementById('asOf'),rb=document.getElementById('rbAsOf');
   if(rb){const t=av&&ao&&ao.style.display!=='none'?av.textContent:'';rb.innerHTML=t&&t!=='—'?'Sales up to <b>'+esc(t)+'</b>':'';rb.style.display=rb.innerHTML?'':'none';}
   const ps=document.getElementById('pageSeg'),tr=document.querySelector('.topbar-right'),rr=document.getElementById('rbRight'),dst=rep?rr:document.querySelector('.tabs'),tdst=rep?rr:document.querySelector('.topbar');
-  // inside a brand the page title block goes and Refresh / Open file / Portal join the brand row (Sumit)
+  // inside a brand the page title block goes and ‹ Portal / Refresh join the brand row, on its left (Sumit, 2026-12-25)
+  const tl=document.querySelector('.topbar-left'),ldst=rep?document.getElementById('rbLeft'):document.querySelector('.topbar');
+  if(tl&&ldst&&tl.parentNode!==ldst)ldst.insertBefore(tl,ldst.firstChild);
   if(tr&&tdst&&tr.parentNode!==tdst)tdst.insertBefore(tr,tdst===rr?rr.firstChild:null);if(ps&&dst&&ps.parentNode!==dst)dst.appendChild(ps);
   document.getElementById('rbBack').style.display=ALLOWED&&BRANDS.length<2?'none':'';
   const rt=document.getElementById('rbTitle'),lg=BRAND&&brandLogo(BRAND);
@@ -2742,7 +2713,7 @@ const MG_SRC={file:'In the margin file',other:'Not in file: party’s other rate
 let MGROWS=[];
 function marginMasterHtml(c){
   const msg=(t,s)=>`<div class="card"><div class="state" style="padding:40px 20px"><div class="t">${t}</div><div>${s}</div></div></div>`;
-  if(!MARGIN)return msg('No party margin file loaded','Open the party margin file with <b>Open file…</b> (or add it to the relay as type “margin”) to see the margin master.');
+  if(!MARGIN)return msg('No party margin file loaded','The margin master comes from the party margin file on Dropbox. Press Refresh to try again.');
   MGROWS=[];
   c.root.kids.forEach(B=>{if(BRAND&&B.name!==BRAND)return;B.kids.forEach(P=>P.kids.forEach(D=>{
     const i=MGFN.info(P.name,B.name,D.name);MGROWS.push({party:P.name,brand:B.name,dept:D.name,nsv:D.nsv,cd:i.cd,src:i.src,nr:i.cd==null?null:D.nsv*(1-i.cd)});}));});
@@ -3478,7 +3449,7 @@ function marginCheckHtml(c){
   MGMISS.sort((a,b)=>b.NSV-a.NSV);
   const tot=c.root.nsv,miss=MGMISS.reduce((s,x)=>s+x.NSV,0);
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Party margin — lines not in the margin file</div>
-    <div class="card-s">${!MARGIN?'No party margin file loaded yet. Open it with <b>Open file…</b> (or add it to the relay as type “margin”) to see Net Realisation.':MGMISS.length?MGMISS.length+' Party + Brand + Dept line(s), '+fL(miss)+' L NSV ('+fP(tot?miss/tot:0)+' of NSV), have no margin, so they are left out of Net Realisation.':'Every Party + Brand + Dept line has a margin ✓'}</div></div>
+    <div class="card-s">${!MARGIN?'The party margin file from Dropbox is not loaded, so Net Realisation can’t be shown. Press Refresh to try again.':MGMISS.length?MGMISS.length+' Party + Brand + Dept line(s), '+fL(miss)+' L NSV ('+fP(tot?miss/tot:0)+' of NSV), have no margin, so they are left out of Net Realisation.':'Every Party + Brand + Dept line has a margin ✓'}</div></div>
     ${MARGIN&&MGMISS.length?'<button class="btn btn-sm" onclick="dlMgMiss()">⬇ Excel</button>':''}</div>`;
   if(MARGIN&&MGMISS.length){
     h+=`<div class="tw"><table class="rep dt"><thead><tr><th>Party</th><th>Brand</th><th>Dept</th><th class="n">NSV ₹L</th></tr></thead><tbody>`;
