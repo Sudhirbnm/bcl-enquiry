@@ -386,7 +386,7 @@ td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
   <div id="view" style="display:none"></div>
 </div>
 <div class="toast" id="toast"></div>
-<div class="md" id="md" onclick="if(event.target===this)closeStores()"><div class="md-box card" id="mdBox"></div></div>
+<div class="md" id="md" onclick="if(event.target===this)closeStores()"><div class="md-box card" id="mdBox" data-win></div></div>
 
 <script>
 /*ENGINE-START*/
@@ -1702,7 +1702,7 @@ function drawStores(){
   const e=STORELIST,all=storeRows(e),rows=posShown(e),hasLY=e.c&&e.c.hasLY;
   const tot=rows.reduce((t,r)=>{t.q+=r.q;t.v+=r.v;t.mo+=r.mo;t.sq+=r.sq;t.l+=r.l;t.gp+=r.gp;t.nr+=r.nr;return t;},{q:0,v:0,mo:0,sq:0,l:0,gp:0,nr:0}),tg=tot.l>0?tot.v/tot.l-1:null;
   const per='FY '+FY+' · '+monthSel().label;
-  let h=`<div class="md-h"><div><div class="card-t">${e.sty?'Stores':'Active POS'} · ${esc(e.path)}${e.c&&e.c.ltl?' · '+e.c.ltl+' stores':''}</div>
+  let h=`<div class="md-h" data-winbar><div><div class="card-t">${WIN.bar('closeStores()')}${e.sty?'Stores':'Active POS'} · ${esc(e.path)}${e.c&&e.c.ltl?' · '+e.c.ltl+' stores':''}</div>
     <div class="card-s">${lsCount(rows.length,all.length,'stores')}${e.sty?` (<b>${e.sty.sell}</b> selling, <b>${e.sty.ns}</b> not selling: stores in these filters that sold other items but not this one)`:''} · ${esc(per)} · NSV in ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${lsTopBox('stores')}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
@@ -1713,7 +1713,7 @@ function drawStores(){
   h+=`</tbody></table></div>`;
   document.getElementById('mdBox').innerHTML=h;document.getElementById('mdBox').classList.remove('wide');document.getElementById('md').classList.add('on');stSync();
 }
-function closeStores(){document.getElementById('md').classList.remove('on');}
+function closeStores(){document.getElementById('md').classList.remove('on');WIN.reset(document.getElementById('mdBox'));}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeStores();});
 // Store lists (Active POS, LTL / New / Closed doors, no-sale doors), Sumit 2026-12-19: click a heading to sort (numbers largest first,
 // then smallest first, then the default order; "–" / "new" always last); # stays 1, 2, 3… in the order shown; "Show top N" keeps the
@@ -3096,7 +3096,7 @@ function wkDays(){
   const gc=(a,b)=>{if(!(b>0)||a==null)return'<td class="n z">–</td>';const g=Math.round((a/b-1)*1e6)/1e6;return`<td class="n ${gCls(g)}">${fG(g)}</td>`;};
   const per=k=>P[k]?wkLbl(P[k].K,P[k].a,P[k].b):'–',unit=m==='wtd'?'Day':m==='mtd'?'Day of month':'Month';
   WKD={rows,cols,G,lbl,dl,tot,unit,X};
-  let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${m==='ytd'?'Month':'Day'}-wise NSV · ${esc(X.path)}${X.ltl?' · '+esc(X.ltl)+' stores':''}</div>
+  let h=`<div class="md-h" data-winbar><div><div class="card-t">${WIN.bar('closeStores()')}${X.TT} · ${m==='ytd'?'Month':'Day'}-wise NSV · ${esc(X.path)}${X.ltl?' · '+esc(X.ltl)+' stores':''}</div>
     <div class="card-s">NSV ₹ Lakhs · ${m==='wtd'?'Monday to Sunday, each column on its own dates':m==='mtd'?'day 1, 2, 3 … of each month':'April to March'} · same filters as the summary</div></div>
     <div><button class="btn btn-sm" onclick="dlWkDays()">⬇ Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
     <div class="tw md-b"><table class="rep dt"><thead><tr><th class="lbl">${unit}</th>${cols.map(([k,n])=>`<th class="n">${n}<br><span class="card-s">${per(k)}</span></th>`).join('')}${G.map(([,n])=>`<th class="n">${n}</th>`).join('')}</tr></thead><tbody>`;
@@ -3353,7 +3353,7 @@ function nsOut(){const L=WKX.L;return nsShown().map(r=>({Party:r.party,'Location
 function drawNoSale(){
   const e=STORELIST,rows=nsShown(),X=WKX,L=X.L,per=k=>X.P[k]?wkLbl(X.P[k].K,X.P[k].a,X.P[k].b):'–';
   const tot=rows.reduce((t,r)=>{t.ly+=r.ly;t.pw+=r.pw;t.stk+=r.stk;return t;},{ly:0,pw:0,stk:0});
-  let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${esc(e.name)} doors with no sale · ${esc(e.path)}</div>
+  let h=`<div class="md-h" data-winbar><div><div class="card-t">${WIN.bar('closeStores()')}${X.TT} · ${esc(e.name)} doors with no sale · ${esc(e.path)}</div>
     <div class="card-s">${LTOP>0&&rows.length<e.rows.length?'Top '+rows.length.toLocaleString('en-IN')+' of ':''}<b style="color:var(--red)">${e.rows.length.toLocaleString('en-IN')}</b> doors with no sale in ${esc(L.cy.toLowerCase())} (${esc(per('cy'))}) · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${lsTopBox('doors')}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
@@ -3387,7 +3387,7 @@ function drawDoors(){
   const L=X.L,cols=X.cols,G=X.G,gk={ly:'gl',pw:'gw'};
   // GAP = this period minus LY / last period, ₹ Lakhs (Sumit, 2026-12-16: "LY 15 TY 13 GAP 2"); shown signed, red when below
   const gap=(a,b)=>{const d=Math.round(((a||0)-(b||0))*1e6)/1e6;const sm=Math.abs(d)<0.05;return`<td class="n ${sm?'':d>0?'up ga':'down ga'}">${!d?'–':sm?'0.0':(d>0?'+':'−')+fL(Math.abs(d))}</td>`;};
-  let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${esc(e.name)} doors · ${esc(e.path)}</div>
+  let h=`<div class="md-h" data-winbar><div><div class="card-t">${WIN.bar('closeStores()')}${X.TT} · ${esc(e.name)} doors · ${esc(e.path)}</div>
     <div class="card-s">${lsCount(rows.length,all.length,'of '+e.rows.length.toLocaleString('en-IN')+' doors')} · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('all',DOORF,'doorF','All doors')}${seg('neg',DOORF,'doorF','Negative growth')}${seg('pos',DOORF,'doorF','Positive growth')}<span style="width:10px"></span>${seg('ly',DOORB,'doorB','Growth vs LY')}${L.pw?seg('pw',DOORB,'doorB','Growth vs '+L.s):''}<span style="width:10px"></span>${lsTopBox('doors')}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
@@ -3546,6 +3546,7 @@ VIEWDEF.ready().then(()=>{
 </script>
 <script src="table-sort.js"></script>
 <script src="secondary-ask.js"></script>
+<script src="win-buttons.js"></script>
 <script src="ai-knowledge.js"></script>
 <script src="ai-assist.js"></script>
 <script>

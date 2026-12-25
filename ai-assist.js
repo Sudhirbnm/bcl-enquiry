@@ -23,6 +23,9 @@
 .bai-drawer{position:fixed;top:0;right:0;bottom:0;width:440px;max-width:100vw;z-index:960;background:#f5f5f7;display:none;flex-direction:column;
   box-shadow:-10px 0 40px rgba(0,0,0,.14);border-left:1px solid rgba(0,0,0,.08)}
 .bai-open .bai-ov{display:block}.bai-open .bai-drawer{display:flex}
+.bai-inline .bai-win{display:none}.bai-win .win-btns{margin-right:2px;vertical-align:middle}
+.bai-drawer.win-full :is(.bai-body,.bai-ft){padding-left:max(16px,calc(50% - 550px));padding-right:max(16px,calc(50% - 550px))}
+@media(max-width:760px){.bai-win{display:none}}
 .bai{display:flex;flex-direction:column;height:100%;min-height:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter','Segoe UI',Roboto,sans-serif;color:#1d1d1f;font-size:14px;letter-spacing:-.005em}
 .bai-hd{display:flex;align-items:center;gap:10px;padding:14px 16px;background:rgba(255,255,255,.85);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
 .bai-hd .t{flex:1;min-width:0}.bai-hd .t b{display:block;font-size:15px;font-weight:600}.bai-hd .t span{font-size:12px;color:#6e6e73}
@@ -221,7 +224,7 @@
   function build() {
     node = document.createElement('div'); node.className = 'bai';
     node.innerHTML = `
-<div class="bai-hd"><div class="t"><b>Assistant</b><span>${esc(CFG.report)}</span></div>
+<div class="bai-hd" data-winbar><span class="bai-win">${WIN.bar('BCLAI.close()')}</span><div class="t"><b>Assistant</b><span>${esc(CFG.report)}</span></div>
   <button class="bai-ib bai-spk" title="Read answers aloud">${ICON_SPK(speakOn)}</button>
   <button class="bai-ib bai-clr" title="New conversation">↺</button>
   <button class="bai-ib bai-x" title="Close">✕</button></div>
@@ -392,7 +395,7 @@
   function ensureDrawer() {
     if (drawer) return;
     drawer = document.createElement('div');
-    drawer.innerHTML = '<div class="bai-ov"></div><div class="bai-drawer"></div>';
+    drawer.innerHTML = '<div class="bai-ov"></div><div class="bai-drawer" data-win></div>';
     document.body.appendChild(drawer);
     $('.bai-ov', drawer).onclick = close;
   }
@@ -400,7 +403,7 @@
     snapshot(); ensureDrawer(); $('.bai-drawer', drawer).appendChild(node); $('.bai-x', node).style.display = '';
     drawer.classList.add('bai-open'); renderBody(); setTimeout(() => $('.bai-in', node).focus(), 50);
   }
-  function close() { if (drawer) drawer.classList.remove('bai-open'); stopVoice(); }
+  function close() { if (drawer) { drawer.classList.remove('bai-open'); WIN.reset($('.bai-drawer', drawer)); } stopVoice(); }
   function mountTab(el) {
     if (!node) return; close(); inlineHost = el; el.innerHTML = '<div class="bai-inline"></div>';
     $('.bai-inline', el).appendChild(node); $('.bai-x', node).style.display = 'none'; renderBody();
