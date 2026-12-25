@@ -59,7 +59,7 @@ button{font-family:inherit}
 .page.active{display:flex;flex-direction:column}
 
 /* ── LANDING ── */
-.home-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:36px 24px;min-height:calc(100vh - 52px)}
+.home-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:30px 24px;min-height:calc(100vh - 128px)}
 .home-hd{text-align:center;margin-bottom:30px}
 /* floating business words + soft glow behind the landing page */
 #page-home{position:relative;overflow:hidden}
@@ -70,11 +70,27 @@ button{font-family:inherit}
   animation:auraBreathe 9s ease-in-out infinite}
 @keyframes auraBreathe{0%,100%{opacity:.65;transform:translate(-50%,-50%) scale(.94)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}
 @media (prefers-reduced-motion:reduce){.home-aura{animation:none}}
-.home-kicker{font-size:13px;font-weight:600;color:var(--t2);margin-bottom:12px;letter-spacing:0}
-.home-hd h1{font-size:clamp(32px,5vw,52px);font-weight:700;letter-spacing:-.03em;line-height:1.08}
-.home-hd h1 span{color:var(--t3)}
+.home-logo{margin-bottom:22px}
+.home-logo img{display:block;width:clamp(210px,20vw,270px);height:auto;margin:0 auto}
+.home-hd h1{font-size:clamp(32px,5vw,52px);font-weight:700;letter-spacing:-.03em;line-height:1.08;text-wrap:balance}
 .home-hd p{margin-top:14px;text-wrap:balance;color:var(--t2);font-size:19px;letter-spacing:-.01em}
-.home-foot{margin-top:28px;font-size:12px;color:var(--t3)}
+.home-foot{margin-top:24px;font-size:12px;color:var(--t3)}
+/* brand logos moving along the bottom; the script repeats the set so the loop has no gap */
+.brand-strip{position:relative;z-index:1;flex:none;height:76px;display:flex;align-items:center;overflow:hidden;background:#fff;border-top:1px solid var(--hair)}
+.bs-track{display:flex;flex:none;animation:stripMove 45s linear infinite}
+.bs-set{display:flex;flex:none;align-items:center}
+.bs-set img{display:block;height:44px;width:auto;margin:0 34px;border-radius:4px}
+.bs-set img.wide{height:30px}
+@keyframes stripMove{to{transform:translateX(-25%)}}
+@media (prefers-reduced-motion:reduce){#page-home .brand-strip{height:auto;min-height:76px;padding:12px 0;justify-content:center}.bs-track{animation:none;flex:0 1 auto}.bs-set{flex:0 1 auto;flex-wrap:wrap;justify-content:center;gap:12px 0}.bs-set[aria-hidden]{display:none}}
+@media (min-width:761px) and (max-height:780px){
+  .home-wrap{padding:16px 24px}
+  .home-logo{margin-bottom:12px}.home-logo img{width:190px}
+  .home-hd{margin-bottom:18px}.home-hd h1{font-size:36px}.home-hd p{margin-top:8px;font-size:16px}
+  .login-box{padding:20px 32px 18px}
+  .home-foot{margin-top:14px}
+  .brand-strip{height:60px}.bs-set img{height:36px}.bs-set img.wide{height:25px}
+}
 
 /* ── ENQUIRY FORM ── */
 .enq-wrap{max-width:700px;margin:0 auto;padding:28px 20px 60px;width:100%}
@@ -211,11 +227,13 @@ input[type=date]{color-scheme:light}
   .user-chip{padding:2px;background:none}.user-name{display:none}
   .logout-btn{font-size:14px}
   /* landing */
-  .home-wrap{min-height:calc(100vh - 48px);padding:32px 16px 24px;justify-content:flex-start}
+  .home-wrap{min-height:calc(100vh - 112px);padding:26px 16px 20px;justify-content:flex-start}
   .home-hd{margin-bottom:24px}
   .home-hd h1{font-size:32px}
   .home-hd p{font-size:16px}
-  .home-foot{margin-top:20px}
+  .home-logo{margin-bottom:16px}
+  .home-foot{margin-top:18px}
+  .brand-strip{height:64px}.bs-set img{height:36px;margin:0 22px}.bs-set img.wide{height:25px}
   /* enquiry */
   .enq-wrap{padding:20px 16px 30px}
   .enq-hero h2{font-size:24px}.enq-hero p{font-size:14px}
@@ -267,8 +285,8 @@ input[type=date]{color-scheme:light}
 <canvas class="home-float" id="homeFloat" aria-hidden="true"></canvas>
 <div class="home-wrap">
   <div class="home-hd">
-    <div class="home-kicker">Ganak <span style="color:var(--blue)">✦</span></div>
-    <h1>What's the move?</h1>
+    <div class="home-logo"><img src="img/brand-concepts.png" width="560" height="134" alt="Brand Concepts"></div>
+    <h1>Every number. One place.</h1>
     <p>Know what's selling, what's coming, what's next.</p>
   </div>
   <div class="login-box">
@@ -291,6 +309,17 @@ input[type=date]{color-scheme:light}
   </div>
   <div class="home-foot">Ganak · Brand Concepts Limited</div>
 </div>
+<div class="brand-strip"><div class="bs-track" id="brandTrack">
+  <div class="bs-set">
+    <img src="img/brands/tommy-hilfiger.png" width="144" height="96" alt="Tommy Hilfiger">
+    <img src="img/brands/superdry.png" width="527" height="96" alt="Superdry" class="wide">
+    <img src="img/brands/benetton.png" width="183" height="96" alt="United Colors of Benetton">
+    <img src="img/brands/off-white.png" width="345" height="96" alt="Off-White" class="wide">
+    <img src="img/brands/monkey-troopers.png" width="160" height="96" alt="Monkey Troopers">
+    <img src="img/brands/juicy-couture.png" width="403" height="96" alt="Juicy Couture" class="wide">
+    <img src="img/brands/aeropostale.png" width="601" height="96" alt="Aéropostale" class="wide">
+  </div>
+</div></div>
 </div>
 
 <!-- ══ ENQUIRY PAGE ══ -->
@@ -953,8 +982,14 @@ function showToast(msg){
 
 buildDD();
 
+// ── LANDING: brand strip ── four copies of the set; the loop moves by one
+(function(){
+  const track=document.getElementById('brandTrack'),set=track.firstElementChild;
+  for(let i=0;i<3;i++){const c=set.cloneNode(true);c.setAttribute('aria-hidden','true');track.appendChild(c);}
+})();
+
 // ── LANDING: floating business words ──
-// This page is public: generic terms only, never figures, brands, parties or stores.
+// This page is public: generic terms only, never figures, parties or stores.
 (function(){
   const WORDS=['NSV','GOLY','POS','LTL','YTD','MTD','MRP','ASP','GP %','EOSS','EBO','LFS','WSV','COGS','GRN','EAN','OTB','LY',
     'Point of Sale','Like-to-Like','Sell-through','Net Realisation','Sale / POS','Open PO','Cost Factor','Margin','Season','Discount %','Inward','Zone'];
@@ -995,7 +1030,7 @@ buildDD();
     const d=Math.min(window.devicePixelRatio||1,2);
     W=r.width;H=r.height;cv.width=Math.round(W*d);cv.height=Math.round(H*d);
     ctx.setTransform(d,0,0,d,0,0);
-    texts=[...page.querySelectorAll('.home-kicker,.home-hd h1,.home-hd p,.home-foot')].map(el=>{
+    texts=[...page.querySelectorAll('.home-logo,.home-hd h1,.home-hd p,.home-foot')].map(el=>{
       const g=document.createRange();g.selectNodeContents(el);const b=g.getBoundingClientRect();
       return{l:b.left-r.left,t:b.top-r.top,r:b.right-r.left,b:b.bottom-r.top};});
     if(resized)build();
