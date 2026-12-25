@@ -120,7 +120,7 @@ a{color:inherit;text-decoration:none}
 @media(max-width:760px){.rep.two th.pos,.rep.two td.pos{position:static;width:48px;min-width:48px;max-width:48px;padding-left:6px;padding-right:6px}
   .rep.two th.tree,.rep.two td.tree{left:0;min-width:118px;max-width:150px;white-space:normal}.rep.two td,.rep.two th{padding-left:7px;padding-right:7px}}
 #zoneTbl th:not(.pos):not(.tree),#zoneTbl td:not(.pos):not(.tree){padding-left:6px;padding-right:6px}.kpi .v.zv{font-size:16px;line-height:1.25}.kpi .s b{font-weight:600}
-.zcity{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:14px}.zcity>.card{min-width:0}.zcity .rep :is(th,td):not(.pos):not(.tree){padding-left:6px;padding-right:6px}.zcity .rep :is(th,td).pos{width:50px;min-width:50px;max-width:50px;padding-left:4px;padding-right:6px;white-space:nowrap}.zcity .rep :is(th,td).tree{left:50px;min-width:120px}@media(max-width:760px){.zcity{grid-template-columns:minmax(0,1fr)}
+.zcity{margin-top:14px}@media(max-width:760px){
   :is(#zoneTbl,.zcity .rep) :is(th,td).pos{position:static;width:48px;min-width:48px;max-width:48px;padding-left:6px;padding-right:6px}
   :is(#zoneTbl,.zcity .rep) :is(th,td).tree{left:0;min-width:118px;max-width:150px;white-space:normal}}
 #qgTip{position:fixed;z-index:60;display:none;pointer-events:none;background:#fff;border:1px solid var(--bd);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.16);padding:6px 10px;font-size:12px;color:var(--muted);white-space:nowrap}
@@ -1998,8 +1998,14 @@ function posPerfHtml(c,N,path){
 /* ── ZONE (Sumit, 2026-12-25): zone, state and city of every store come from the Location Master. Highlights on top, then the zone
    table (Zone › State › City; View by · rows changes the rows, owner only), then Zone × Department with NSV and GOLY.
    Stores that are not in the master stay in, as "Zone not given", so the total is the same as on the other tabs. */
-let ZONES=null,ZONE_N=5;
-function zoneN(v){ZONE_N=Math.max(1,+v||5);render();}
+let ZONES=null,ZONE_N=10,ZONE_S={k:'nsv',dir:-1};   // city list: how many cities, and the heading that ranks them (Sumit, 2026-12-25)
+function zoneN(v){ZONE_N=+v||0;render();}   // 0 = all cities
+function zoneSort(k){ZONE_S={k,dir:ZONE_S.k===k?-ZONE_S.dir:k==='city'?1:-1};render();}
+// what each heading ranks by; null (no store, nothing to compare) always stays at the end
+const ZONE_RANK={pos:x=>x.n.pos||null,nsv:x=>x.n.pos?x.n.nsv:null,ly:x=>x.n.ly||null,chg:x=>x.chg,goly:x=>gOf(x.n),spp:x=>spp(x.n)};
+function zoneRank(a){const {k,dir}=ZONE_S,f=ZONE_RANK[k],nm=(x,y)=>x.n.name.localeCompare(y.n.name);
+  return a.slice().sort((x,y)=>{if(!f)return nm(x,y)*dir;const p=f(x),q=f(y);
+    return p==null||q==null?(p==null?1:0)-(q==null?1:0)||y.n.ly-x.n.ly||nm(x,y):(p-q)*dir||y.n.nsv-x.n.nsv||nm(x,y);});}
 const ZONE_DIMS=[['z:zone','Zone'],['z:state','State'],['z:city','City'],['z:grade','Grade'],['z:asm','ASM']],ZONE_DEF=['z:zone','z:state','z:city'];
 function zoneOn(){return !!(PAGE==='card'&&!HOME&&VIEW==='zone'&&LOCM&&MASTER&&MASTER.map);}
 function zoneDims(){return ZONE_DIMS.concat(yoyDims().filter(([d])=>hasDim(d)));}
@@ -2037,8 +2043,6 @@ function zoneHtml(c,path){
   // highlights
   const zs=zoneKids(Z,'z:zone'),real=zs.filter(z=>zoneReal(z.name)),g=hasLY?real.filter(z=>gOf(z)!=null).sort((a,b)=>gOf(b)-gOf(a)):[],sp=real.filter(z=>spp(z)!=null).sort((a,b)=>spp(b)-spp(a)),none=Z.kids.get(LOC_NONE.zone);
   const cities=[];real.forEach(z=>z.kids.forEach(s=>s.kids.forEach(x=>{if(zoneReal(x.name)&&(x.nsv||x.ly))cities.push({n:x,zone:z.name,state:s.name,chg:x.nsv-x.ly});})));
-  cities.sort((a,b)=>b.chg-a.chg||a.n.name.localeCompare(b.n.name));
-  const up=hasLY&&!FUT?cities.filter(x=>x.chg>0&&x.n.ly>0).slice(0,ZONE_N):[],dn=hasLY&&!FUT?cities.filter(x=>x.chg<0&&x.n.ly>0).slice(-ZONE_N).reverse():[];
   const tile=(k,n,v,sub,cls)=>`<div class="kpi${n&&n.pos?' kclick':''}"${n&&n.pos?` onclick="showStores(${regNode(n,path+' › '+n.name)})" title="Click to see the list of stores"`:''}><div class="k">${k}${n&&n.pos?' ›':''}</div><div class="v zv">${n?esc(n.name):'–'}</div><div class="s">${n?`<b class="${cls||''}">${v}</b> · ${sub}`:'Nothing to compare for these filters'}</div></div>`;
   const gt=(k,z)=>tile(k,z,z?fG(gOf(z)):'',z?'NSV '+fL(z.nsv)+' L, last year '+fL(z.ly)+' L':'',z?gCls(gOf(z)):'');
   // New and Closed stores have no fair growth to rank (little or no sale last year, or this year): the tiles show the biggest zones instead
@@ -2046,9 +2050,12 @@ function zoneHtml(c,path){
   let h=`<div class="kpis one">${noG?nt('Biggest zone by NSV',byV[0])+nt('Second zone by NSV',byV[1]):gt('Best zone by growth',g[0])+gt('Weakest zone by growth',g.length>1?g[g.length-1]:null)}
     ${tile('Highest sale per POS',sp[0],sp[0]?'₹'+fL2(spp(sp[0]))+' L a month':'','all zones '+fL2(spp(Z)))}
     ${none&&none.nsv>0?tile('Not in the Location Master',none,share(none)+' of NSV',fQ(none.pos)+' stores, no zone yet'):''}</div>`;
-  // one Show top pick for both lists, as on the Style tab (Sumit, 2026-12-25)
-  const topN=`<label class="note" style="display:inline-flex;align-items:center;gap:5px;margin:0">Show top <select class="plain" onchange="zoneN(this.value)">${[5,10,20,30,50].map(n=>`<option value="${n}"${n===ZONE_N?' selected':''}>${n}</option>`).join('')}</select></label>`;
-  const cityT=(t,a)=>`<div class="card"><div class="card-h"><div class="card-t">${t}</div>${topN}</div>${a.length?`<div class="tw"><table class="rep"><thead><tr><th class="pos">POS</th><th class="tree">City</th><th>NSV</th><th>LY NSV</th><th>Change</th><th>GOLY</th>${SPP_TH(c).replace('Sale / POS (₹L/month)','Sale / POS')}</tr></thead><tbody>${a.map(x=>`<tr>${posTd(x.n,path+' › '+x.n.name)}<td class="tree" title="${esc(x.state+' · '+x.zone)}">${esc(x.n.name)}</td><td>${fL(x.n.nsv)}</td><td>${fL(x.n.ly)}</td><td class="${x.chg<0?'down':'up'}">${x.chg<0?'−':'+'}${fL(Math.abs(x.chg))}</td>${lyCells(c,x.n)}${sppCell(c,x.n)}</tr>`).join('')}</tbody></table></div>`:'<p class="note">No city for these filters.</p>'}</div>`;
+  // one city list: the heading you click ranks all the cities, then the first N are shown (Sumit, 2026-12-25)
+  const topN=`<label class="note" style="display:inline-flex;align-items:center;gap:5px;margin:0">Show top <select class="plain" onchange="zoneN(this.value)">${[5,10,20,30,50,0].map(n=>`<option value="${n}"${n===ZONE_N?' selected':''}>${n||'All'}</option>`).join('')}</select></label>`;
+  const cth=(k,lbl,cls,tip)=>`<th class="${cls||''} ts-on${ZONE_S.k===k?' ts-act':''}" onclick="zoneSort('${k}')" title="${tip?tip+' ':''}Click to rank the cities by this, click again to turn the order around.">${lbl}<span class="ts-ar">${ZONE_S.k===k?(ZONE_S.dir<0?'▼':'▲'):'↕'}</span></th>`;
+  const cityT=()=>{const a=zoneRank(cities),b=ZONE_N?a.slice(0,ZONE_N):a,by={pos:'number of POS',nsv:'NSV',ly:'LY NSV',chg:'change in NSV',goly:'GOLY',spp:'Sale / POS'}[ZONE_S.k],all=b.length===a.length,w=b.length===1?' city':' cities';
+    return`<div class="card" id="zoneCity"><div class="card-h"><div><div class="card-t">${all?'All '+b.length+w:(by?(ZONE_S.dir<0?'Top ':'Bottom '):ZONE_S.dir>0?'First ':'Last ')+b.length+w} by ${by||'name'}</div><div class="card-s">Click a heading to rank all ${a.length} cities by it, click it again for lowest first · NSV in ₹ Lakhs · ONLINE, WH and stores without a city are left out</div></div>${topN}</div>
+    <div class="tw"><table class="rep"><thead><tr>${cth('pos','POS','pos')}${cth('city','City','tree')}${cth('nsv','NSV')}${hasLY?cth('ly','LY NSV')+cth('chg','Change','','NSV gained or lost over the same days last year.')+cth('goly','GOLY','','NSV growth over the same days last year.'):''}${cth('spp','Sale / POS','','NSV ÷ POS-months, ₹ Lakhs per POS per month.')}</tr></thead><tbody>${b.map(x=>`<tr>${posTd(x.n,path+' › '+x.n.name)}<td class="tree" title="${esc(x.state+' · '+x.zone)}">${esc(x.n.name)}</td><td>${fL(x.n.nsv)}</td>${hasLY?`<td>${fL(x.n.ly)}</td><td class="${x.chg<0?'down':'up'}">${x.chg<0?'−':'+'}${fL(Math.abs(x.chg))}</td>${lyCells(c,x.n)}`:''}${sppCell(c,x.n,true)}</tr>`).join('')}</tbody></table></div></div>`;};
   // zone table
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">${esc(T[0])} performance · ${ttl}</div>
     <div class="card-s">${T.length>1?'Click a row with ▸ to open the '+esc(T.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list · zone, state, city, grade and ASM come from the Location Master; stores not in it are under “${LOC_NONE.zone}”, so the total matches the other tabs, and Data Check lists them · NSV and GP in ₹ Lakhs · GOLY = NSV growth over the same days last year · Sale / POS = NSV ÷ POS-months, with its growth over last year${hasS?' · Stock Qty = current stock of the stores in the row':''} · Disc% = 1 − NSV ÷ MRP value</div>${rangeLine(c)}</div>
@@ -2068,7 +2075,7 @@ function zoneHtml(c,path){
   h+=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">Zone × Department · ${ttl}</div><div class="card-s">NSV in ₹ Lakhs, its growth over the same days last year, and Sale / POS (₹ Lakhs per POS per month, counting only the stores that sold that department), for every zone and department</div>${rangeLine(c)}</div></div>
     <div class="tw"><table class="rep two nopos" id="zoneDept"><thead><tr><th class="tree" rowspan="2">Zone</th>${deps.concat('Total').map(d=>`<th colspan="3" class="grp"><span class="dl">${esc(d)}</span></th>`).join('')}</tr><tr class="yrs">${deps.concat('').map(()=>'<th>NSV</th><th>GOLY</th><th title="NSV ÷ POS-months, ₹ Lakhs per POS per month: stores that sold the department, each counted once for every month it sold">Sale / POS</th>').join('')}</tr></thead>
     <tbody>${zs.filter(z=>z.nsv||z.ly).map(z=>line(z,'lb',z.name)).join('')}${line(Z,'tot','Total')}</tbody></table></div></div>`;
-  if(!noG&&(up.length||dn.length))h+=`<div class="zcity">${cityT((up.length?'Top '+up.length+' cities':'Cities')+' by NSV gained',up)}${cityT((dn.length?'Bottom '+dn.length+' cities':'Cities')+' by NSV lost',dn)}</div>`;
+  if(cities.length)h+=`<div class="zcity">${cityT()}</div>`;
   ZONES={R,Z,ids,T,keys,deps,zs,cities,hasS,hasLY,path,ltl:c.ltl};
   return h;
 }
@@ -2081,7 +2088,7 @@ function dlZone(){
   const zd=[...zs.filter(z=>z.nsv||z.ly),Z].map(z=>{const o={Zone:z===Z?'Total':z.name};deps.concat('Total').forEach(d=>{const n=d==='Total'?z:z.cols&&z.cols.get(d);o[d+' · NSV (₹L)']=n?r3(n.nsv):'';o[d+' · LY NSV (₹L)']=n&&hasLY?r3(n.ly):'';o[d+' · GOLY %']=n?gr(n):'';o[d+' · Sale / POS (₹L/month)']=n&&spp(n)!=null?r3(spp(n)):'';});return o;});
   const wb=XLSX.utils.book_new(),add=(a,t)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(a),t);
   add(out,'Zone');add(zd,'Zone x Department');
-  if(cities.length)add(cities.map(x=>({City:x.n.name,State:x.state,Zone:x.zone,POS:x.n.pos,'NSV (₹L)':r3(x.n.nsv),'LY NSV (₹L)':hasLY?r3(x.n.ly):'','Change (₹L)':hasLY?r3(x.chg):'','GOLY %':gr(x.n),'Sale / POS (₹L/month)':spp(x.n)==null?'':r3(spp(x.n)),'LY Sale / POS (₹L/month)':!hasLY||sppLY(x.n)==null?'':r3(sppLY(x.n))})),'Cities');
+  if(cities.length)add(zoneRank(cities).map(x=>({City:x.n.name,State:x.state,Zone:x.zone,POS:x.n.pos,'NSV (₹L)':r3(x.n.nsv),'LY NSV (₹L)':hasLY?r3(x.n.ly):'','Change (₹L)':hasLY?r3(x.chg):'','GOLY %':gr(x.n),'Sale / POS (₹L/month)':spp(x.n)==null?'':r3(spp(x.n)),'LY Sale / POS (₹L/month)':!hasLY||sppLY(x.n)==null?'':r3(sppLY(x.n))})),'Cities');
   XLSX.writeFile(wb,'BCL_Zone_'+(ltl?ltl+'_':'')+path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 /* ── STYLE PERFORMANCE: top styles carrying the business, and the bottom styles ── */
