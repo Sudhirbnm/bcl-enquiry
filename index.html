@@ -78,8 +78,6 @@ button{font-family:inherit}
 /* faint dot grid, fading out towards the edges */
 #page-home::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(rgba(1,118,189,.28) 1px,transparent 1.4px) center/26px 26px;
   -webkit-mask:radial-gradient(ellipse 60% 62% at 50% 42%,#000,transparent);mask:radial-gradient(ellipse 60% 62% at 50% 42%,#000,transparent)}
-.home-foot{margin-top:26px;text-align:center;font-size:36px}
-.home-foot span{display:block;margin-top:8px;font-size:14px;font-weight:700;color:#0a1733}
 /* brand logos moving along the bottom; the script repeats the set so the loop has no gap */
 .brand-strip{position:relative;z-index:1;flex:none;height:76px;display:flex;align-items:center;overflow:hidden;background:rgba(255,255,255,.35);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid rgba(1,118,189,.16)}
 .bs-track{display:flex;flex:none;animation:stripMove 60s linear infinite}
@@ -92,7 +90,6 @@ button{font-family:inherit}
   .home-wrap{padding:16px 24px}
   .home-logo{width:330px}
   .home-hd{margin-bottom:28px}
-  .home-foot{margin-top:18px;font-size:30px}.home-foot span{margin-top:6px}
   .brand-strip{height:60px}.bs-set{--bs:.85px}
 }
 
@@ -240,7 +237,6 @@ input[type=date]{color-scheme:light}
   .home-wrap{min-height:calc(100vh - 112px);padding:26px 16px 20px;justify-content:flex-start}
   .home-hd{margin-bottom:24px}
   .home-aura{background:radial-gradient(circle 260px at 0 88%,rgba(0,113,227,.17),transparent),radial-gradient(circle 260px at 100% 88%,rgba(232,176,58,.19),transparent)}
-  .home-foot{margin-top:18px}
   .brand-strip{height:64px}.bs-set{--bs:.8px}.bs-set img{margin:0 26px}
   /* enquiry */
   .enq-wrap{padding:20px 16px 30px}
@@ -311,7 +307,6 @@ input[type=date]{color-scheme:light}
       <button class="login-link" onclick="loginStep('signin')">Back to sign in</button>
     </div>
   </div>
-  <div class="home-foot"><b class="ganak">GANAK</b><span>by Brand Concepts</span></div>
 </div>
 <div class="brand-strip"><div class="bs-track" id="brandTrack">
   <div class="bs-set">
@@ -1033,13 +1028,13 @@ buildDD();
     const d=Math.min(window.devicePixelRatio||1,2);
     W=r.width;H=r.height;cv.width=Math.round(W*d);cv.height=Math.round(H*d);
     ctx.setTransform(d,0,0,d,0,0);
-    texts=[...page.querySelectorAll('.home-logo,.login-box,.home-foot')].map(el=>{
+    texts=[...page.querySelectorAll('.home-logo,.login-box')].map(el=>{
       const g=document.createRange();g.selectNodeContents(el);const b=g.getBoundingClientRect();
       return{l:b.left-r.left,t:b.top-r.top,r:b.right-r.left,b:b.bottom-r.top};});
     if(resized)build();
     draw(last/1000);
   }
-  // words fade as they pass behind the logo, the login fields and the footer text
+  // words fade as they pass behind the logo and the login fields
   function clear(o){
     let k=1;
     for(const t of texts){
