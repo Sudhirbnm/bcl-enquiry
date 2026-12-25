@@ -35,6 +35,7 @@ function handle(p) {
       case 'saveUser': return out(saveUser(p));
       case 'deleteUser': return out(deleteUser(p));
       case 'chat':   return out(chat(p));
+      case 'dataChat': return out(dataChat(p));
       case 'tasks':  { const u = auth(p.token); return out({ status: 'ok', tasks: listTasks(u, p.scope || 'mine') }); }
       case 'views':  return out({ status: 'ok', views: readViews() });
       case 'saveView': return out(saveView(p));
@@ -246,6 +247,37 @@ function chat(p) {
     messages.push({ role: 'user', content: results });
   }
   return { status: 'ok', text: 'Sorry, I could not finish that. Please try again.' };
+}
+
+/* ───────── chat over a report's full data (portal owner only) ─────────
+   The report page holds the data, so it runs the tools: this makes one call to Claude and hands back its reply, tool requests included.
+   The page works out the tables asked for and calls again with the results (secondary-ask.js, ai-assist.js). */
+function dataChat(p) {
+  const u = auth(p.token);
+  if (!u.owner) throw new Error('Only the portal owner can ask from the full data');
+  const messages = p.messages || [], lastMsg = messages[messages.length - 1];
+  if (!lastMsg || lastMsg.role !== 'user' || messages.length > 40) return fail('Bad request');
+  if (typeof lastMsg.content === 'string') countUse(u.u);      // one question counts once, however many tables it needs
+  const key = props().getProperty('ANTHROPIC_KEY');
+  if (!key) throw new Error('AI key not set in the relay (Script properties → ANTHROPIC_KEY)');
+  const today = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'EEE d MMM yyyy');
+  const req = {
+    model: MODEL, max_tokens: 6000, output_config: { effort: 'medium' },
+    // the fixed part (tools + report guide) and the running conversation are cached, so later rounds cost a fraction
+    cache_control: { type: 'ephemeral' },
+    system: [{ type: 'text', text: String(p.system || '').slice(0, 120000), cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: 'You are talking to ' + u.n + '. Today is ' + today + ' (India time).' }],
+    tools: (p.tools || []).slice(0, 10).map(t => ({ name: t.name, description: t.description, input_schema: t.input_schema })),
+    messages: messages
+  };
+  if (p.last) req.tool_choice = { type: 'none' };              // last round: answer with what is known
+  const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(req)
+  });
+  const j = JSON.parse(r.getContentText());
+  if (r.getResponseCode() !== 200) throw new Error((j.error && j.error.message) || ('AI error ' + r.getResponseCode()));
+  return { status: 'ok', content: j.content, stop_reason: j.stop_reason, usage: j.usage };
 }
 
 /* ───────── tasks (sheet "Tasks" in this spreadsheet) ───────── */

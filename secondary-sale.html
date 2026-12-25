@@ -3574,10 +3574,12 @@ VIEWDEF.ready().then(()=>{
 });}else loadAll();
 </script>
 <script src="table-sort.js"></script>
+<script src="secondary-ask.js"></script>
 <script src="ai-knowledge.js"></script>
 <script src="ai-assist.js"></script>
 <script>
-BCLAI.register({report:'Secondary Sale',about:(window.BCL_KNOW&&BCL_KNOW.reports['secsale'])||'',suggest:['Which party has the highest discount?','Which departments sell at the best ASP?','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']});
+// Only the portal owner's Ask AI answers from the full data (Sumit, 2026-12-25); everyone else's reads what is on screen, as before
+BCLAI.register({...(OWNER?{data:SECASK}:{}),report:'Secondary Sale',about:(window.BCL_KNOW&&BCL_KNOW.reports['secsale'])||'',suggest:OWNER?['Which TH stores fell the most this month?','Top 10 cities for Juicy Couture wallets, with stock','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']:['Which party has the highest discount?','Which departments sell at the best ASP?','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']});
 </script>
 </body>
 </html>
