@@ -398,6 +398,15 @@ const ENGINE=(function(){
 // Web App URL of the "Open PO Relay" Google Apps Script (serves Pending PO.xlsx + Item Master from Dropbox).
 const OPENPO_RELAY='https://script.google.com/macros/s/AKfycbzAT40IWeZDicuL2rvSeF3fXlRVHeUy5GB4sJDSC71prrR_3qQh_5AI9fnYCe0TMW61/exec';
 
+// Brand access: a user with brands ticked in the portal Admin panel (stored as "brand:NAME" in their tools) sees only those
+// brands' POs, without purchase cost (rate, landed rate, amount, value) and without Data Check (Sumit, 2026-12-25).
+// Admins and users with no brands ticked see all. This hides data on screen; it is not a data lock.
+const ALLOWED=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');if(!u||u.isAdmin)return null;
+  const b=String(u.tools||'').split(',').filter(t=>t.indexOf('brand:')===0).map(t=>t.slice(6).trim().toUpperCase()).filter(Boolean);
+  return b.length?new Set(b):null;}catch(e){return null;}})();
+const brandOK=b=>!ALLOWED||ALLOWED.has(String(b).trim().toUpperCase());
+const COST_OK=!ALLOWED;
+
 let ROWS=[],UNMAPPED=[],MISMATCH=[],PAGE='brand',MEAS='qty',PER='m';
 let MASTER=null,POROWS=null,POINFO=null,SRC='';
 const OPEN=new Set();   // expanded row ids
@@ -528,7 +537,7 @@ async function openFiles(ev){
 function todayT(){const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate());}
 function build(keep){
   const b=ENGINE.buildRows(POROWS,MASTER||{map:{}});
-  ROWS=b.rows;UNMAPPED=b.unmapped;MISMATCH=b.mismatch;
+  ROWS=b.rows.filter(r=>brandOK(r.Brand));UNMAPPED=ALLOWED?[]:b.unmapped;MISMATCH=ALLOWED?[]:b.mismatch;
   document.getElementById('stateBox').style.display='none';
   document.getElementById('view').style.display='block';
   document.getElementById('filterBar').style.display='flex';
@@ -588,11 +597,13 @@ function msOnly(id){const m=MS[id];m.sel=new Set(msShown(id));msDraw(id);render(
 document.addEventListener('click',msClose);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')msClose();});
 function setSeg(which,v){
+  if(which==='meas'&&!COST_OK)return;
   if(which==='meas')MEAS=v;else PER=v;
   document.querySelectorAll('#'+(which==='meas'?'measSeg':'perSeg')+' button').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
   render();
 }
 function switchPage(p){
+  if(p==='check'&&ALLOWED)return;
   PAGE=p;document.querySelectorAll('#pageSeg button').forEach(b=>b.classList.toggle('active',b.dataset.p===p));
   if(ROWS.length)render();
 }
@@ -609,8 +620,12 @@ function fmtFull(x){return MEAS==='qty'?Math.round(x).toLocaleString('en-IN')+' 
 
 /* ── RENDER ── */
 function render(){
-  if(!ROWS.length)return;
   const fbar=document.getElementById('filterBar');
+  if(!ROWS.length){
+    if(POROWS&&ALLOWED){fbar.style.display='none';
+      document.getElementById('view').innerHTML='<div class="card"><div class="state"><div class="t">No open PO for '+esc([...ALLOWED].join(', '))+'</div></div></div>';}
+    return;
+  }
   fbar.style.display=PAGE==='check'?'none':'flex';
   if(PAGE==='check')return renderCheck();
   const rows=filtered();
@@ -629,7 +644,7 @@ function render(){
     <div class="kpi"><div class="k">Total open (${mUnit})</div><div class="v">${fmt(root.ttl)}</div><div class="s">${pos} POs · ${ven} vendors</div></div>
     <div class="kpi"><div class="k">Overdue</div><div class="v red">${fmt(od)}</div><div class="s">${root.ttl?Math.round(od/root.ttl*100):0}% of open</div></div>
     <div class="kpi"><div class="k">Due in next ${PER==='m'?'6 months':'3 quarters'}</div><div class="v">${fmt(nx)}</div><div class="s">${bk.list[1].label} → ${bk.list[bk.list.length-2].label}</div></div>
-    <div class="kpi"><div class="k">${MEAS==='qty'?'Open value':'Open qty'}</div><div class="v">${MEAS==='qty'?'₹'+(rows.reduce((s,r)=>s+r.Value,0)/1e5).toFixed(1)+' L':Math.round(rows.reduce((s,r)=>s+r.Qty,0)).toLocaleString('en-IN')}</div><div class="s">${showCnt?root.styles.size+' styles · '+root.opts.size+' options':(MEAS==='qty'?'Qty × Landed Rate':'pcs')}</div></div>
+    ${COST_OK?`<div class="kpi"><div class="k">${MEAS==='qty'?'Open value':'Open qty'}</div><div class="v">${MEAS==='qty'?'₹'+(rows.reduce((s,r)=>s+r.Value,0)/1e5).toFixed(1)+' L':Math.round(rows.reduce((s,r)=>s+r.Qty,0)).toLocaleString('en-IN')}</div><div class="s">${showCnt?root.styles.size+' styles · '+root.opts.size+' options':(MEAS==='qty'?'Qty × Landed Rate':'pcs')}</div></div>`:''}
   </div>`;
 
   const title=PAGE==='brand'?'Brand View':'Category View';
@@ -713,7 +728,9 @@ function renderCheck(){
 }
 
 /* ── DOWNLOADS ── */
-function lineObj(r,bk){return{'Gsl PO':r.PO,'BarCode':r.EAN,'Vendor':r.Vendor,'Order Date':ENGINE.fmtD(r.OrderT),'Delivery Date':ENGINE.fmtD(r.DelT),
+const COST_COLS=['Rate','Landed Rate','Qty × Landed (₹L)','Amount (₹L)','Amount check'];
+function lineObj(r,bk){const o=lineAll(r,bk);if(!COST_OK)COST_COLS.forEach(k=>delete o[k]);return o;}
+function lineAll(r,bk){return{'Gsl PO':r.PO,'BarCode':r.EAN,'Vendor':r.Vendor,'Order Date':ENGINE.fmtD(r.OrderT),'Delivery Date':ENGINE.fmtD(r.DelT),
   'Bucket':(bk.list.find(b=>b.key===bk.of(r.DelT))||{label:'No date'}).label,'Brand':r.Brand,'Channel':r.Channel,'Category':r.Category,
   'Style':r.Style,'Style Code':r.StyleCode,'Style Name':r.StyleName,'Color':r.Color,'Remark':r.Remark,'Buying for':r.BuyingFor,'Currency':r.Currency,
   'Pending Qty':r.Qty,'Rate':r.Rate,'Landed Rate':r.Landed,'Qty × Landed (₹L)':+(r.Value/1e5).toFixed(2),'Amount (₹L)':r.Amount,'Amount check':r.Mismatch?'MISMATCH':''};}
@@ -729,6 +746,10 @@ function dlCheck(w){
   XLSX.writeFile(wb,'BCL_Open_PO_'+(w==='mm'?'Amount_Mismatch_':'Unmapped_')+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
+if(ALLOWED){
+  document.getElementById('measSeg').parentNode.style.display='none';
+  document.querySelector('#pageSeg [data-p="check"]').style.display='none';
+}
 loadAll();
 </script>
 <script src="view-defaults.js"></script>

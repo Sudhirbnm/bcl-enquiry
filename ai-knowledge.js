@@ -33,7 +33,7 @@ Tabs: Executive Summary (yearly value, qty, growth), Brand Analysis, Vendor Perf
 
 openpo: `OPEN PO — every pending purchase order line not yet received, by expected delivery month; overdue first.
 Source: "Pending PO.xlsx" + Item Master on Dropbox (Open PO Relay). Fields: PO No, PO date, Vendor, Brand, Category, Channel / Buying for, EAN/BarCode, Style, Colour, Qty, Landed Rate, Amount, Currency, Delivery Date.
-Views: Brand View / Category View tree (brand → category → style), switch Qty or Value (₹ lakh), Month or Quarter buckets; "ND" = no delivery date; checks for amount mismatches.`,
+Views: Brand View / Category View tree (brand → category → style), switch Qty or Value (₹ lakh), Month or Quarter buckets; "ND" = no delivery date; checks for amount mismatches. A user limited to certain brands sees only those brands, in Qty only: no rate, landed rate, amount or value, and no Data Check tab.`,
 
 otb: `OTB PLANNER (Open-To-Buy) — how much stock to buy per brand/category for the coming quarters.
 Source: Google Sheet with tabs "Data Sheet" (Brand Remark, Brand, Type of Business, Department, Category, Stock Channel, Option, Opening / Sale / Inward for 3 quarters, Budget % per quarter, Ideal Stock Cover), "OTB CALC" and "Budget and Cover days Calc".
