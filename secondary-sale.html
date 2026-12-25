@@ -336,6 +336,7 @@ td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
   <div class="fl" id="flYoyCols" style="display:none" title="Pick the columns to show (and download)"><label>Columns</label><div class="ms" id="fYoyCols"></div></div>
   <div class="fl" id="flSumRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fSumRows"></div></div>
   <div class="fl" id="flCatRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fCatRows"></div></div>
+  <div class="fl" id="flPerfRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fPerfRows"></div></div>
   <div class="fl" id="flEboRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fEboRows"></div></div>
   <div class="fl" id="flEboCol" style="display:none" title="Pick one field to split the figures into columns (for example Month or Brand), with a Total at the end of each group"><label>View by · columns</label><div class="ms" id="fEboCol"></div></div>
   <div class="fl" id="flSumMet" style="display:none" title="Pick the figures to show"><label>Columns</label><div class="ms" id="fSumMet"></div></div>
@@ -1462,7 +1463,7 @@ function homeFY(list){const c=curFY();return list.includes(c)?c:list.slice().sor
 // The View by · rows / View by · columns / Columns pickers show only in the owner's login (Sumit, 2026-12-25); everyone else
 // always gets the owner's saved default for them (or the built-in one), whatever their last visit or a link had.
 const VD_SKIP=new Set(['fMonth','fWeek','fYears','fBrand','fParty','fDept','fCat','fSeason','fDisc','fBase']);
-const VD_LOCK=['fYoyDim','fYoyCols','fSumRows','fCatRows','fEboRows','fEboCol','fSumMet'];
+const VD_LOCK=['fYoyDim','fYoyCols','fSumRows','fCatRows','fPerfRows','fEboRows','fEboCol','fSumMet'];
 const VD_OWNER=OWNER;   // the owner check above (Margin master tab uses it too)
 if(!VD_OWNER){const st=document.createElement('style');st.textContent=VD_LOCK.map(id=>'#fl'+id.slice(1)).join(',')+'{display:none!important}';document.head.appendChild(st);}
 function viewState(){
@@ -1538,7 +1539,7 @@ function drawBrandBar(){
   document.getElementById('flWeek').style.display=wkOn()&&!(HOME&&PAGE==='card')?'':'none';
   ['flSumRows','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()||(id==='flSumMet'&&eboStoreOn())?'':'none';});
   document.getElementById('flEboRows').style.display=eboStoreOn()?'':'none';document.getElementById('flEboCol').style.display='none';   // View by · columns removed (Sumit, 2026-12-20)
-  document.getElementById('flCatRows').style.display=catOn()?'':'none';
+  document.getElementById('flCatRows').style.display=catOn()?'':'none';document.getElementById('flPerfRows').style.display=perfOn()?'':'none';
   document.getElementById('flAct').style.display=!HOME&&VIEW==='sum'?'':'none';
   // on a brand page the Show buttons are Party / + Dept
   const lb=document.querySelectorAll('#lvlSeg button');
@@ -1800,7 +1801,7 @@ function stMsg(t){const n=document.getElementById('stNote');if(n){n.style.color=
 /* ── RENDER ── */
 function render(){
   if(!SUM[FY])return;
-  scopeFilters();wkFilterBar();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();
+  scopeFilters();wkFilterBar();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();perfFilterBar();
   const c=compute();LAST=c;POSREG=[];saveState();
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
@@ -1849,28 +1850,44 @@ function render(){
 }
 
 /* ── PERFORMANCE (Sumit, 2026-12-25; the tab was "POS performance"): like-to-like by channel (the party), click one for its
-   departments: Qty and NSV this year next to last year, GOLY, this year's ASP, Disc%, GP and GP%. The POS performance table stays as the second table under it. */
+   departments (View by · rows changes the rows): Qty and NSV this year next to last year, GOLY, this year's ASP, Disc%, GP and GP%. The POS performance table stays as the second table under it. */
 let PERF=null;
-function perfTog(on){TGL=new Set([...TGL].filter(k=>!k.startsWith('perf\t')));if(on&&PERF)PERF.P.forEach(x=>TGL.add('perf\t'+x.code));render();}
+// View by · rows (Sumit, 2026-12-25): as on Summary and Category, fields in tick order; default Party › Department
+function perfOn(){return !!(PAGE==='card'&&!HOME&&VIEW==='pos'&&MASTER&&MASTER.map);}
+function perfFilterBar(){
+  if(!perfOn())return;
+  const dims=yoyDims().filter(([d])=>hasDim(d)).map(([,t])=>t),old=MS.fPerfRows;if(old&&old.vals.join('\t')===dims.join('\t'))return;
+  const sel=old?new Set([...old.sel].filter(t=>dims.includes(t))):new Set();
+  if(!sel.size){sel.add('Party');const at=(MASTER&&MASTER.attrs)||[],i=at.findIndex(a=>a.f===1),t=i>=0?(at[i].t||'Column '+(at[i].c+1)):null;if(t&&dims.includes(t))sel.add(t);}
+  MS.fPerfRows={vals:dims,sel,ordered:true,emptyLabel:'Party'};msDraw('fPerfRows');
+}
+function perfSel(){
+  const byT=new Map(yoyDims().filter(([d])=>hasDim(d)).map(([d,t])=>[t,d]));
+  const ids=[...((MS.fPerfRows||{}).sel||[])].map(t=>byT.get(t)).filter(Boolean);return ids.length?ids:['party'];}
+function perfTog(on){TGL=new Set([...TGL].filter(k=>!k.startsWith('perf\t')));if(on&&PERF)PERF.lv.slice(0,-1).forEach(a=>a.forEach(x=>TGL.add(PERF.key(x))));render();}
 function perfHtml(c,path){
   PERF=null;
   const {from,to,months,days,daysLY}=monthSel(),hasLY=c.hasLY;
   const o={from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY,...gpOpt()};
   const run=keyOf=>ENGINE.styles(SUM[FY],hasLY?SUM[lyFY()]:null,MASTER,{...o,keyOf}).filter(x=>x.qty||x.nsv||x.ly||x.lyQ);
-  const dept=m=>m?(m[1]||'—'):ENGINE.UNMAPPED;
-  const P=run((m,r)=>[r[0],r[0]]),D=run((m,r)=>[r[0]+'\t'+dept(m),dept(m)]);if(!P.length)return'';
-  const kids=new Map();D.forEach(x=>{const k=x.code.slice(0,x.code.indexOf('\t'));if(!kids.has(k))kids.set(k,[]);kids.get(k).push(x);});
+  // one pass per level: the key of a row is its values down to that level
+  const ids=perfSel(),F=dimFns(ids),val=(f,m,r)=>{const v=f(m,r);return v==null||v===''?'(blank)':String(v);};
+  const lv=F.map((x,d)=>run((m,r)=>{const p=F.slice(0,d+1).map(f=>val(f[1],m,r));return[p.join(CAT_SEP),p[d]];})),P=lv[0];if(!P.length)return'';
+  const kids=lv.map(a=>{const m=new Map();a.forEach(x=>{const k=x.code.split(CAT_SEP).slice(0,-1).join(CAT_SEP);if(!m.has(k))m.set(k,[]);m.get(k).push(x);});return m;});
+  const inOrder=(a,d)=>ids[d]==='month'?a.slice().sort((x,y)=>(MONTH_I.get(x.name)??99)-(MONTH_I.get(y.name)??99)):a;
+  const heads=F.map((x,d)=>ids[d]==='party'?'Channel':x[0]),key=x=>'perf\t'+ids.join('|')+'\t'+x.code;
   const T={name:'Total'};['qty','lyQ','nsv','ly','mrp','nsvM','gp','gpNR'].forEach(k=>{T[k]=P.reduce((a,x)=>a+(x[k]||0),0);});
-  PERF={P,kids,T,path,hasLY,ltl:c.ltl};
+  PERF={lv,kids,heads,key,inOrder,T,path,hasLY,ltl:c.ltl};
   const cells=x=>`<td class="qg${x.qty<0?' neg':''}"${hasLY&&!FUT?` data-qg="${esc(qtyGoly(x))}"`:''}>${fQ(x.qty)}</td><td>${hasLY?fQ(x.lyQ):'–'}</td><td>${fL(x.nsv)}</td><td>${hasLY?fL(x.ly):'–'}</td>${lyCells(c,x)}<td>${fR(ENGINE.asp(x))}</td><td>${fP(ENGINE.disc(x))}</td>${gp2(x.gp,x.gpNR)}`;
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">Click a channel for its departments · NSV and GP in ₹ Lakhs · TY = this year, LY = last year on the same months and days · GOLY = NSV growth over last year; point at a Qty TY figure (tap it on a phone) for the Qty GOLY · ASP = NSV ÷ Qty (₹ per piece), Disc% = 1 − NSV ÷ MRP value, GP = Net Realisation − purchase cost, GP% = GP ÷ Net Realisation, all of this year · the grey date beside a channel is its last sale date this year</div>${rangeLine(c)}</div>
+    <div class="card-s">${heads.length>1?'Click a row with ▸ to open the '+esc(heads.slice(1).join(' › ').toLowerCase())+' under it · ':''}NSV and GP in ₹ Lakhs · TY = this year, LY = last year on the same months and days · GOLY = NSV growth over last year; point at a Qty TY figure (tap it on a phone) for the Qty GOLY · ASP = NSV ÷ Qty (₹ per piece), Disc% = 1 − NSV ÷ MRP value, GP = Net Realisation − purchase cost, GP% = GP ÷ Net Realisation, all of this year · the grey date beside a channel is its last sale date this year</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlPerf()">⬇ Excel</button></div></div>
-    <div class="note" style="margin:0 0 8px"><a href="#" onclick="perfTog(true);return false">Expand all</a> · <a href="#" onclick="perfTog(false);return false">Collapse all</a></div>
-    <div class="tw"><table class="rep nopos" id="perfTbl"><thead><tr><th class="tree">Channel / Dept</th><th>Qty TY</th><th>Qty LY</th><th>NSV TY</th><th>NSV LY</th>${LY_TH}<th>ASP</th><th>Disc%</th>${GP2_TH()}</tr></thead><tbody>`;
-  P.forEach(x=>{const k='perf\t'+x.code,op=TGL.has(k);
-    h+=`<tr class="lb l0" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td class="tree"><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)}${partyLast(x.name)}</td>${cells(x)}</tr>`;
-    if(op)(kids.get(x.code)||[]).forEach(d=>{h+=`<tr class="lp l1"><td class="tree">${esc(d.name)}</td>${cells(d)}</tr>`;});});
+    ${heads.length>1?'<div class="note" style="margin:0 0 8px"><a href="#" onclick="perfTog(true);return false">Expand all</a> · <a href="#" onclick="perfTog(false);return false">Collapse all</a></div>':''}
+    <div class="tw"><table class="rep nopos" id="perfTbl"><thead><tr><th class="tree">${esc(heads.join(' / '))}</th><th>Qty TY</th><th>Qty LY</th><th>NSV TY</th><th>NSV LY</th>${LY_TH}<th>ASP</th><th>Disc%</th>${GP2_TH()}</tr></thead><tbody>`;
+  const walk=(a,d)=>inOrder(a,d).forEach(x=>{const ch=d+1<ids.length?kids[d+1].get(x.code)||[]:[],k=key(x),op=ch.length>0&&TGL.has(k);
+    h+=`<tr class="${['lb','lp','ld'][Math.min(d,2)]} l${d}"${ch.length?` data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="tree"${d>1?` style="padding-left:${28+(d-1)*22}px"`:''}>${ch.length?`<span class="xp">${op?'▾':'▸'}</span>`:''}${esc(x.name)}${ids[d]==='party'?partyLast(x.name):''}</td>${cells(x)}</tr>`;
+    if(op)walk(ch,d+1);});
+  walk(P,0);
   return h+`<tr class="tot"><td class="tree">Total</td>${cells(T)}</tr></tbody></table></div></div>`;
 }
 // Qty GOLY in a small pop-up on the Qty TY figures (Sumit, 2026-12-25): hover, or tap on a phone (a tap there does not open the row)
@@ -1886,10 +1903,10 @@ const qtyGoly=x=>x.lyQ>0?fG(x.qty/x.lyQ-1):x.qty>0?'new':'–';
   document.addEventListener('click',e=>{const td=at(e);if(td&&matchMedia('(hover:none)').matches){e.stopPropagation();show(td);}else hide();},true);
   addEventListener('scroll',hide,true);})();
 function dlPerf(){
-  if(!PERF)return;const {P,kids,T,path,hasLY,ltl}=PERF,out=[],gx=(a,b)=>!hasLY||FUT?'':b>0?+((a/b-1)*100).toFixed(1):a>0?'new':'';
-  const line=(ch,d,x)=>out.push({Channel:ch,Dept:d,'Qty TY':Math.round(x.qty),'Qty LY':hasLY?Math.round(x.lyQ):'','Qty GOLY %':gx(x.qty,x.lyQ),'NSV TY (₹L)':+x.nsv.toFixed(3),'NSV LY (₹L)':hasLY?+x.ly.toFixed(3):'','GOLY %':gx(x.nsv,x.ly),
+  if(!PERF)return;const {lv,kids,heads,inOrder,T,path,hasLY,ltl}=PERF,out=[],gx=(a,b)=>!hasLY||FUT?'':b>0?+((a/b-1)*100).toFixed(1):a>0?'new':'';
+  const line=(p,x)=>out.push({...Object.fromEntries(heads.map((t,i)=>[t,p[i]||''])),'Qty TY':Math.round(x.qty),'Qty LY':hasLY?Math.round(x.lyQ):'','Qty GOLY %':gx(x.qty,x.lyQ),'NSV TY (₹L)':+x.nsv.toFixed(3),'NSV LY (₹L)':hasLY?+x.ly.toFixed(3):'','GOLY %':gx(x.nsv,x.ly),
     'ASP (₹)':ENGINE.asp(x)==null?'':Math.round(ENGINE.asp(x)),'Disc%':ENGINE.disc(x)==null?'':+(ENGINE.disc(x)*100).toFixed(1),...gpXl(x.gp,x.gpNR)});
-  P.forEach(x=>{line(x.name,'',x);(kids.get(x.code)||[]).forEach(d=>line(x.name,d.name,d));});line('Total','',T);
+  const walk=(a,d)=>inOrder(a,d).forEach(x=>{line(x.code.split(CAT_SEP),x);if(d+1<heads.length)walk(kids[d+1].get(x.code)||[],d+1);});walk(lv[0],0);line(['Total'],T);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Performance');
   XLSX.writeFile(wb,'BCL_Performance_'+(ltl?ltl+'_':'')+path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
