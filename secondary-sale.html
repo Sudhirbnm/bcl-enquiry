@@ -972,13 +972,15 @@ const ALLOWED=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'
   const b=String(u.tools||'').split(',').filter(t=>t.indexOf('brand:')===0).map(t=>t.slice(6).trim().toUpperCase()).filter(Boolean);
   return b.length?new Set(b):null;}catch(e){return null;}})();
 const brandOK=b=>!ALLOWED||ALLOWED.has(String(b).toUpperCase());
+// OWNER = the portal owner's own login (Sumit), set by the portal sign-in; other admins are not the owner
+const OWNER=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');return !!(u&&u.owner===true);}catch(e){return false;}})();
 // HOME = the brand list; BRAND '' = all brands, else one brand; VIEW = the report tab
 const hashGet=k=>{try{const m=location.hash.match(new RegExp('[#&]'+k+'=([^&]*)'));return m?decodeURIComponent(m[1]):null;}catch(e){return null;}};
 // EBO = the EBO stores page (Sumit, 2026-12-20): party EBO only, every brand; its own tabs + the usual report tabs
 const EBO_PARTY='EBO';
 let EBO=hashGet('ebo')!=null;
 let BRAND=(()=>{const b=hashGet('brand');return b&&b!=='all'&&!EBO?b:'';})(),HOME=hashGet('brand')==null&&!EBO,BRANDS=[];
-const VIEWS=[['sum','Summary'],['pos','POS performance'],['cat','Category'],['yoy','Year on year'],['style','Style'],['zone','Zone'],['mg','Margin master'],['wk','Weekly review'],['eoss','EOSS']];
+const VIEWS=[['sum','Summary'],['pos','POS performance'],['cat','Category'],['yoy','Year on year'],['style','Style'],['zone','Zone'],['mg','Margin master'],['wk','Weekly review'],['eoss','EOSS']].filter(([v])=>v!=='mg'||OWNER);   // Margin master: only Sumit's login (Sumit, 2026-12-25)
 const EBO_VIEWS=[['ebos','Store performance'],['cat','Category performance'],['style','Style performance'],['wk','Weekly review'],['eoss','EOSS']];   // Sumit, 2026-12-20
 const homeView=()=>EBO?'ebos':'sum';
 let VIEW=(()=>{const v=hashGet('v');return (EBO?EBO_VIEWS:VIEWS).some(x=>x[0]===v)?v:homeView();})();
@@ -2467,6 +2469,7 @@ function marginMasterHtml(c){
   return h;
 }
 function dlMarginMaster(){
+  if(!OWNER)return;
   const out=MGROWS.map(r=>({Party:r.party,Brand:r.brand,Dept:r.dept,'NSV (₹L)':+r.nsv.toFixed(3),'Margin %':r.cd==null?'':+(r.cd*100).toFixed(2),'Net Realisation (₹L)':r.nr==null?'':+r.nr.toFixed(3),'Margin from':MG_SRC[r.src]}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Margin master');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(marginFileRows().map(([p,b,d,cd])=>({Party:p,Brand:b,Dept:d,'CD %':+(cd*100).toFixed(2)}))),'Margin file');
