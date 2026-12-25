@@ -73,6 +73,15 @@ body.on-enquiry #tab-portal,body.on-portal #tab-enquiry{display:none!important}
 /* ── LANDING ── */
 .home-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:56px 24px 64px;min-height:calc(100vh - 52px)}
 .home-hd{text-align:center;margin-bottom:44px}
+/* floating business words + soft glow behind the landing page */
+#page-home{position:relative;overflow:hidden}
+#page-home .home-wrap{position:relative;z-index:1}
+.home-float{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.home-aura{position:absolute;left:50%;top:42%;width:min(1100px,150vw);height:min(820px,120vh);transform:translate(-50%,-50%);pointer-events:none;
+  background:radial-gradient(closest-side at 36% 45%,rgba(0,113,227,.14),transparent),radial-gradient(closest-side at 68% 52%,rgba(232,176,58,.15),transparent);
+  animation:auraBreathe 9s ease-in-out infinite}
+@keyframes auraBreathe{0%,100%{opacity:.65;transform:translate(-50%,-50%) scale(.94)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}
+@media (prefers-reduced-motion:reduce){.home-aura{animation:none}}
 .home-kicker{font-size:13px;font-weight:600;color:var(--t2);margin-bottom:12px;letter-spacing:0}
 .home-hd h1{font-size:clamp(32px,5vw,52px);font-weight:700;letter-spacing:-.03em;line-height:1.08}
 .home-hd h1 span{color:var(--t3)}
@@ -319,6 +328,8 @@ input[type=date]{color-scheme:light}
 
 <!-- ══ LANDING ══ -->
 <div class="page active" id="page-home">
+<div class="home-aura" aria-hidden="true"></div>
+<canvas class="home-float" id="homeFloat" aria-hidden="true"></canvas>
 <div class="home-wrap">
   <div class="home-hd">
     <div class="home-kicker">Ganak <span style="color:var(--blue)">✦</span></div>
@@ -1051,6 +1062,116 @@ function showToast(msg){
 }
 
 buildDD();
+
+// ── LANDING: floating business words ──
+// This page is public: generic terms only, never figures, brands, parties or stores.
+(function(){
+  const WORDS=['NSV','GOLY','POS','LTL','YTD','MTD','MRP','ASP','GP %','EOSS','EBO','LFS','WSV','COGS','GRN','EAN','OTB','LY',
+    'Point of Sale','Like-to-Like','Sell-through','Net Realisation','Sale / POS','Open PO','Cost Factor','Margin','Season','Discount %','Inward','Zone'];
+  const SIGNS=['+','−','×','÷','=','%','₹','Σ','+','−'];
+  const COLORS=['#0a1733','#0071e3','#b8861b','#d70015','#248a3d','#8944ab'];
+  const page=document.getElementById('page-home'),cv=document.getElementById('homeFloat'),ctx=cv.getContext('2d');
+  if(!ctx)return;
+  const still=matchMedia('(prefers-reduced-motion:reduce)');
+  const font=getComputedStyle(document.body).fontFamily;
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+  let W=0,H=0,items=[],texts=[],raf=0,last=0,mouse=null;
+
+  function build(){
+    // one item per cell of a loose grid, so the words start evenly spread
+    const n=Math.max(28,Math.min(60,Math.round(W*H/21000)));
+    const cols=Math.max(2,Math.round(Math.sqrt(n*W/H/1.6))),rows=Math.ceil(n/cols);
+    const words=shuffle(WORDS.slice()),signs=shuffle(SIGNS.slice());
+    const small=W<700?.78:1;
+    items=[];
+    for(let i=0;i<cols*rows;i++){
+      const sign=i%3===2,near=Math.random(); // near: 0 = far and faint, 1 = close
+      const text=sign?signs[Math.floor(i/3)%signs.length]:words[(i-Math.floor(i/3))%words.length];
+      const size=(sign?rnd(22,30)+near*20:12+near*(text.length>6?11:20))*small;
+      const f='700 '+size.toFixed(1)+'px '+font;
+      ctx.font=f;
+      const dir=rnd(0,Math.PI*2);
+      items.push({text,size,f,w:ctx.measureText(text).width,color:COLORS[Math.floor(Math.random()*COLORS.length)],
+        x:(i%cols+rnd(.2,.8))*W/cols,y:(Math.floor(i/cols)+rnd(.2,.8))*H/rows,
+        dir,speed:8+near*16,px:0,py:0,alpha:.16+near*.24,turn:rnd(-.12,.12),phase:rnd(0,6.28),sway:rnd(.25,.6)});
+    }
+    items.sort((a,b)=>a.alpha-b.alpha);
+  }
+  function measure(){
+    const r=page.getBoundingClientRect();
+    if(!r.width||!r.height)return;
+    const resized=Math.abs(r.width-W)>1||Math.abs(r.height-H)>120||!items.length;
+    const d=Math.min(window.devicePixelRatio||1,2);
+    W=r.width;H=r.height;cv.width=Math.round(W*d);cv.height=Math.round(H*d);
+    ctx.setTransform(d,0,0,d,0,0);
+    texts=[...page.querySelectorAll('.home-kicker,.home-hd h1,.home-hd p,.home-foot')].map(el=>{
+      const g=document.createRange();g.selectNodeContents(el);const b=g.getBoundingClientRect();
+      return{l:b.left-r.left,t:b.top-r.top,r:b.right-r.left,b:b.bottom-r.top};});
+    if(resized)build();
+    draw(last/1000);
+  }
+  // words fade as they pass behind the heading and footer text
+  function clear(o){
+    let k=1;
+    for(const t of texts){
+      const dx=Math.max(t.l-(o.x+o.w/2),o.x-o.w/2-t.r,0),dy=Math.max(t.t-(o.y+o.size/2),o.y-o.size/2-t.b,0);
+      k=Math.min(k,Math.hypot(dx,dy)/50);
+    }
+    return .2+.8*k;
+  }
+  function draw(t){
+    ctx.clearRect(0,0,W,H);
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    for(const o of items){
+      ctx.save();
+      ctx.globalAlpha=o.alpha*clear(o);
+      ctx.translate(o.x,o.y+Math.sin(t*o.sway+o.phase)*7);
+      ctx.rotate(o.turn+Math.sin(t*o.sway*.7+o.phase)*.1);
+      ctx.font=o.f;ctx.fillStyle=o.color;ctx.fillText(o.text,0,0);
+      ctx.restore();
+    }
+  }
+  function step(dt,t){
+    for(let i=0;i<items.length;i++){
+      const o=items[i];
+      o.dir+=Math.sin(t*.15+o.phase)*.12*dt;
+      for(let j=i+1;j<items.length;j++){ // drift apart instead of overlapping
+        const q=items[j],dx=o.x-q.x,dy=o.y-q.y;
+        const gx=(o.w+q.w)/2+16-Math.abs(dx),gy=(o.size+q.size)/2+16-Math.abs(dy);
+        if(gx>0&&gy>0){const s=dy<0?-1:1,p=Math.min(gy,30)*3*dt;o.py+=s*p;q.py-=s*p;}
+      }
+      if(mouse){ // and gently away from the pointer
+        const dx=o.x-mouse.x,dy=o.y-mouse.y,m=Math.hypot(dx,dy)||1;
+        if(m<150){const p=(150-m)*1.4*dt;o.px+=dx/m*p;o.py+=dy/m*p;}
+      }
+    }
+    const slow=Math.exp(-1.5*dt);
+    for(const o of items){
+      o.x+=(Math.cos(o.dir)*o.speed+o.px)*dt;o.y+=(Math.sin(o.dir)*o.speed+o.py)*dt;
+      o.px*=slow;o.py*=slow;
+      const mx=o.w/2+20,my=o.size/2+20;
+      if(o.x<-mx)o.x=W+mx;else if(o.x>W+mx)o.x=-mx;
+      if(o.y<-my)o.y=H+my;else if(o.y>H+my)o.y=-my;
+    }
+  }
+  function frame(now){
+    raf=0;
+    const dt=Math.min((now-last)/1000,.05);last=now;
+    step(dt,now/1000);draw(now/1000);
+    run();
+  }
+  // runs only while the landing page is on screen
+  function run(){
+    if(!raf&&!still.matches&&!document.hidden&&page.classList.contains('active'))raf=requestAnimationFrame(frame);
+  }
+  page.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const r=page.getBoundingClientRect();mouse={x:e.clientX-r.left,y:e.clientY-r.top};});
+  page.addEventListener('pointerleave',()=>{mouse=null;});
+  document.addEventListener('visibilitychange',run);
+  still.addEventListener('change',run);
+  new ResizeObserver(()=>{measure();run();}).observe(page); // also fires when Home is shown again
+  if(document.fonts)document.fonts.ready.then(measure);
+})();
 
 // Coming back from a report in the same tab: stay signed in
 try{const s=JSON.parse(sessionStorage.getItem('bcl_user')||'null');if(s&&s.name){switchTab('portal');showPortal(s);}}catch(e){}
