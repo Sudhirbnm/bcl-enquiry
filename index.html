@@ -60,7 +60,7 @@ button{font-family:inherit}
 
 /* ── LANDING ── */
 .home-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:30px 24px;min-height:calc(100vh - 128px)}
-.home-hd{text-align:center;margin-bottom:30px}
+.home-hd{text-align:center;margin-bottom:36px}
 /* floating business words + soft glow behind the landing page */
 #page-home{position:relative;overflow:hidden}
 #page-home .home-wrap{position:relative;z-index:1}
@@ -71,32 +71,30 @@ button{font-family:inherit}
 @keyframes auraBreathe{0%,100%{opacity:.65;transform:translate(-50%,-50%) scale(.94)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}
 @media (prefers-reduced-motion:reduce){.home-aura{animation:none}}
 /* the logo is the headline: no box, a soft blue glow and a slow light sweep kept inside its own shape */
-.home-logo{position:relative;width:clamp(250px,33vw,440px);margin:0 auto;filter:drop-shadow(0 0 16px rgba(0,150,255,.38)) drop-shadow(0 6px 22px rgba(1,118,189,.22))}
+.home-logo{position:relative;width:clamp(250px,33vw,440px);margin:0 auto;filter:drop-shadow(0 0 20px rgba(0,140,255,.26))}
 .home-logo img{display:block;width:100%;height:auto}
-.home-logo::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.85) 50%,transparent 58%) 150% 0/300% 100% no-repeat;
-  -webkit-mask:url(img/brand-concepts.png) center/100% 100% no-repeat;mask:url(img/brand-concepts.png) center/100% 100% no-repeat;animation:logoSweep 7s ease-in-out infinite}
+.home-logo::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 45%,rgba(255,255,255,.75) 50%,transparent 55%) 150% 0/300% 100% no-repeat;
+  -webkit-mask:url(img/brand-concepts.svg) center/100% 100% no-repeat;mask:url(img/brand-concepts.svg) center/100% 100% no-repeat;animation:logoSweep 7s ease-in-out infinite}
 @keyframes logoSweep{0%,35%{background-position:150% 0}75%,100%{background-position:-50% 0}}
 @media (prefers-reduced-motion:reduce){.home-logo::after{display:none}}
 /* faint dot grid, fading out towards the edges */
 #page-home::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(rgba(1,118,189,.28) 1px,transparent 1.4px) center/26px 26px;
   -webkit-mask:radial-gradient(ellipse 60% 62% at 50% 42%,#000,transparent);mask:radial-gradient(ellipse 60% 62% at 50% 42%,#000,transparent)}
-.home-hd p{margin-top:20px;text-wrap:balance;color:var(--t2);font-size:19px;letter-spacing:-.01em}
 .home-foot{margin-top:24px;font-size:15px;font-weight:700;color:#0a1733}
 /* brand logos moving along the bottom; the script repeats the set so the loop has no gap */
 .brand-strip{position:relative;z-index:1;flex:none;height:76px;display:flex;align-items:center;overflow:hidden;background:rgba(255,255,255,.35);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid rgba(1,118,189,.16)}
-.bs-track{display:flex;flex:none;animation:stripMove 45s linear infinite}
+.bs-track{display:flex;flex:none;animation:stripMove 60s linear infinite}
 .bs-set{display:flex;flex:none;align-items:center}
-.bs-set img{display:block;height:44px;width:auto;margin:0 34px;border-radius:4px}
-.bs-set img.wide{height:30px}
+/* --h: height that makes the logos look equally big next to each other */
+.bs-set img{display:block;height:calc(var(--h)*var(--bs,1px));width:auto;margin:0 40px}
 @keyframes stripMove{to{transform:translateX(-25%)}}
 @media (prefers-reduced-motion:reduce){#page-home .brand-strip{height:auto;min-height:76px;padding:12px 0;justify-content:center}.bs-track{animation:none;flex:0 1 auto}.bs-set{flex:0 1 auto;flex-wrap:wrap;justify-content:center;gap:12px 0}.bs-set[aria-hidden]{display:none}}
 @media (min-width:761px) and (max-height:780px){
   .home-wrap{padding:16px 24px}
   .home-logo{width:330px}
-  .home-hd{margin-bottom:18px}.home-hd p{margin-top:12px;font-size:16px}
-  .login-box{padding:20px 32px 18px}
+  .home-hd{margin-bottom:28px}
   .home-foot{margin-top:14px}
-  .brand-strip{height:60px}.bs-set img{height:36px}.bs-set img.wide{height:25px}
+  .brand-strip{height:60px}.bs-set{--bs:.85px}
 }
 
 /* ── ENQUIRY FORM ── */
@@ -161,10 +159,9 @@ input[type=date]{color-scheme:light}
 .success-banner p{font-size:14px;color:var(--t2)}
 
 /* ── LOGIN ── */
-.login-box{width:100%;max-width:380px;border-radius:20px;padding:30px 32px 26px;border:1px solid transparent;
-  background:linear-gradient(rgba(255,255,255,.62),rgba(255,255,255,.62)) padding-box,linear-gradient(135deg,rgba(0,150,255,.65),rgba(255,255,255,.7) 40%,rgba(232,176,58,.55)) border-box;
-  -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);box-shadow:0 0 34px rgba(0,130,230,.16),0 16px 44px rgba(10,23,51,.10)}
-.login-box .lf input{background:rgba(255,255,255,.75);border-color:rgba(1,118,189,.28)}
+/* no panel: the fields sit directly on the page */
+.login-box{width:100%;max-width:330px}
+.login-box .lf input{background:rgba(255,255,255,.9);border-color:rgba(1,118,189,.28)}
 .login-box .lf input:focus{border-color:var(--blue)}
 .login-box .login-btn{background:linear-gradient(100deg,#0071e3,#0a9bea);box-shadow:0 6px 20px rgba(0,130,230,.32)}
 .login-box .login-btn:hover{background:linear-gradient(100deg,#0077ed,#22aaf2)}
@@ -243,9 +240,8 @@ input[type=date]{color-scheme:light}
   /* landing */
   .home-wrap{min-height:calc(100vh - 112px);padding:26px 16px 20px;justify-content:flex-start}
   .home-hd{margin-bottom:24px}
-  .home-hd p{font-size:16px}
   .home-foot{margin-top:18px}
-  .brand-strip{height:64px}.bs-set img{height:36px;margin:0 22px}.bs-set img.wide{height:25px}
+  .brand-strip{height:64px}.bs-set{--bs:.8px}.bs-set img{margin:0 26px}
   /* enquiry */
   .enq-wrap{padding:20px 16px 30px}
   .enq-hero h2{font-size:24px}.enq-hero p{font-size:14px}
@@ -255,8 +251,6 @@ input[type=date]{color-scheme:light}
   .toggle-btn{padding:12px 6px;font-size:13px}
   .field input,.field select,.field textarea,.lf input,.mf input,.mf select{font-size:16px}
   .submit-btn{padding:14px}
-  /* login */
-  .login-box{padding:24px 20px 20px}
   /* portal */
   .portal-wrap{padding:18px 16px 24px}
   .welcome-bar{gap:12px;flex-wrap:wrap;margin-bottom:18px}
@@ -297,8 +291,7 @@ input[type=date]{color-scheme:light}
 <canvas class="home-float" id="homeFloat" aria-hidden="true"></canvas>
 <div class="home-wrap">
   <div class="home-hd">
-    <h1 class="home-logo"><img src="img/brand-concepts.png" width="1120" height="266" alt="Brand Concepts"></h1>
-    <p>Know what's selling, what's coming, what's next.</p>
+    <h1 class="home-logo"><img src="img/brand-concepts.svg" width="564" height="131" alt="Brand Concepts"></h1>
   </div>
   <div class="login-box">
     <div class="login-err" id="loginErr"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span id="loginErrText">Invalid username or password</span></div>
@@ -322,13 +315,12 @@ input[type=date]{color-scheme:light}
 </div>
 <div class="brand-strip"><div class="bs-track" id="brandTrack">
   <div class="bs-set">
-    <img src="img/brands/tommy-hilfiger.png" width="144" height="96" alt="Tommy Hilfiger">
-    <img src="img/brands/superdry-clear.png" width="527" height="96" alt="Superdry" class="wide">
-    <img src="img/brands/benetton.png" width="183" height="96" alt="United Colors of Benetton">
-    <img src="img/brands/off-white-clear.png" width="345" height="96" alt="Off-White" class="wide">
-    <img src="img/brands/monkey-troopers-clear.png" width="160" height="96" alt="Monkey Troopers">
-    <img src="img/brands/juicy-couture.png" width="403" height="96" alt="Juicy Couture" class="wide">
-    <img src="img/brands/aeropostale.png" width="601" height="96" alt="Aéropostale" class="wide">
+    <img src="img/brands/tommy-hilfiger-word.png" width="700" height="40" alt="Tommy Hilfiger" style="--h:21">
+    <img src="img/brands/superdry-word.png" width="656" height="90" alt="Superdry" style="--h:28">
+    <img src="img/brands/benetton-word.png" width="995" height="51" alt="United Colors of Benetton" style="--h:19">
+    <img src="img/brands/off-white-word.png" width="647" height="111" alt="Off-White" style="--h:32">
+    <img src="img/brands/juicy-couture-word.png" width="500" height="83" alt="Juicy Couture" style="--h:35">
+    <img src="img/brands/monkey-troopers-clear.png" width="160" height="96" alt="Monkey Troopers" style="--h:46">
   </div>
 </div></div>
 </div>
@@ -1041,20 +1033,20 @@ buildDD();
     const d=Math.min(window.devicePixelRatio||1,2);
     W=r.width;H=r.height;cv.width=Math.round(W*d);cv.height=Math.round(H*d);
     ctx.setTransform(d,0,0,d,0,0);
-    texts=[...page.querySelectorAll('.home-logo,.home-hd p,.home-foot')].map(el=>{
+    texts=[...page.querySelectorAll('.home-logo,.login-box,.home-foot')].map(el=>{
       const g=document.createRange();g.selectNodeContents(el);const b=g.getBoundingClientRect();
       return{l:b.left-r.left,t:b.top-r.top,r:b.right-r.left,b:b.bottom-r.top};});
     if(resized)build();
     draw(last/1000);
   }
-  // words fade as they pass behind the heading and footer text
+  // words fade as they pass behind the logo, the login fields and the footer text
   function clear(o){
     let k=1;
     for(const t of texts){
       const dx=Math.max(t.l-(o.x+o.w/2),o.x-o.w/2-t.r,0),dy=Math.max(t.t-(o.y+o.size/2),o.y-o.size/2-t.b,0);
       k=Math.min(k,Math.hypot(dx,dy)/50);
     }
-    return .2+.8*k;
+    return .1+.9*k;
   }
   function draw(t){
     ctx.clearRect(0,0,W,H);
