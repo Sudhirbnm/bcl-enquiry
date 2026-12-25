@@ -120,7 +120,9 @@ a{color:inherit;text-decoration:none}
 @media(max-width:760px){.rep.two th.pos,.rep.two td.pos{position:static;width:48px;min-width:48px;max-width:48px;padding-left:6px;padding-right:6px}
   .rep.two th.tree,.rep.two td.tree{left:0;min-width:118px;max-width:150px;white-space:normal}.rep.two td,.rep.two th{padding-left:7px;padding-right:7px}}
 #zoneTbl th:not(.pos):not(.tree),#zoneTbl td:not(.pos):not(.tree){padding-left:6px;padding-right:6px}.kpi .v.zv{font-size:16px;line-height:1.25}.kpi .s b{font-weight:600}
-.zcity{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:14px}.zcity>.card{min-width:0}@media(max-width:760px){.zcity{grid-template-columns:minmax(0,1fr)}}
+.zcity{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:14px}.zcity>.card{min-width:0}@media(max-width:760px){.zcity{grid-template-columns:minmax(0,1fr)}
+  :is(#zoneTbl,.zcity .rep) :is(th,td).pos{position:static;width:48px;min-width:48px;max-width:48px;padding-left:6px;padding-right:6px}
+  :is(#zoneTbl,.zcity .rep) :is(th,td).tree{left:0;min-width:118px;max-width:150px;white-space:normal}}
 #qgTip{position:fixed;z-index:60;display:none;pointer-events:none;background:#fff;border:1px solid var(--bd);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.16);padding:6px 10px;font-size:12px;color:var(--muted);white-space:nowrap}
 #qgTip b{color:var(--text)}#qgTip b.up{color:#1a8f3c}#qgTip b.down{color:var(--red)}
 td[data-qg]{cursor:help}
