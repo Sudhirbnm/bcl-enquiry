@@ -2128,6 +2128,10 @@ function dlStyles(){
 
 /* ── CATEGORY PERFORMANCE: rows follow "View by · rows" (Sumit, 2026-12-18), default Category › Sub-category ──
    same fields as Year on year / Summary, ticked in order: the first is the main row, click a row for the next level */
+// Cum. % (Sumit, 2026-12-25): running total of % of NSV in the order on screen; opened rows run on their own inside their
+// parent and end at its % of NSV. The cells carry the share only: table-sort.js fills them, after every redraw and heading sort.
+const CUM_TH='<th data-cum title="Running total of % of NSV, in the order on screen. Opened rows add up inside their own parent row.">Cum. %</th>';
+const cumTd=(v,tot)=>tot>0?`<td data-cum="${v/tot*100}"></td>`:'<td>–</td>';
 let CATS=null;const CAT_SEP='\u0001';
 function catOn(){return !!(PAGE==='card'&&!HOME&&VIEW==='cat'&&MASTER&&MASTER.map);}
 function catFilterBar(){
@@ -2156,17 +2160,17 @@ function catHtml(c,path){
   const kids=lv.map(a=>{const m=new Map();a.forEach(x=>{const k=x.code.split(CAT_SEP).slice(0,-1).join(CAT_SEP);if(!m.has(k))m.set(k,[]);m.get(k).push(x);});return m;});
   const byMonth=(a,d)=>ids[d]==='month'?a.slice().sort((x,y)=>(MONTH_I.get(x.name)??99)-(MONTH_I.get(y.name)??99)):a;
   const tot=shown.reduce((a,x)=>a+Math.max(0,x.nsv),0),lyTot=shown.reduce((a,x)=>a+x.ly,0);
-  const keys=new Set();CATS={lv,kids,ids,T,path,keys,hasS,byMonth};
+  const keys=new Set();CATS={lv,kids,ids,T,path,keys,hasS,byMonth,tot};
   const pad=d=>d>1?` style="padding-left:${28+(d-1)*22}px"`:'';
   const row=(x,label,cls,click,d)=>{const g=gOf(x),dc=x.mrp>0?1-x.nsvM/x.mrp:null;
-    return`<tr class="${cls}"${click?` data-k="${esc(click)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(x.posN)}</td><td class="tree"${pad(d||0)}>${label}</td><td>${fQ(x.qty)}</td><td>${fL(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>
+    return`<tr class="${cls}"${click?` data-k="${esc(click)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(x.posN)}</td><td class="tree"${pad(d||0)}>${label}</td><td>${fQ(x.qty)}</td><td>${fL(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>${d==null?'<td></td>':cumTd(x.nsv,tot)}
       <td>${c.hasLY?fL(x.ly):'…'}</td><td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td>${hasS?`<td>${fQ(x.stk)}</td>`:''}<td>${fP(dc)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}</tr>`;};
   const head=ids.length===1&&ids[0]==='cat'?'Category':T.join(' / ');
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">${esc(T[0])} performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${shown.length} rows by ${esc(T[0].toLowerCase())}${ids.length>1?' · click a row for its '+esc(T[1].toLowerCase()):''} · NSV in ₹ Lakhs</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlCats()">⬇ Excel</button></div></div>`;
   if(ids.length>1)h+=`<div class="note" style="margin:0 0 8px"><a href="#" onclick="catAll(true);return false">Expand all</a> · <a href="#" onclick="catAll(false);return false">Collapse all</a></div>`;
-  h+=`<div class="tw"><table class="rep"><thead><tr><th>Active POS</th><th class="lbl">${esc(head)}</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th><th>GOLY</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${GP2_TH()}</tr></thead><tbody>`;
+  h+=`<div class="tw"><table class="rep"><thead><tr><th>Active POS</th><th class="lbl">${esc(head)}</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th>${CUM_TH}<th>LY NSV</th><th>GOLY</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${GP2_TH()}</tr></thead><tbody>`;
   const walk=(a,d)=>byMonth(a,d).forEach(x=>{const has=d+1<ids.length&&(kids[d+1].get(x.code)||[]).length>0,k='cat\t'+ids.join('|')+'\t'+x.code,op=has&&TGL.has(k);
     h+=row(x,(has?`<span class="xp">${op?'▾':'▸'}</span>`:'')+esc(x.name)+(ids[d]==='party'?partyLast(x.name):''),['lb','lp','ld'][Math.min(d,2)]+' l'+d,has?k:null,d);   // lN: a heading sort keeps opened rows under their parent
     if(op)walk(kids[d+1].get(x.code),d+1);});
@@ -2174,14 +2178,14 @@ function catHtml(c,path){
   if(ids.length>1)(function all(a,d){a.forEach(x=>{const ch=kids[d+1]&&kids[d+1].get(x.code);if(ch&&ch.length){const k='cat\t'+ids.join('|')+'\t'+x.code;keys.add(k);if(d+2<ids.length)all(ch,d+1);}});})(shown,0);
   const T0={posN:null,qty:shown.reduce((a,x)=>a+x.qty,0),nsv:shown.reduce((a,x)=>a+x.nsv,0),ly:lyTot,mrp:shown.reduce((a,x)=>a+x.mrp,0),nsvM:shown.reduce((a,x)=>a+x.nsvM,0),gp:shown.reduce((a,x)=>a+(x.gp||0),0),gpNR:shown.reduce((a,x)=>a+(x.gpNR||0),0),stk:shown.reduce((a,x)=>a+(x.stk||0),0)};
   h+=row(T0,'Total','tot',null).replace('<td class="pos">–</td>','<td class="pos"></td>');
-  h+=`</tbody></table></div><p class="note" style="margin-top:8px">${esc(T.join(', '))} come from the Item Master and the billing files. Active POS = stores with a net sale in that row. GOLY = NSV vs last year on the same days.${hasS?' Stock Qty = current stock (latest stock file)'+(c.ltl?' in the '+c.ltl+' stores':'')+'.':''}</p></div>`;
+  h+=`</tbody></table></div><p class="note" style="margin-top:8px">${esc(T.join(', '))} come from the Item Master and the billing files. Active POS = stores with a net sale in that row. Cum. % = running total of % of NSV in the order on screen; opened rows add up inside their own parent row. GOLY = NSV vs last year on the same days.${hasS?' Stock Qty = current stock (latest stock file)'+(c.ltl?' in the '+c.ltl+' stores':'')+'.':''}</p></div>`;
   return h;
 }
 function dlCats(){
-  if(!CATS)return;const out=[],{lv,kids,ids,T,hasS,byMonth}=CATS;
-  const line=(x,p)=>{const o={};T.forEach((t,i)=>{o[t]=p[i]||'';});return{...o,'Active POS':x.posN,'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),
+  if(!CATS)return;const out=[],{lv,kids,ids,T,hasS,byMonth,tot}=CATS;
+  const line=(x,p,cum)=>{const o={};T.forEach((t,i)=>{o[t]=p[i]||'';});return{...o,'Active POS':x.posN,'Sale Qty.':Math.round(x.qty),'NSV (₹L)':+x.nsv.toFixed(3),'% of NSV':tot?+(x.nsv/tot*100).toFixed(2):'','Cum. %':tot?+(cum/tot*100).toFixed(2):'','LY Sale Qty.':Math.round(x.lyQ),'LY NSV (₹L)':+x.ly.toFixed(3),
     'GOLY %':x.ly>0&&!FUT?+((x.nsv/x.ly-1)*100).toFixed(1):(x.nsv>0?'new':''),'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):'',...(hasS?{'Stock Qty.':Math.round(x.stk||0)}:{}),...gpXl(x.gp,x.gpNR)};};
-  const walk=(a,d)=>byMonth(a,d).forEach(x=>{out.push(line(x,x.code.split(CAT_SEP)));if(d+1<ids.length)walk(kids[d+1].get(x.code)||[],d+1);});
+  const walk=(a,d)=>{let cum=0;byMonth(a,d).forEach(x=>{cum+=x.nsv;out.push(line(x,x.code.split(CAT_SEP),cum));if(d+1<ids.length)walk(kids[d+1].get(x.code)||[],d+1);});};
   walk(lv[0],0);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Category');
   XLSX.writeFile(wb,'BCL_Category_Performance_'+CATS.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
@@ -2216,11 +2220,11 @@ document.addEventListener('click',()=>document.querySelectorAll('.info.on').forE
 const SUM_MET=['Active POS','Sale Qty.','NSV','GOLY','Stock Qty.','Disc%','NSV ASP','Sale / POS','Margin%','Net Realisation','GP','GP%'];
 const SUM_COL_MAX=40;
 function sumOn(){return !!(PAGE==='card'&&!HOME&&BRAND&&VIEW==='sum'&&MASTER&&MASTER.map);}
-function sumMetVals(){return (EBO?SUM_MET.slice(0,4).concat(['Change','% of NSV'],SUM_MET.slice(4)):SUM_MET.filter(t=>t!=='GOLY')).filter(t=>(t!=='Stock Qty.'||STOCK)&&((t!=='Margin%'&&t!=='Net Realisation')||MARGIN)&&((t!=='GP'&&t!=='GP%')||(COST&&MARGIN)));}
+function sumMetVals(){return (EBO?SUM_MET.slice(0,4).concat(['Change','% of NSV','Cum. %'],SUM_MET.slice(4)):SUM_MET.filter(t=>t!=='GOLY')).filter(t=>(t!=='Stock Qty.'||STOCK)&&((t!=='Margin%'&&t!=='Net Realisation')||MARGIN)&&((t!=='GP'&&t!=='GP%')||(COST&&MARGIN)));}
 function sumMetBar(){
   const mv=sumMetVals(),om=MS.fSumMet;
   if(!om||om.vals.join('\t')!==mv.join('\t')){
-    const EOFF=['Change','% of NSV','Margin%','Net Realisation','GP'];
+    const EOFF=['Change','% of NSV','Cum. %','Margin%','Net Realisation','GP'];
     const sel=!om&&EBO?new Set(mv.filter(t=>!EOFF.includes(t))):!om||om.sel.size===om.vals.length?new Set(mv):new Set(mv.filter(t=>om.sel.has(t)||!om.vals.includes(t)));
     MS.fSumMet={vals:mv,sel,emptyAll:true,allLabel:'All columns',keepOrder:true};msDraw('fSumMet');}
 }
@@ -2294,10 +2298,11 @@ function sumTable(c,B,S){
   h+=`<tr class="tot">${posFirst?posTd(B,S.name):''}<td class="tree">${esc(S.name)} Total</td>${figs(B,BRAND)}</tr></tbody></table></div>`;
   return{h,T,colT,cut,split,deep:rows.length>1};
 }
-// a "% of NSV" and a "Change" figure for the EBO table (NSV share of the total, NSV − LY NSV)
+// a "% of NSV", a "Cum. %" and a "Change" figure for the EBO table (NSV share of the total, NSV − LY NSV)
 function eboMetrics(c){const tot=c.root.nsv;return[
   {t:'Change',th:'<th title="NSV − LY NSV">Change</th>',td:n=>eboChg(n.nsv-(n.ly||0))},
-  {t:'% of NSV',th:'<th>% of NSV</th>',td:n=>`<td>${tot>0&&Math.abs(n.nsv)>=0.05?(n.nsv/tot*100).toFixed(1)+'%':'–'}</td>`}];
+  {t:'% of NSV',th:'<th>% of NSV</th>',td:n=>`<td>${tot>0&&Math.abs(n.nsv)>=0.05?(n.nsv/tot*100).toFixed(1)+'%':'–'}</td>`},
+  {t:'Cum. %',th:CUM_TH,td:n=>n===c.root?'<td></td>':cumTd(n.nsv,tot)}];
 }
 /* ── STORE SPLIT (Sumit, 2026-12-25): the second Summary table, this year's business divided into LTL, New and Closed doors.
    Follows every filter except Stores. Classes are the Stores filter's own, per POS × Brand × Dept, so the LTL line equals the LTL view;
