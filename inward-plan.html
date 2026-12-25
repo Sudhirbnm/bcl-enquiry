@@ -26,6 +26,8 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,san
 .logo-badge{background:var(--accent);color:#fff;font-weight:700;font-size:14px;padding:4px 10px;border-radius:6px}
 .logo-title{font-size:14px;font-weight:600}
 .logo-sub{color:var(--muted);font-size:11px}
+.topbar-left{flex:none;margin-right:12px}
+.topbar-left+.logo{margin-right:auto}
 .topbar-right{display:flex;align-items:center;gap:8px}
 .btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:6px;border:1px solid var(--bd);background:var(--s2);color:var(--text);font-size:12px;cursor:pointer;transition:background .15s;text-decoration:none}
 .btn:hover{background:var(--s3)}
@@ -116,6 +118,9 @@ input[type=file]{display:none}
 <body>
 
 <div class="topbar">
+  <div class="topbar-left">
+    <button class="btn btn-primary" onclick="refreshData()">↻ Refresh</button>
+  </div>
   <div class="logo">
     <span class="logo-badge">Ganak</span>
     <div>
@@ -131,7 +136,6 @@ input[type=file]{display:none}
       <span style="color:var(--green)" id="rec-count">—</span> records
     </span>
     <button class="btn" onclick="toggleUpload()">📁 Upload CSV/Excel</button>
-    <button class="btn btn-primary" onclick="refreshData()">↻ Refresh</button>
     <button class="btn" onclick="downloadTemplate()">⬇ Template</button>
     <button class="btn btn-green" onclick="downloadFullData()">⬇ Full Data</button>
   </div>

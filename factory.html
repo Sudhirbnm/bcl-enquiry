@@ -51,7 +51,9 @@ a{color:inherit;text-decoration:none}
 .logo-co{font-size:12px;font-weight:600;color:var(--muted)}
 .logo-title{font-size:17px;font-weight:600;letter-spacing:-.02em}
 .logo-sub{font-size:12px;color:var(--muted);margin-top:1px}
-.topbar-right{display:flex;align-items:center;gap:8px}
+.topbar-left,.topbar-right{display:flex;align-items:center;gap:8px}
+.topbar-left{flex:none}
+.topbar-left+.logo{margin-right:auto}
 .badge{font-size:12px;color:var(--muted);background:rgba(0,0,0,.05);padding:5px 11px;border-radius:20px;white-space:nowrap}
 .badge b{color:var(--text);font-weight:500}
 .btn{background:#fff;border:1px solid var(--bd2);color:var(--text);font:inherit;font-size:13px;font-weight:500;padding:6px 13px;border-radius:8px;cursor:pointer;white-space:nowrap;box-shadow:0 .5px 1px rgba(0,0,0,.06)}
@@ -155,7 +157,6 @@ td.c-red,td.c-amber,td.c-green{background:transparent}
 .data-tbl th.hsum,.ptbl th.hsum{cursor:help}
 .htip{position:fixed;z-index:1001;background:rgba(29,29,31,.94);color:#fff;font-size:12px;padding:6px 10px;border-radius:8px;pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.2)}
 .htip b{font-size:14px}
-input[type=file]{display:none}
 .mtap{display:none}
 
 /* ════ PHONE VIEW — tables become cards ════ */
@@ -243,6 +244,10 @@ html.phone:not(.mob) .modeSeg .mbtn{font-size:30px;padding:12px 30px;border-radi
 <body>
 
 <div class="topbar">
+  <div class="topbar-left">
+    <a class="btn" href="index.html">‹ Portal</a>
+    <button class="btn btn-primary" onclick="loadData()">Refresh</button>
+  </div>
   <div class="logo">
     <div class="logo-co">Ganak</div>
     <div class="logo-title">Factory Dashboard</div>
@@ -251,10 +256,6 @@ html.phone:not(.mob) .modeSeg .mbtn{font-size:30px;padding:12px 30px;border-radi
   <div class="topbar-right">
     <div class="seg modeSeg" id="modeSeg"><button class="mbtn" data-m="mobile" onclick="setMode('mobile')">Mobile</button><button class="mbtn" data-m="desktop" onclick="setMode('desktop')">Desktop</button></div>
     <span class="badge" id="asOf" style="display:none">Data as of <b id="asOfVal">—</b></span>
-    <button class="btn btn-primary" onclick="loadData()">Refresh</button>
-    <button class="btn" onclick="document.getElementById('fileInput').click()" title="Open a copy of Factory data.xlsx from this computer">Open file…</button>
-    <a class="btn" href="index.html">‹ Portal</a>
-    <input type="file" id="fileInput" accept=".xlsx,.xls" onchange="openFile(event)">
   </div>
 </div>
 
@@ -479,7 +480,7 @@ function uniq(a){return [...new Set(a.filter(Boolean))].sort((x,y)=>x.localeComp
 
 /* ---- data loading ---- */
 async function loadData(){
-  if(!FACTORY_RELAY){showState('<div>The live data connection isn’t set up yet.</div><div style="margin-top:6px">Use <b>Open file…</b> to view a copy of Factory data.xlsx.</div>');return;}
+  if(!FACTORY_RELAY){showState('<div>The live data connection isn’t set up yet.</div><div style="margin-top:6px">Please tell the portal admin.</div>');return;}
   showState('<div class="spinner"></div><div>Loading factory data…</div>');
   try{
     const r=await fetch(FACTORY_RELAY+(FACTORY_RELAY.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});
@@ -492,13 +493,6 @@ async function loadData(){
     console.error(e);
     showState('<div>Couldn’t load the factory data.</div><div class="z" style="margin-top:6px">'+esc(e.message)+'</div><button class="btn btn-primary" onclick="loadData()">Try again</button>');
   }
-}
-function openFile(ev){
-  const f=ev.target.files[0];if(!f)return;
-  const rd=new FileReader();
-  rd.onload=e=>{try{useWorkbook(XLSX.read(new Uint8Array(e.target.result),{type:'array'}),new Date(f.lastModified||Date.now()));toast('Loaded '+f.name);}
-    catch(err){showState('<div>That file couldn’t be read.</div>');}};
-  rd.readAsArrayBuffer(f);ev.target.value='';
 }
 function useWorkbook(wb,when){
   M=ENGINE.build(XLSX,wb,ENGINE.todaySerial());
