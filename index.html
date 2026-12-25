@@ -70,13 +70,20 @@ button{font-family:inherit}
   animation:auraBreathe 9s ease-in-out infinite}
 @keyframes auraBreathe{0%,100%{opacity:.65;transform:translate(-50%,-50%) scale(.94)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}
 @media (prefers-reduced-motion:reduce){.home-aura{animation:none}}
-.home-logo{margin-bottom:22px}
-.home-logo img{display:block;width:clamp(210px,20vw,270px);height:auto;margin:0 auto}
-.home-hd h1{font-size:clamp(32px,5vw,52px);font-weight:700;letter-spacing:-.03em;line-height:1.08;text-wrap:balance}
-.home-hd p{margin-top:14px;text-wrap:balance;color:var(--t2);font-size:19px;letter-spacing:-.01em}
-.home-foot{margin-top:24px;font-size:12px;color:var(--t3)}
+/* the logo is the headline: no box, a soft blue glow and a slow light sweep kept inside its own shape */
+.home-logo{position:relative;width:clamp(250px,33vw,440px);margin:0 auto;filter:drop-shadow(0 0 16px rgba(0,150,255,.38)) drop-shadow(0 6px 22px rgba(1,118,189,.22))}
+.home-logo img{display:block;width:100%;height:auto}
+.home-logo::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.85) 50%,transparent 58%) 150% 0/300% 100% no-repeat;
+  -webkit-mask:url(img/brand-concepts.png) center/100% 100% no-repeat;mask:url(img/brand-concepts.png) center/100% 100% no-repeat;animation:logoSweep 7s ease-in-out infinite}
+@keyframes logoSweep{0%,35%{background-position:150% 0}75%,100%{background-position:-50% 0}}
+@media (prefers-reduced-motion:reduce){.home-logo::after{display:none}}
+/* faint dot grid, fading out towards the edges */
+#page-home::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(rgba(1,118,189,.28) 1px,transparent 1.4px) center/26px 26px;
+  -webkit-mask:radial-gradient(ellipse 60% 62% at 50% 42%,#000,transparent);mask:radial-gradient(ellipse 60% 62% at 50% 42%,#000,transparent)}
+.home-hd p{margin-top:20px;text-wrap:balance;color:var(--t2);font-size:19px;letter-spacing:-.01em}
+.home-foot{margin-top:24px;font-size:15px;font-weight:700;color:#0a1733}
 /* brand logos moving along the bottom; the script repeats the set so the loop has no gap */
-.brand-strip{position:relative;z-index:1;flex:none;height:76px;display:flex;align-items:center;overflow:hidden;background:#fff;border-top:1px solid var(--hair)}
+.brand-strip{position:relative;z-index:1;flex:none;height:76px;display:flex;align-items:center;overflow:hidden;background:rgba(255,255,255,.35);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid rgba(1,118,189,.16)}
 .bs-track{display:flex;flex:none;animation:stripMove 45s linear infinite}
 .bs-set{display:flex;flex:none;align-items:center}
 .bs-set img{display:block;height:44px;width:auto;margin:0 34px;border-radius:4px}
@@ -85,8 +92,8 @@ button{font-family:inherit}
 @media (prefers-reduced-motion:reduce){#page-home .brand-strip{height:auto;min-height:76px;padding:12px 0;justify-content:center}.bs-track{animation:none;flex:0 1 auto}.bs-set{flex:0 1 auto;flex-wrap:wrap;justify-content:center;gap:12px 0}.bs-set[aria-hidden]{display:none}}
 @media (min-width:761px) and (max-height:780px){
   .home-wrap{padding:16px 24px}
-  .home-logo{margin-bottom:12px}.home-logo img{width:190px}
-  .home-hd{margin-bottom:18px}.home-hd h1{font-size:36px}.home-hd p{margin-top:8px;font-size:16px}
+  .home-logo{width:330px}
+  .home-hd{margin-bottom:18px}.home-hd p{margin-top:12px;font-size:16px}
   .login-box{padding:20px 32px 18px}
   .home-foot{margin-top:14px}
   .brand-strip{height:60px}.bs-set img{height:36px}.bs-set img.wide{height:25px}
@@ -154,7 +161,14 @@ input[type=date]{color-scheme:light}
 .success-banner p{font-size:14px;color:var(--t2)}
 
 /* ── LOGIN ── */
-.login-box{width:100%;max-width:380px;background:var(--s1);border-radius:20px;padding:30px 32px 26px;box-shadow:var(--shadow-lg)}
+.login-box{width:100%;max-width:380px;border-radius:20px;padding:30px 32px 26px;border:1px solid transparent;
+  background:linear-gradient(rgba(255,255,255,.62),rgba(255,255,255,.62)) padding-box,linear-gradient(135deg,rgba(0,150,255,.65),rgba(255,255,255,.7) 40%,rgba(232,176,58,.55)) border-box;
+  -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);box-shadow:0 0 34px rgba(0,130,230,.16),0 16px 44px rgba(10,23,51,.10)}
+.login-box .lf input{background:rgba(255,255,255,.75);border-color:rgba(1,118,189,.28)}
+.login-box .lf input:focus{border-color:var(--blue)}
+.login-box .login-btn{background:linear-gradient(100deg,#0071e3,#0a9bea);box-shadow:0 6px 20px rgba(0,130,230,.32)}
+.login-box .login-btn:hover{background:linear-gradient(100deg,#0077ed,#22aaf2)}
+.login-box .login-help{color:var(--t2)}
 .lf{margin-bottom:14px}
 .lf label{font-size:13px;font-weight:500;color:var(--text);display:block;margin-bottom:6px}
 .lf input{font-size:15px;padding:11px 13px}
@@ -229,9 +243,7 @@ input[type=date]{color-scheme:light}
   /* landing */
   .home-wrap{min-height:calc(100vh - 112px);padding:26px 16px 20px;justify-content:flex-start}
   .home-hd{margin-bottom:24px}
-  .home-hd h1{font-size:32px}
   .home-hd p{font-size:16px}
-  .home-logo{margin-bottom:16px}
   .home-foot{margin-top:18px}
   .brand-strip{height:64px}.bs-set img{height:36px;margin:0 22px}.bs-set img.wide{height:25px}
   /* enquiry */
@@ -285,8 +297,7 @@ input[type=date]{color-scheme:light}
 <canvas class="home-float" id="homeFloat" aria-hidden="true"></canvas>
 <div class="home-wrap">
   <div class="home-hd">
-    <div class="home-logo"><img src="img/brand-concepts.png" width="560" height="134" alt="Brand Concepts"></div>
-    <h1>Every number. One place.</h1>
+    <h1 class="home-logo"><img src="img/brand-concepts.png" width="1120" height="266" alt="Brand Concepts"></h1>
     <p>Know what's selling, what's coming, what's next.</p>
   </div>
   <div class="login-box">
@@ -307,15 +318,15 @@ input[type=date]{color-scheme:light}
       <button class="login-link" onclick="loginStep('signin')">Back to sign in</button>
     </div>
   </div>
-  <div class="home-foot">Ganak · Brand Concepts Limited</div>
+  <div class="home-foot">Ganak by Brand Concepts</div>
 </div>
 <div class="brand-strip"><div class="bs-track" id="brandTrack">
   <div class="bs-set">
     <img src="img/brands/tommy-hilfiger.png" width="144" height="96" alt="Tommy Hilfiger">
-    <img src="img/brands/superdry.png" width="527" height="96" alt="Superdry" class="wide">
+    <img src="img/brands/superdry-clear.png" width="527" height="96" alt="Superdry" class="wide">
     <img src="img/brands/benetton.png" width="183" height="96" alt="United Colors of Benetton">
-    <img src="img/brands/off-white.png" width="345" height="96" alt="Off-White" class="wide">
-    <img src="img/brands/monkey-troopers.png" width="160" height="96" alt="Monkey Troopers">
+    <img src="img/brands/off-white-clear.png" width="345" height="96" alt="Off-White" class="wide">
+    <img src="img/brands/monkey-troopers-clear.png" width="160" height="96" alt="Monkey Troopers">
     <img src="img/brands/juicy-couture.png" width="403" height="96" alt="Juicy Couture" class="wide">
     <img src="img/brands/aeropostale.png" width="601" height="96" alt="Aéropostale" class="wide">
   </div>
@@ -1030,7 +1041,7 @@ buildDD();
     const d=Math.min(window.devicePixelRatio||1,2);
     W=r.width;H=r.height;cv.width=Math.round(W*d);cv.height=Math.round(H*d);
     ctx.setTransform(d,0,0,d,0,0);
-    texts=[...page.querySelectorAll('.home-logo,.home-hd h1,.home-hd p,.home-foot')].map(el=>{
+    texts=[...page.querySelectorAll('.home-logo,.home-hd p,.home-foot')].map(el=>{
       const g=document.createRange();g.selectNodeContents(el);const b=g.getBoundingClientRect();
       return{l:b.left-r.left,t:b.top-r.top,r:b.right-r.left,b:b.bottom-r.top};});
     if(resized)build();
