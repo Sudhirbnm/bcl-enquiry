@@ -2,15 +2,17 @@
  * Brand Concepts Limited — AI Relay (Google Apps Script)
  * Keeps the company Anthropic key hidden, lets only portal users use AI,
  * and stores tasks given in chat (sheet "Tasks"). Never touches any report data sheet.
+ * Holds the portal's logins (Script properties USER_<username>): only a salted hash of each password is kept,
+ * and no action ever returns a password or a hash. Only an admin (level L1) can list or change users.
+ * Only the owner (the user saved with owner: true) can add people or reset a password; a password the owner sets is
+ * temporary and must be changed at first sign-in. People change their own password with their current one.
  * Also keeps the admin's default report views (Script properties VIEW_<page>): every portal page reads them
  * with ?action=views; only an admin (level L1) can save them (action saveView).
  *
  * Setup: bound to a Google Sheet named "BCL AI Assistant".
  * Project Settings → Script properties:  ANTHROPIC_KEY = sk-ant-...
- *   and for the portal's built-in admin login: ADMIN_USER, ADMIN_PASS, ADMIN_NAME
  * Deploy → Web app · Execute as: Me · Who has access: Anyone.
  */
-const PORTAL_RELAY = 'https://script.google.com/macros/s/AKfycbxBOckKcP30K-vdg3THER8xkGKDAju8ha1pjyzcdQBZRxKK9La-p_1-zXnhJDF6i6Sr/exec';
 const MODEL = 'claude-sonnet-5-5';
 const DAILY_LIMIT = 150;          // AI requests per person per day
 const TOKEN_HOURS = 12;           // how long a sign-in lasts
@@ -27,7 +29,11 @@ function handle(p) {
   try {
     switch (p.action) {
       case 'ping':   return out({ status: 'ok', model: MODEL });
-      case 'token':  return out(issueToken(p.username, p.password));
+      case 'login':  return out(login(p));
+      case 'changePassword': return out(changePassword(p));
+      case 'users':  requireAdmin(p.token); return out({ status: 'ok', users: allUsers().map(publicUser) });
+      case 'saveUser': return out(saveUser(p));
+      case 'deleteUser': return out(deleteUser(p));
       case 'chat':   return out(chat(p));
       case 'tasks':  { const u = auth(p.token); return out({ status: 'ok', tasks: listTasks(u, p.scope || 'mine') }); }
       case 'views':  return out({ status: 'ok', views: readViews() });
@@ -38,40 +44,147 @@ function handle(p) {
 }
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
-/* ───────── sign-in: checked against the portal's own login ───────── */
+/* ───────── portal users: one Script property each, USER_<username in lower case> ───────── */
+const HASH_ROUNDS = 300;
+const MAX_WRONG = 10;             // wrong passwords allowed per person in 15 minutes
+const props = () => PropertiesService.getScriptProperties();
+const userKey = n => 'USER_' + String(n || '').trim().toLowerCase();
+function getUser(name) {
+  const s = String(name || '').trim() && props().getProperty(userKey(name));
+  return s ? JSON.parse(s) : null;
+}
+function putUser(u) { props().setProperty(userKey(u.username), JSON.stringify(u)); }
+function allUsers() {
+  const all = props().getProperties();
+  return Object.keys(all).filter(k => k.indexOf('USER_') === 0).map(k => JSON.parse(all[k]))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+// what the People tab may see: never the hash
+function publicUser(u) {
+  return { name: u.name, username: u.username, dept: u.dept, level: u.level, tools: u.tools || '', owner: !!u.owner, passwordSet: !!u.hash && !u.temp };
+}
+function withLock(fn) {
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+function hashPassword(password, salt) {
+  const key = Utilities.newBlob(secret()).getBytes();
+  let h = Utilities.newBlob(salt + '|' + password).getBytes();
+  for (let i = 0; i < HASH_ROUNDS; i++) h = Utilities.computeHmacSha256Signature(h, key);
+  return Utilities.base64Encode(h);
+}
+function applyPassword(u, password, temp) {
+  u.salt = Utilities.getUuid(); u.hash = hashPassword(password, u.salt); u.temp = !!temp;
+  u.v = Utilities.getUuid().slice(0, 8);      // signs out every older session of this person
+}
+const passwordOk = (u, password) => !!u.hash && hashPassword(String(password || ''), u.salt) === u.hash;
+function weakPassword(password, username) {
+  const p = String(password || '');
+  if (p.length < 8) return 'Use at least 8 characters';
+  if (p.length > 100) return 'That password is too long';
+  if (p.toLowerCase().indexOf(String(username).trim().toLowerCase()) >= 0) return 'Don\u2019t use your username inside the password';
+  return '';
+}
+const fail = message => ({ status: 'error', message: message });
+// counts wrong tries; the count clears itself after 15 minutes
+function tooMany(kind, name, max) { return Number(CacheService.getScriptCache().get(kind + userKey(name)) || 0) >= max; }
+function countTry(kind, name, seconds) {
+  const c = CacheService.getScriptCache(), k = kind + userKey(name);
+  c.put(k, String(Number(c.get(k) || 0) + 1), seconds);
+}
+const WAIT = 'Too many tries. Please wait 15 minutes and try again.';
+
+/* ───────── sign-in ───────── */
+function login(p) {
+  if (!p.username || !p.password) return fail('Enter your username and password');
+  if (tooMany('bad_', p.username, MAX_WRONG)) return fail(WAIT);
+  const u = getUser(p.username);
+  if (u && !u.hash) return { status: 'reset' };        // the owner has not given a new password yet
+  if (!u || !passwordOk(u, p.password)) { countTry('bad_', p.username, 900); return { status: 'failed' }; }
+  if (u.temp) return { status: 'changePassword' };
+  return { status: 'ok', token: issueToken(u), user: publicUser(u) };
+}
+function changePassword(p) {
+  return withLock(() => {
+    if (tooMany('bad_', p.username, MAX_WRONG)) return fail(WAIT);
+    const u = getUser(p.username);
+    if (!u || !passwordOk(u, p.password)) { countTry('bad_', p.username, 900); return fail('The current password is not right'); }
+    const weak = weakPassword(p.newPassword, u.username) || (p.newPassword === p.password ? 'Choose a password you have not used before' : '');
+    if (weak) return fail(weak);
+    applyPassword(u, p.newPassword, false); putUser(u);
+    return { status: 'ok', token: issueToken(u), user: publicUser(u) };
+  });
+}
+
+/* ───────── People tab (admins only) ───────── */
+function requireAdmin(token) {
+  const u = auth(token);
+  if (u.l !== 'L1') throw new Error('Only a portal admin can do this');
+  return u;
+}
+function saveUser(p) {
+  const me = requireAdmin(p.token);
+  const x = p.user || {}, t = v => String(v == null ? '' : v).trim();
+  const name = t(x.name), username = t(x.username), dept = t(x.dept), level = t(x.level), password = String(p.password || '');
+  if (!name || !username || !dept || !level) return fail('All fields required');
+  if (!/^[\w.@+ -]{2,80}$/.test(username)) return fail('Use letters, numbers, dots and dashes in the username');
+  if (!/^L[1-4]$/.test(level)) return fail('Pick a level');
+  if (!me.owner && (p.isNew || password)) return fail('Only the portal owner can add people or reset passwords');
+  if (p.isNew && !password) return fail('Password required for new user');
+  const weak = password ? weakPassword(password, username) : '';
+  if (weak) return fail(weak);
+  return withLock(() => {
+    const old = getUser(username);
+    if (p.isNew && old) return fail('That username is already taken');
+    if (!p.isNew && !old) return fail('That user no longer exists');
+    if (old && old.owner && !me.owner) return fail('Only the owner can change this login');
+    if (old && old.owner && level !== 'L1') return fail('The owner\u2019s level must stay L1');
+    const u = Object.assign(old || { username: username, v: Utilities.getUuid().slice(0, 8) }, { name: name, dept: dept, level: level, tools: t(x.tools) });
+    if (password) applyPassword(u, password, true);   // temporary: the person must change it at sign-in
+    const json = JSON.stringify(u);
+    if (json.length > 8500) return fail('Too many reports or brands ticked to save');
+    putUser(u);
+    return { status: 'ok' };
+  });
+}
+function deleteUser(p) {
+  const me = requireAdmin(p.token);
+  return withLock(() => {
+    if (same(p.username, me.u)) return fail('You can\u2019t remove your own login');
+    const u = getUser(p.username);
+    if (!u) return fail('That user no longer exists');
+    if (u.owner) return fail('The owner\u2019s login can\u2019t be removed');
+    props().deleteProperty(userKey(p.username));
+    return { status: 'ok' };
+  });
+}
+
+/* ───────── session token ───────── */
+// TOKEN_SECRET also goes into every password hash: changing it signs everybody out and makes everybody set a new password
 function secret() {
-  const pr = PropertiesService.getScriptProperties();
-  let s = pr.getProperty('TOKEN_SECRET');
-  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); pr.setProperty('TOKEN_SECRET', s); }
+  let s = props().getProperty('TOKEN_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); props().setProperty('TOKEN_SECRET', s); }
   return s;
 }
 function sign(payload) {
   const sig = Utilities.computeHmacSha256Signature(payload, secret());
   return Utilities.base64EncodeWebSafe(sig);
 }
-function issueToken(username, password) {
-  if (!username || !password) return { status: 'error', message: 'Username and password required' };
-  const pr = PropertiesService.getScriptProperties();
-  if (pr.getProperty('ADMIN_USER') && same(username, pr.getProperty('ADMIN_USER')) && password === pr.getProperty('ADMIN_PASS')) {
-    const ia = { u: String(username).toLowerCase(), n: pr.getProperty('ADMIN_NAME') || username, l: 'L1', exp: Date.now() + TOKEN_HOURS * 3600e3 };
-    const pa = Utilities.base64EncodeWebSafe(JSON.stringify(ia));
-    return { status: 'ok', token: pa + '.' + sign(pa), name: ia.n };
-  }
-  const r = UrlFetchApp.fetch(PORTAL_RELAY + '?action=login&username=' + encodeURIComponent(username) + '&password=' + encodeURIComponent(password), { muteHttpExceptions: true, followRedirects: true });
-  let j = {};
-  try { j = JSON.parse(r.getContentText()); } catch (e) { return { status: 'error', message: 'Portal login not reachable' }; }
-  if (j.status !== 'success') return { status: 'error', message: 'Login failed' };
-  const info = { u: String(j.username || username).toLowerCase(), n: j.name || username, l: j.level || '', exp: Date.now() + TOKEN_HOURS * 3600e3 };
-  const payload = Utilities.base64EncodeWebSafe(JSON.stringify(info));
-  return { status: 'ok', token: payload + '.' + sign(payload), name: info.n };
+function issueToken(u) {
+  const payload = Utilities.base64EncodeWebSafe(JSON.stringify({ u: u.username.toLowerCase(), v: u.v, exp: Date.now() + TOKEN_HOURS * 3600e3 }));
+  return payload + '.' + sign(payload);
 }
+// name and level come from the saved user, so a removed or changed login takes effect at once
 function auth(token) {
-  if (!token || token.indexOf('.') < 0) throw new Error('Please sign in to the portal again');
+  const again = 'Please sign in to the portal again';
+  if (!token || token.indexOf('.') < 0) throw new Error(again);
   const [payload, sig] = token.split('.');
-  if (sign(payload) !== sig) throw new Error('Please sign in to the portal again');
+  if (sign(payload) !== sig) throw new Error(again);
   const info = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(payload)).getDataAsString());
   if (Date.now() > info.exp) throw new Error('Session expired — please sign in to the portal again');
-  return info;
+  const u = getUser(info.u);
+  if (!u || !info.v || u.v !== info.v) throw new Error(again);
+  return { u: info.u, n: u.name, l: u.level, owner: !!u.owner };
 }
 function countUse(user) {
   const key = 'use_' + user + '_' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyyMMdd');
@@ -87,20 +200,8 @@ function readViews() {
   Object.keys(all).forEach(k => { if (k.indexOf('VIEW_') === 0) { try { o[k.slice(5)] = JSON.parse(all[k]); } catch (e) { } } });
   return o;
 }
-// admin = the built-in admin login, or a portal user with level L1
-function isAdmin(u) {
-  const pr = PropertiesService.getScriptProperties();
-  if (pr.getProperty('ADMIN_USER') && same(u.u, pr.getProperty('ADMIN_USER'))) return true;
-  if (u.l) return u.l === 'L1';
-  try {
-    const j = JSON.parse(UrlFetchApp.fetch(PORTAL_RELAY + '?action=getUsers', { muteHttpExceptions: true, followRedirects: true }).getContentText());
-    const list = j.users || j.data || (Array.isArray(j) ? j : []);
-    return list.some(x => same(x.username, u.u) && String(x.level) === 'L1');
-  } catch (e) { return false; }
-}
 function saveView(p) {
-  const u = auth(p.token);
-  if (!isAdmin(u)) return { status: 'error', message: 'Only a portal admin can save default views' };
+  requireAdmin(p.token);
   const page = String(p.page || '').replace(/[^\w.:-]/g, '').slice(0, 80);
   if (!page) return { status: 'error', message: 'Page missing' };
   const json = p.view == null ? '' : JSON.stringify(p.view);

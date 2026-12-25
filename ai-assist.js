@@ -93,7 +93,7 @@
 
   async function relay(body) {
     if (!AI_RELAY) throw new Error('The AI connection is not set up yet.');
-    const t = token(); if (!t && body.action !== 'token') throw new Error('Please sign out and sign in to the portal again to use AI.');
+    const t = token(); if (!t) throw new Error('Please sign out and sign in to the portal again to use AI.');
     const r = await fetch(AI_RELAY, { method: 'POST', body: JSON.stringify(Object.assign({ token: t }, body)) });
     const j = await r.json();
     if (j.status !== 'ok') throw new Error(j.message || 'AI request failed');
