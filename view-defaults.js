@@ -1,5 +1,5 @@
 /* Ganak — admin default views (Sumit, 2026-12-21).
-   An admin (level L1) gets a "View" button on every report:
+   The portal owner (Sumit) gets a "View" button on every report:
      · Arrange columns — ◀ ▶ arrows (or drag) on every column heading change the column sequence;
        a heading over a group of columns moves the whole group.
      · Save as default view — saves the column sequence and the page's view set-up (filters) for everybody.
@@ -15,7 +15,7 @@
   const CK = 'bcl_views_v1';
   const PERIOD = /(^|[-_])(fy|year|years|month|months|mfrom|mto|from|to|week|weeks|date|period|day)s?($|[-_])/i;
   let user = null; try { user = JSON.parse(sessionStorage.getItem('bcl_user') || 'null'); } catch (e) { }
-  const ADMIN = !!(user && user.isAdmin);
+  const ADMIN = !!(user && user.owner);   // only the portal owner (Sumit) sets default views (2026-12-25)
   const token = () => { try { return sessionStorage.getItem('bcl_ai_token') || ''; } catch (e) { return ''; } };
 
   let VIEWS = null; try { VIEWS = JSON.parse(localStorage.getItem(CK) || 'null'); } catch (e) { }
@@ -291,7 +291,8 @@
     get: k => { const v = VIEWS && VIEWS[PAGE + (k ? ':' + k : (HOOK && HOOK.key ? ':' + HOOK.key() : ''))]; return v || null; },
     register(h) { HOOK = h; paintPanel(); sweep(); },
     refresh: sweep,
-    isAdmin: ADMIN
+    isAdmin: ADMIN,
+    isOwner: ADMIN
   };
   const boot = () => {
     mountAdmin(); sweep();

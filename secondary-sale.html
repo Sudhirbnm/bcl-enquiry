@@ -1426,24 +1426,35 @@ function goHome(){
 // the brand cards have no filters (Sumit, 2026-12-10): current FY (April to March, from today's date), all months, LTL stores, every party / dept / category
 function curFY(){return ENGINE.fyFromDate(Date.now());}
 function homeFY(list){const c=curFY();return list.includes(c)?c:list.slice().sort().reverse()[0];}
-// Admin default view (Sumit, 2026-12-21, view-defaults.js): an admin saves the tab, Stores, View by, Columns, Show level and
-// column sequence as the default for every user; brand pages and the EBO page have one default each. Period (FY / months /
-// weeks) and the data picks of one brand (Brand, Party, Dept, Category, Season, Discount) are never part of it.
-const VD_SKIP=new Set(['fMonth','fWeek','fYears','fBrand','fParty','fDept','fCat','fSeason','fDisc']);
+// Default view (Sumit, 2026-12-21 / 2026-12-25, view-defaults.js): only the portal owner (Sumit) saves the tab, View by,
+// Columns, Show level and column sequence as the default for every user; brand pages and the EBO page have one default each.
+// Period (FY / months / weeks), Stores and the data picks of one brand (Brand, Party, Dept, Category, Season, Discount) are
+// never part of it, so each tab keeps its own Stores default (Summary opens on All).
+// The View by · rows / View by · columns / Columns pickers show only in the owner's login (Sumit, 2026-12-25); everyone else
+// always gets the owner's saved default for them (or the built-in one), whatever their last visit or a link had.
+const VD_SKIP=new Set(['fMonth','fWeek','fYears','fBrand','fParty','fDept','fCat','fSeason','fDisc','fBase']);
+const VD_LOCK=['fYoyDim','fYoyCols','fSumRows','fCatRows','fEboRows','fEboCol','fSumMet'];
+const VD_OWNER=OWNER;   // the owner check above (Margin master tab uses it too)
+if(!VD_OWNER){const st=document.createElement('style');st.textContent=VD_LOCK.map(id=>'#fl'+id.slice(1)).join(',')+'{display:none!important}';document.head.appendChild(st);}
 function viewState(){
   if(HOME)return null;
   const ms={};Object.keys(MS).forEach(id=>{if(!VD_SKIP.has(id))ms[id]=[...MS[id].sel];});
-  if(MS.fBase){const other=YOY_IN?BASE_OTHER:MS.fBase.sel,yoy=YOY_IN?MS.fBase.sel:BASE_YOY;if(other)ms.fBase=[...other];else delete ms.fBase;var baseYoy=yoy?[...yoy]:null;}
-  return{view:VIEW,level:LEVEL,ms,baseYoy:baseYoy||null};
+  return{view:VIEW,level:LEVEL,ms};
+}
+// not the owner: the locked pickers take the saved default (or the built-in one when none is saved)
+function lockDefault(mode){
+  if(VD_OWNER)return;const s=vdState(mode),d=(s&&s.ms)||{};PEND=PEND||{};PEND.ms=PEND.ms||{};
+  VD_LOCK.forEach(id=>{if(d[id])PEND.ms[id]=d[id];else{delete PEND.ms[id];delete MS[id];}if(MS[id]&&d[id])msDraw(id);});
 }
 const vdState=mode=>{const v=window.VIEWDEF&&VIEWDEF.get(mode);return v&&v.state||null;};
 function defTab(mode){const s=vdState(mode),L=mode==='ebo'?EBO_VIEWS:VIEWS;return s&&L.some(x=>x[0]===s.view)?s.view:null;}
 // puts the admin's default on: filters already built take it now, the others when they are built (PEND)
 function adminDefault(mode){
   const s=vdState(mode);if(!s)return false;
-  PEND=PEND||{};PEND.ms=Object.assign({},s.ms||{});
+  const ms=Object.assign({},s.ms||{});VD_SKIP.forEach(id=>delete ms[id]);   // older defaults also held Stores
+  PEND=PEND||{};PEND.ms=ms;
   Object.keys(PEND.ms).forEach(id=>{if(MS[id])msDraw(id);});
-  if(s.level)LEVEL=s.level;if(s.baseYoy)BASE_YOY=new Set(s.baseYoy);
+  if(s.level)LEVEL=s.level;
   return true;
 }
 // opening a brand from the cards: its report starts on LTL stores (the default in every report)
@@ -3254,10 +3265,12 @@ PEND=(()=>{try{const s=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');return
 if(PEND){if(PEND.fy)FY=PEND.fy;if(PEND.wk)WK=PEND.wk;if(PEND.wkm)WKM=PEND.wkm;if(PEND.wkmo!=null)WKMO=PEND.wkmo;if(PEND.eossM)EOSS_M=PEND.eossM;if(PEND.eossD)EOSS_D=PEND.eossD;if(PEND.eossW!=null)EOSS_W=PEND.eossW;if(PEND.level)LEVEL=PEND.level;
   YOY_IN=!!PEND.yoyIn;BASE_OTHER=PEND.baseOther?new Set(PEND.baseOther):null;BASE_YOY=PEND.baseYoy?new Set(PEND.baseYoy):null;}
 if(window.VIEWDEF){VIEWDEF.register({key:()=>HOME?'cards':EBO?'ebo':'brand',scope:()=>HOME?'home':VIEW,get:viewState,
-  describe:()=>HOME?'column sequence':'tab, Stores, View by, Columns, Show level and column sequence (not the period, Party, Dept or Category picks)'});
+  describe:()=>HOME?'column sequence':'tab, View by, Columns, Show level and column sequence (not Stores, the period, Party, Dept or Category picks)'});
 // no saved visit to put back: open in the admin's default view (tab only when the link names none)
 VIEWDEF.ready().then(()=>{
-  try{if(!PEND&&!HOME){const mode=EBO?'ebo':'brand';if(adminDefault(mode)&&hashGet('v')==null){const t=defTab(mode);if(t)VIEW=t;}}}catch(e){console.warn('default view',e);}
+  try{if(!HOME){const mode=EBO?'ebo':'brand';
+    if(!PEND){if(adminDefault(mode)&&hashGet('v')==null){const t=defTab(mode);if(t)VIEW=t;}}
+    else lockDefault(mode);}}catch(e){console.warn('default view',e);}
   loadAll();
 });}else loadAll();
 </script>

@@ -201,7 +201,7 @@ function readViews() {
   return o;
 }
 function saveView(p) {
-  requireAdmin(p.token);
+  if (!auth(p.token).owner) throw new Error('Only the portal owner can save default views');
   const page = String(p.page || '').replace(/[^\w.:-]/g, '').slice(0, 80);
   if (!page) return { status: 'error', message: 'Page missing' };
   const json = p.view == null ? '' : JSON.stringify(p.view);
