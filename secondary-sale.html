@@ -99,7 +99,8 @@ a{color:inherit;text-decoration:none}
 .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .card-t{font-size:15px;font-weight:600;letter-spacing:-.01em}
 .card-s{font-size:12px;color:var(--muted)}
-.card-s.rng{margin-top:3px;color:var(--text,inherit)}.card-s.rng b{font-weight:600}
+.card-h>div:has(>.card-s.rng){display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}   /* title and its dates on one line; no brand name in titles, the page top shows it (Sumit, 2026-12-25) */
+.card-s.rng{color:var(--text,inherit)}.card-s.rng b{font-weight:600}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
 .kpi{background:var(--s1);border-radius:14px;box-shadow:var(--shadow);padding:14px 16px}
 .kpi .k{font-size:12px;color:var(--muted);font-weight:500}
@@ -1984,7 +1985,7 @@ function perfHtml(c,path){
   const pair=(f,x,g)=>`<td class="g0${g&&g(x)?' down':''}">${f(x)}</td><td class="ly${x.L&&g&&g(x.L)?' down':''}">${x.L?f(x.L):'–'}</td>`;
   const cells=x=>`<td class="qg g0${x.qty<0?' neg':''}"${hasLY&&!FUT?` data-qg="${esc(qtyGoly(x))}"`:''}>${fQ(x.qty)}</td><td class="ly">${hasLY?fQ(x.lyQ):'–'}</td><td class="g0">${fL(x.nsv)}</td><td class="ly">${hasLY?fL(x.ly):'–'}</td>${lyCells(c,x)}${pair(y=>fR(ENGINE.asp(y)),x)}${pair(y=>fP(ENGINE.disc(y)),x)}${HAS_GP()?pair(y=>y.gpNR?fL(y.gp):'–',x,y=>y.gp<0)+pair(y=>fP(gpPct(y)),x,y=>y.gp<0):''}`;
   const grp=(t,n,ti)=>`<th colspan="${n}" class="grp"${ti?` title="${ti}"`:''}><span class="dl">${t}</span></th>`,TL='<th>This Year</th><th>Last Year</th>';
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Performance${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${heads.length>1?'Click a row with ▸ to open the '+esc(heads.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list (a store can be in several rows, the Total counts it once) · NSV and GP in ₹ Lakhs · Last Year = the same months, days and stores last year · GOLY = NSV growth over last year; point at a Qty This Year figure (tap it on a phone) for the Qty GOLY · ASP = NSV ÷ Qty (₹ per piece), Disc% = 1 − NSV ÷ MRP value, GP = Net Realisation − purchase cost, GP% = GP ÷ Net Realisation · last year’s GP uses the same margins (current margin file) and average purchase rates as this year’s, as on Year on year · the grey date beside a channel is its last sale date this year</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlPerf()">⬇ Excel</button></div></div>
     ${heads.length>1?'<div class="note" style="margin:0 0 8px"><a href="#" onclick="perfTog(true);return false">Expand all</a> · <a href="#" onclick="perfTog(false);return false">Collapse all</a></div>':''}
@@ -2040,7 +2041,7 @@ function posPerfHtml(c,N,path){
     return`<tr class="${cls}"><td class="pos">${gp.pos?`<a class="poslink" href="javascript:void 0" onclick="showStores(${id})" title="See these ${gp.pos} stores">${fQ(gp.pos)}</a>`:'–'}</td><td class="tree">${t}</td>
       <td>${totPos?Math.round(gp.pos/totPos*100)+'%':'–'}</td><td>${fL(gp.v)}</td><td>${fL(gp.l)}</td><td class="${gCls(g)}">${gp.l>0?fG(g):(gp.v>0?'new':'–')}</td>
       <td>${totV>0?Math.round(gp.v/totV*100)+'%':'–'}</td><td>${gp.mo?fL2(gp.v/gp.mo):'–'}</td>${hasS?`<td>${fQ(gp.sq)}</td><td>${gp.pos?fQ(gp.sq/gp.pos):'–'}</td>`:''}${gp2(gp.gp,gp.nr)}</tr>`;};
-  let h=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">POS performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+  let h=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">POS performance${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">How many POS grew or fell vs last year (same months and days), and what each group sold. NSV in ₹ Lakhs. Click a POS number for the store list.</div>${rangeLine(c)}</div></div>
     <div class="tw"><table class="rep"><thead><tr><th>POS</th><th class="lbl">Group</th><th>% of POS</th><th>NSV</th><th>LY NSV</th><th>GOLY</th><th>% of NSV</th><th>Sale / POS (₹L/month)</th>${hasS?'<th title="Current stock (latest stock file) in these stores">Stock Qty.</th><th title="Stock Qty ÷ number of POS">Stock / POS</th>':''}${GP2_TH()}</tr></thead><tbody>`;
   h+=line('lb','<b>In growth</b>',growth,'Growth');
@@ -2098,7 +2099,7 @@ function zoneHtml(c,path){
   const Z=run(ZONE_DEF,true),R=ids.join()===ZONE_DEF.join()?Z:run(ids,false);   // Z = Zone › State › City × Department, whatever the View by
   if(!zoneHas(Z))return'';
   const T=ids.map(d=>(zoneDims().find(x=>x[0]===d)||[d,d])[1]),hasS=!!STOCK&&(stkPos()||!c.ltl)&&!ids.includes('month'),hasLY=c.hasLY,keys=[];
-  const share=n=>Z.nsv>0&&n.nsv?(n.nsv/Z.nsv*100).toFixed(1)+'%':'–',ttl=esc(path)+(c.ltl?' · '+c.ltl+' stores':'');
+  const share=n=>Z.nsv>0&&n.nsv?(n.nsv/Z.nsv*100).toFixed(1)+'%':'–',ttl=c.ltl?' · '+c.ltl+' stores':'';
   // highlights
   const zs=zoneKids(Z,'z:zone'),real=zs.filter(z=>zoneReal(z.name)),g=hasLY?real.filter(z=>gOf(z)!=null).sort((a,b)=>gOf(b)-gOf(a)):[],sp=real.filter(z=>spp(z)!=null).sort((a,b)=>spp(b)-spp(a)),none=Z.kids.get(LOC_NONE.zone);
   const cities=[];real.forEach(z=>z.kids.forEach(s=>s.kids.forEach(x=>{if(zoneReal(x.name)&&(x.nsv||x.ly))cities.push({n:x,zone:z.name,state:s.name,chg:x.nsv-x.ly});})));
@@ -2116,7 +2117,7 @@ function zoneHtml(c,path){
     return`<div class="card" id="zoneCity"><div class="card-h"><div><div class="card-t">${all?'All '+b.length+w:(by?(ZONE_S.dir<0?'Top ':'Bottom '):ZONE_S.dir>0?'First ':'Last ')+b.length+w} by ${by||'name'}</div><div class="card-s">Click a heading to rank all ${a.length} cities by it, click it again for lowest first · NSV in ₹ Lakhs · ONLINE, WH and stores without a city are left out</div></div>${topN}</div>
     <div class="tw"><table class="rep"><thead><tr>${cth('pos','POS','pos')}${cth('city','City','tree')}${cth('nsv','NSV')}${hasLY?cth('ly','LY NSV')+cth('chg','Change','','NSV gained or lost over the same days last year.')+cth('goly','GOLY','','NSV growth over the same days last year.'):''}${cth('spp','Sale / POS','','NSV ÷ POS-months, ₹ Lakhs per POS per month.')}</tr></thead><tbody>${b.map(x=>`<tr>${posTd(x.n,path+' › '+x.n.name,CC)}<td class="tree" title="${esc(x.state+' · '+x.zone)}">${esc(x.n.name)}</td><td>${fL(x.n.nsv)}</td>${hasLY?`<td>${fL(x.n.ly)}</td><td class="${x.chg<0?'down':'up'}">${x.chg<0?'−':'+'}${fL(Math.abs(x.chg))}</td>${lyCells(c,x.n)}`:''}${sppCell(c,x.n,true)}</tr>`).join('')}</tbody></table></div></div>`;};
   // zone table
-  h+=`<div class="card"><div class="card-h"><div><div class="card-t">${esc(T[0])} performance · ${ttl}</div>
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">${esc(T[0])} performance${ttl}</div>
     <div class="card-s">${T.length>1?'Click a row with ▸ to open the '+esc(T.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list · zone, state, city, grade and ASM come from the Location Master; stores not in it are under “${LOC_NONE.zone}”, so the total matches the other tabs, and Data Check lists them · NSV and GP in ₹ Lakhs · GOLY = NSV growth over the same days last year · Sale / POS = NSV ÷ POS-months, with its growth over last year${hasS?' · Stock Qty = current stock of the stores in the row':''} · Disc% = 1 − NSV ÷ MRP value</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlZone()">⬇ Excel</button></div></div>
     ${T.length>1?'<div class="note" style="margin:0 0 8px"><a href="#" onclick="zoneTog(true);return false">Expand all</a> · <a href="#" onclick="zoneTog(false);return false">Collapse all</a></div>':''}
@@ -2131,7 +2132,7 @@ function zoneHtml(c,path){
   const deps=[...(Z.cols||new Map()).values()].filter(n=>n.nsv||n.ly).sort((a,b)=>b.nsv-a.nsv||a.name.localeCompare(b.name)).map(n=>n.name);
   const two=n=>n?`<td class="g0"${hasLY?` title="Last year ${fL(n.ly)} L"`:''}>${fL(n.nsv)}</td>${lyCells(c,n)}<td${hasLY&&sppLY(n)!=null?` title="Last year ${fL2(sppLY(n))} L"`:''}>${fL2(spp(n))}</td>`:'<td class="g0 z">–</td><td class="z">–</td><td class="z">–</td>';
   const line=(n,cls,name)=>`<tr class="${cls}"><td class="tree">${esc(name)}</td>${deps.map(d=>two(n.cols&&n.cols.get(d))).join('')}${two(n)}</tr>`;
-  h+=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">Zone × Department · ${ttl}</div><div class="card-s">NSV in ₹ Lakhs, its growth over the same days last year, and Sale / POS (₹ Lakhs per POS per month, counting only the stores that sold that department), for every zone and department</div>${rangeLine(c)}</div></div>
+  h+=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">Zone × Department${ttl}</div><div class="card-s">NSV in ₹ Lakhs, its growth over the same days last year, and Sale / POS (₹ Lakhs per POS per month, counting only the stores that sold that department), for every zone and department</div>${rangeLine(c)}</div></div>
     <div class="tw"><table class="rep two nopos" id="zoneDept"><thead><tr><th class="tree" rowspan="2">Zone</th>${deps.concat('Total').map(d=>`<th colspan="3" class="grp"><span class="dl">${esc(d)}</span></th>`).join('')}</tr><tr class="yrs">${deps.concat('').map(()=>'<th>NSV</th><th>GOLY</th><th title="NSV ÷ POS-months, ₹ Lakhs per POS per month: stores that sold the department, each counted once for every month it sold">Sale / POS</th>').join('')}</tr></thead>
     <tbody>${zs.filter(z=>z.nsv||z.ly).map(z=>line(z,'lb',z.name)).join('')}${line(Z,'tot','Total')}</tbody></table></div></div>`;
   if(cities.length)h+=`<div class="zcity">${cityT()}</div>`;
@@ -2184,7 +2185,7 @@ function styleHtml(c,path){
     if(op)ks.forEach(y=>{const ys=y.seasons&&y.seasons.join(',')!==(x.seasons||[]).join(',')?seaTxt(y):'';h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px"${imgAt(y.topE,hasColor,x.name+(hasColor?' · '+y.name:''))}>${esc(y.name)}${ys?` <span class="sg">${esc(ys)}</span>`:''}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
     return h;};
   const th=cum=>`<thead><tr><th>#</th><th class="lbl">Style${hasColor?' › Colour':' › Style code'}</th><th class="lbl">Dept</th><th>Sale Qty.</th><th>NSV</th><th>% of ${byQ?'Qty':'NSV'}</th>${cum?'<th>Cum. %</th>':''}<th>Disc%</th><th>POS selling</th>${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th><th title="Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty)">Sell-through</th>':''}<th>NSV ASP</th>${GP2_TH()}</tr></thead>`;
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Style performance${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${sold.length.toLocaleString('en-IN')} styles sold${sold.length?` · <b>${n80.toLocaleString('en-IN')}</b> styles (${Math.round(n80/sold.length*100)}%) make 80% of NSV`:''} · NSV in ₹ Lakhs · click a style for its ${hasColor?'colours':'style codes (the Item Master has no colour column)'}</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlStyles()">⬇ Excel (all styles)</button></div></div>
     <div class="card-s" style="margin:6px 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span><b>Top ${N} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl}</span>
@@ -2351,7 +2352,7 @@ function catHtml(c,path){
     return`<tr class="${cls}"${click?` data-k="${esc(click)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="pos">${fQ(x.posN)}</td><td class="tree"${pad(d||0)}>${label}</td><td>${fQ(x.qty)}</td><td>${fL(x.nsv)}</td><td>${tot?(x.nsv/tot*100).toFixed(1)+'%':'–'}</td>${d==null?'<td></td>':cumTd(x.nsv,tot)}
       <td>${c.hasLY?fL(x.ly):'…'}</td><td class="${gCls(g)}">${c.hasLY?(x.ly>0?fG(g):(x.nsv>0?'new':'–')):'…'}</td>${hasS?`<td>${fQ(x.stk)}</td>`:''}<td>${fP(dc)}</td><td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}</tr>`;};
   const head=ids.length===1&&ids[0]==='cat'?'Category':T.join(' / ');
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">${esc(T[0])} performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">${esc(T[0])} performance${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${shown.length} rows by ${esc(T[0].toLowerCase())}${ids.length>1?' · click a row for its '+esc(T[1].toLowerCase()):''} · NSV in ₹ Lakhs</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlCats()">⬇ Excel</button></div></div>`;
   if(ids.length>1)h+=`<div class="note" style="margin:0 0 8px"><a href="#" onclick="catAll(true);return false">Expand all</a> · <a href="#" onclick="catAll(false);return false">Collapse all</a></div>`;
@@ -2517,7 +2518,7 @@ function sumSplit(){
 }
 let SPLIT_LAST=null;
 function splitHtml(c){
-  const S=SPLIT_LAST=sumSplit(),name=BRAND||'All brands',ttl=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">${esc(name)} · LTL, New and Closed stores</div>`;
+  const S=SPLIT_LAST=sumSplit(),name=BRAND||'All brands',ttl=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">LTL, New and Closed stores</div>`;
   if(!S){if(EBO||FUT)return'';const ly=lyFY(),wait=FILES.some(x=>x.type==='secondary'&&x.fy===ly)&&LYLOAD[ly]!=='failed';
     return ttl+`<div class="card-s">${wait?'Loading last year’s billing file to sort the stores…':'Needs the FY '+esc(ly||'')+' billing file, which is not available.'}</div></div></div></div>`;}
   const MET=sumMetrics(c,!sumOn()).filter(m=>m.t!=='Stock Qty.'||stkPos()),pf=MET[0].t==='Active POS',rest=pf?MET.slice(1):MET;
@@ -2542,7 +2543,7 @@ function renderBrand(c){
     ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${kQty(B.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   const ST=sumOn()?sumTable(c,B):null;
-  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale · ${esc(BRAND)}${c.ltl?' · '+c.ltl+' stores':''}${ST&&ST.split?' · by '+esc(ST.colT):''}</div>
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale${c.ltl?' · '+c.ltl+' stores':''}${ST&&ST.split?' · by '+esc(ST.colT):''}</div>
     <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div>${rangeLine(c,1)}</div></div>`;
   if(ST){
     if(ST.deep)h+=`<div class="note" style="margin:0 0 8px"><a href="#" onclick="setLevel(99);return false">Expand all</a> · <a href="#" onclick="setLevel(1);return false">Collapse all</a></div>`;
@@ -2806,7 +2807,7 @@ function marginMasterHtml(c){
   const ord={none:0,other:1,ebo:2,file:3};
   MGROWS.sort((a,b)=>ord[a.src]-ord[b.src]||a.party.localeCompare(b.party)||a.brand.localeCompare(b.brand)||a.dept.localeCompare(b.dept));
   const cnt=k=>MGROWS.filter(r=>r.src===k).length,nsvOf=k=>MGROWS.filter(r=>r.src===k).reduce((s,r)=>s+r.nsv,0);
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Margin master · ${esc(BRAND||'All brands')}</div>
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Margin master</div>
     <div class="card-s">${esc('FY '+FY+' · '+monthSel().label)} · every Party + Brand + Dept that sold, with the margin (CD %) used. Net Realisation = NSV × (1 − margin), ₹ Lakhs.</div></div>
     <button class="btn btn-sm" onclick="dlMarginMaster()">⬇ Excel</button></div>
     <div class="kpis">${['file','other','ebo','none'].map(k=>`<div class="kpi"><div class="k">${esc(MG_SRC[k])}</div><div class="v${k==='none'&&cnt(k)?' red':''}">${cnt(k)}</div><div class="s">${kL(nsvOf(k))} NSV</div></div>`).join('')}</div>
@@ -2815,7 +2816,7 @@ function marginMasterHtml(c){
   h+=`</tbody></table></div><p class="note" style="margin-top:8px">Rules: the margin file's BRAND cell is brand + dept (TH-SLG = Tommy Hilfiger SLG; SD = Superdry, JC = Juicy Couture). A dept with no line of its own uses the party's other rate for that brand. EBOs get a flat 47.25% (32% margin + 15.25% tax). Store filter and months apply.</p></div>`;
   // the file as loaded, for the brand on screen
   const FR=marginFileRows();
-  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Party margin file${BRAND?' · '+esc(BRAND):''}</div><div class="card-s">${FR.length} line${FR.length===1?'':'s'} as read from the file (CD %)</div></div></div>
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">Party margin file</div><div class="card-s">${FR.length} line${FR.length===1?'':'s'} as read from the file (CD %)</div></div></div>
     <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Party</th><th class="lbl">Brand</th><th class="lbl">Dept</th><th class="n">CD %</th></tr></thead><tbody>${FR.map(([p,b,d,cd])=>`<tr><td class="lbl">${esc(p)}</td><td class="lbl">${esc(b)}</td><td class="lbl">${esc(d)}</td><td class="n">${(cd*100).toFixed(2)}%</td></tr>`).join('')||`<tr><td class="lbl" colspan="4">No lines for ${esc(BRAND||'your brands')} in the margin file</td></tr>`}</tbody></table></div></div>`;
   return h;
 }
@@ -3050,7 +3051,7 @@ function yoyHtml(c,path){
   const cutNote=!inSel?'':sameDays?' ('+RM+' up to '+rc.dom+' '+RM+' in every year, the same days as FY '+esc(cutFY)+', because Stores = LTL)':' (FY '+esc(cutFY)+' has '+RM+' up to '+rc.dom+' '+RM+'; past years show the full month. Pick Stores = LTL to compare the same days)';
   const tools=[dims.length>1?`<a href="#" onclick="yoyTogAll(true);return false">Expand all</a> · <a href="#" onclick="yoyTogAll(false);return false">Collapse all</a>`:'',
     anyF?`${allTop.length-tops.length} of ${allTop.length} rows hidden by header filters · <a href="#" onclick="yoyClearF();return false">Clear filters</a>`:''].filter(Boolean).join(' &nbsp;|&nbsp; ');
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Year on year · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Year on year${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${esc(dimTs.join(' › '))} by financial year · ${esc(label)}${cutNote} · ${G?'growth over the year before (Discount % and GP % in points)':'₹ Lakhs · small figure under FY '+esc(ys[L])+' = change on the year before'}</div></div>
     <div style="display:flex;gap:8px;align-items:center"><div class="seg small"><button class="${G?'':'active'}" onclick="setYoyMode('val')">Value</button><button class="${G?'active':''}" onclick="setYoyMode('goly')">GOLY</button></div><button class="btn btn-sm" onclick="dlYoy()">⬇ Excel</button></div></div>`;
   if(tools)h+=`<div class="note" style="margin:0 0 8px">${tools}</div>`;
@@ -3219,7 +3220,7 @@ function weeklyHtml(c,path){
   if(WKM==='wtd')for(let w=K.weeks;w>=1;w--)opts.push(`<option value="${w}"${w===WK?' selected':''}>Week ${w} · ${wkLbl(K,K.start(w),w>latest?K.end(w):Math.min(K.end(w),last))}${w>latest?' · no sale yet':''}</option>`);
   else if(WKM==='mtd')for(let m=11;m>=0;m--)opts.push(`<option value="${m}"${m===WKMO?' selected':''}>${wkMName(K,m)}${m===lastM&&wkMEnd(K,m)>last?' · to '+wkLbl(K,last,last):m>lastM?' · no sale yet':''}</option>`);
   const seg=(m,n,tip)=>`<button class="btn btn-sm${WKM===m?' btn-primary':''}" onclick="wkMode('${m}')" title="${tip}">${n}</button>`;
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">${L.t} · ${esc(path)}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div></div>
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">${L.t}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="display:inline-flex;gap:4px">${seg('wtd','WTD','Week to date: this week, same week LY, previous week')}${seg('mtd','MTD','Month to date: this month, same month LY, last month')}${seg('ytd','YTD','Year to date: this year and last year')}</span>
     ${WKM==='wtd'?`<select class="btn btn-sm" onchange="WK=+this.value;render()" title="Pick a week">${opts.join('')}</select>`:WKM==='mtd'?`<select class="btn btn-sm" onchange="WKMO=+this.value;render()" title="Pick a month">${opts.join('')}</select>`:''}
     <button class="btn btn-sm" onclick="dlWeekly()">⬇ Brand &amp; Department-wise Excel Report</button></div></div>
@@ -3367,7 +3368,7 @@ function eossHtml(c,path){
     return EOSS_D.toUpperCase()==='SLG'?o(a[0])-o(b[0]):gq(b[1])-gq(a[1])||a[0].localeCompare(b[0]);});
   const seg=(on,js,n,tip)=>`<button class="btn btn-sm${on?' btn-primary':''}" onclick="${js}" title="${tip||''}">${esc(n)}</button>`;
   const wOpt=KC?Array.from({length:KC.weeks},(_,i)=>KC.weeks-i).map(w=>`<option value="${w}"${w===EOSS_W?' selected':''}>Week ${w} · ${wkLbl(KC,KC.start(w),w>latW?KC.end(w):Math.min(KC.end(w),KC.idxOf(UPTO[FY])))}${w>latW?' · no sale yet':''}</option>`).join(''):'';
-  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Dec EOSS${WM?' · Week '+EOSS_W:''} · ${esc(path)} · ${esc(EOSS_D)}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div>
+  let h=`<div class="card"><div class="card-h"><div><div class="card-t">Dec EOSS${WM?' · Week '+EOSS_W:''} · ${esc(EOSS_D)}${c.ltl?' · '+esc(c.ltl)+' stores':''}</div>
     <div class="card-s">Discount bands from the sale itself: 1 − NSV ÷ MRP value of each bill line, to the nearest 10%, for both years${sameDays?(WM?' · the running week is compared on the same weekdays':' · the running month is compared on the same days LY'):''}${hasS?' · Stock is today’s stock, in the band of the EOSS offer file':''}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="display:inline-flex;gap:4px">${dl.map(d=>seg(d===EOSS_D,`eossDept(${esc(JSON.stringify(d))})`,d,d.toUpperCase()==='SLG'?'Belts, Wallets and Other':'All categories')).join('')}</span>
     <select class="btn btn-sm" onchange="eossWeek(this.value)" title="Dec / Jan months, or one week (same weeks as the Weekly review)"><option value=""${WM?'':' selected'}>Dec &amp; Jan (months)</option>${wOpt}</select>
