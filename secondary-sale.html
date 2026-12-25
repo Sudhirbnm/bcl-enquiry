@@ -108,6 +108,17 @@ a{color:inherit;text-decoration:none}
 @media(min-width:761px){.kpis.one{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}.kpis.one .kpi{padding:12px 13px;min-width:0}.kpis.one .kpi .k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kpis.one .kpi .v{font-size:20px}}
 
 .tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+/* Performance: figure on top with a double line, This Year / Last Year under it (Sumit, 2026-12-25) */
+.rep.two th.grp{text-align:center;color:var(--text);font-size:12px;border-bottom:none;padding:8px 6px 0}
+.rep.two th.grp span.dl{display:block;border-bottom:3px double #8e8e93;padding-bottom:3px}
+.rep.two thead tr.yrs th{position:static;text-align:right;font-weight:500;padding-top:4px}
+.rep.two th[rowspan]{vertical-align:bottom}
+.rep.two td:not(.pos):not(.tree),.rep.two tr.yrs th{padding-left:5px;padding-right:6px}
+.rep.two tr.yrs .ts-ar{margin-left:0;width:.55em}
+.rep.two td.g0{border-left:1px solid var(--bd)}
+.rep.two td.ly{color:var(--muted)}
+@media(max-width:760px){.rep.two th.pos,.rep.two td.pos{position:static;width:48px;min-width:48px;max-width:48px;padding-left:6px;padding-right:6px}
+  .rep.two th.tree,.rep.two td.tree{left:0;min-width:118px;max-width:150px;white-space:normal}.rep.two td,.rep.two th{padding-left:7px;padding-right:7px}}
 #qgTip{position:fixed;z-index:60;display:none;pointer-events:none;background:#fff;border:1px solid var(--bd);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.16);padding:6px 10px;font-size:12px;color:var(--muted);white-space:nowrap}
 #qgTip b{color:var(--text)}#qgTip b.up{color:#1a8f3c}#qgTip b.down{color:var(--red)}
 td[data-qg]{cursor:help}
@@ -1850,7 +1861,7 @@ function render(){
 }
 
 /* ── PERFORMANCE (Sumit, 2026-12-25; the tab was "POS performance"): like-to-like by channel (the party), click one for its
-   departments (View by · rows changes the rows): Qty and NSV this year next to last year, GOLY, this year's ASP, Disc%, GP and GP%. The POS performance table stays as the second table under it. */
+   departments (View by · rows changes the rows): Qty, NSV (with GOLY), ASP, Disc%, GP and GP%, each This Year next to Last Year. The POS performance table stays as the second table under it. */
 let PERF=null;
 // View by · rows (Sumit, 2026-12-25): as on Summary and Category, fields in tick order; default Party › Department
 function perfOn(){return !!(PAGE==='card'&&!HOME&&VIEW==='pos'&&MASTER&&MASTER.map);}
@@ -1872,22 +1883,27 @@ function perfHtml(c,path){
   const run=keyOf=>ENGINE.styles(SUM[FY],hasLY?SUM[lyFY()]:null,MASTER,{...o,keyOf}).filter(x=>x.qty||x.nsv||x.ly||x.lyQ);
   // one pass per level: the key of a row is its values down to that level
   const ids=perfSel(),F=dimFns(ids),val=(f,m,r)=>{const v=f(m,r);return v==null||v===''?'(blank)':String(v);};
-  const lv=F.map((x,d)=>run((m,r)=>{const p=F.slice(0,d+1).map(f=>val(f[1],m,r));return[p.join(CAT_SEP),p[d]];})),P=lv[0];if(!P.length)return'';
+  const keys=F.map((x,d)=>(m,r)=>{const p=F.slice(0,d+1).map(f=>val(f[1],m,r));return[p.join(CAT_SEP),p[d]];}),lv=keys.map(run),P=lv[0];if(!P.length)return'';
+  // last year's own ASP, Disc%, GP and GP%: the same days and stores as Qty and NSV last year; GP uses today's margins and average purchase rates, as Year on year does
+  if(hasLY)lv.forEach((a,d)=>{const M=new Map(ENGINE.styles(SUM[lyFY()],null,MASTER,{...o,days:days?daysLY:undefined,keyOf:keys[d]}).map(x=>[x.code,x]));a.forEach(x=>{x.L=M.get(x.code);});});
   const kids=lv.map(a=>{const m=new Map();a.forEach(x=>{const k=x.code.split(CAT_SEP).slice(0,-1).join(CAT_SEP);if(!m.has(k))m.set(k,[]);m.get(k).push(x);});return m;});
   const inOrder=(a,d)=>ids[d]==='month'?a.slice().sort((x,y)=>(MONTH_I.get(x.name)??99)-(MONTH_I.get(y.name)??99)):a;
   const heads=F.map((x,d)=>ids[d]==='party'?'Channel':x[0]),key=x=>'perf\t'+ids.join('|')+'\t'+x.code;
-  const T={name:'Total'};['qty','lyQ','nsv','ly','mrp','nsvM','gp','gpNR'].forEach(k=>{T[k]=P.reduce((a,x)=>a+(x[k]||0),0);});
+  const T={name:'Total',L:{}};['qty','lyQ','nsv','ly','mrp','nsvM','gp','gpNR'].forEach(k=>{T[k]=P.reduce((a,x)=>a+(x[k]||0),0);T.L[k]=P.reduce((a,x)=>a+((x.L&&x.L[k])||0),0);});
   // stores of every row, for the POS count and its store list (Sumit, 2026-12-25): same rules as Active POS on the Summary
   const R=ENGINE.card(SUM[FY],MASTER,ONLY&&!stkPos()?null:STOCK,{...o,noBrand:true,dims:F.map((f,d)=>(p,l,b,dp,m,mi)=>ids[d]==='month'&&mi==null?null:val(f[1],m,[p,null,mi,0,0,l,1])),
     ly:hasLY?SUM[lyFY()]:null,lyNodes:FUT||!!ONLY&&baseModes().includes('Closed')}).root;
   const node=x=>{let n=R;if(x.code!=null)for(const k of x.code.split(CAT_SEP)){n=n.kids.get(k);if(!n)return{pos:0};}return n;};
   PERF={lv,kids,heads,key,inOrder,node,T,path,hasLY,ltl:c.ltl};
-  const cells=x=>`<td class="qg${x.qty<0?' neg':''}"${hasLY&&!FUT?` data-qg="${esc(qtyGoly(x))}"`:''}>${fQ(x.qty)}</td><td>${hasLY?fQ(x.lyQ):'–'}</td><td>${fL(x.nsv)}</td><td>${hasLY?fL(x.ly):'–'}</td>${lyCells(c,x)}<td>${fR(ENGINE.asp(x))}</td><td>${fP(ENGINE.disc(x))}</td>${gp2(x.gp,x.gpNR)}`;
+  const pair=(f,x,g)=>`<td class="g0${g&&g(x)?' down':''}">${f(x)}</td><td class="ly${x.L&&g&&g(x.L)?' down':''}">${x.L?f(x.L):'–'}</td>`;
+  const cells=x=>`<td class="qg g0${x.qty<0?' neg':''}"${hasLY&&!FUT?` data-qg="${esc(qtyGoly(x))}"`:''}>${fQ(x.qty)}</td><td class="ly">${hasLY?fQ(x.lyQ):'–'}</td><td class="g0">${fL(x.nsv)}</td><td class="ly">${hasLY?fL(x.ly):'–'}</td>${lyCells(c,x)}${pair(y=>fR(ENGINE.asp(y)),x)}${pair(y=>fP(ENGINE.disc(y)),x)}${HAS_GP()?pair(y=>y.gpNR?fL(y.gp):'–',x,y=>y.gp<0)+pair(y=>fP(gpPct(y)),x,y=>y.gp<0):''}`;
+  const grp=(t,n,ti)=>`<th colspan="${n}" class="grp"${ti?` title="${ti}"`:''}><span class="dl">${t}</span></th>`,TL='<th>This Year</th><th>Last Year</th>';
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Performance · ${esc(path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${heads.length>1?'Click a row with ▸ to open the '+esc(heads.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list (a store can be in several rows, the Total counts it once) · NSV and GP in ₹ Lakhs · TY = this year, LY = last year on the same months and days · GOLY = NSV growth over last year; point at a Qty TY figure (tap it on a phone) for the Qty GOLY · ASP = NSV ÷ Qty (₹ per piece), Disc% = 1 − NSV ÷ MRP value, GP = Net Realisation − purchase cost, GP% = GP ÷ Net Realisation, all of this year · the grey date beside a channel is its last sale date this year</div>${rangeLine(c)}</div>
+    <div class="card-s">${heads.length>1?'Click a row with ▸ to open the '+esc(heads.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list (a store can be in several rows, the Total counts it once) · NSV and GP in ₹ Lakhs · Last Year = the same months, days and stores last year · GOLY = NSV growth over last year; point at a Qty This Year figure (tap it on a phone) for the Qty GOLY · ASP = NSV ÷ Qty (₹ per piece), Disc% = 1 − NSV ÷ MRP value, GP = Net Realisation − purchase cost, GP% = GP ÷ Net Realisation · last year’s GP uses the same margins (current margin file) and average purchase rates as this year’s, as on Year on year · the grey date beside a channel is its last sale date this year</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlPerf()">⬇ Excel</button></div></div>
     ${heads.length>1?'<div class="note" style="margin:0 0 8px"><a href="#" onclick="perfTog(true);return false">Expand all</a> · <a href="#" onclick="perfTog(false);return false">Collapse all</a></div>':''}
-    <div class="tw"><table class="rep" id="perfTbl"><thead><tr><th class="pos" title="Stores (Party + Location) with a net sale in the period; click a number for the list">POS</th><th class="tree">${esc(heads.join(' / '))}</th><th>Qty TY</th><th>Qty LY</th><th>NSV TY</th><th>NSV LY</th>${LY_TH}<th>ASP</th><th>Disc%</th>${GP2_TH()}</tr></thead><tbody>`;
+    <div class="tw"><table class="rep two" id="perfTbl"><thead><tr><th class="pos" rowspan="2" title="Stores (Party + Location) with a net sale in the period; click a number for the list">POS</th><th class="tree" rowspan="2">${esc(heads.join(' / '))}</th>${grp('Qty',2)}${grp('NSV',3)}${grp('ASP',2)}${grp('Disc%',2)}${HAS_GP()?grp('GP',2,'GP = Net Realisation − COGS (purchase rate × Sale Qty); no royalty yet')+grp('GP%',2,'GP% = GP ÷ Net Realisation'):''}</tr>
+    <tr class="yrs">${TL}${TL}${LY_TH}${TL}${TL}${HAS_GP()?TL+TL:''}</tr></thead><tbody>`;
   const walk=(a,d)=>inOrder(a,d).forEach(x=>{const ch=d+1<ids.length?kids[d+1].get(x.code)||[]:[],k=key(x),op=ch.length>0&&TGL.has(k);
     h+=`<tr class="${['lb','lp','ld'][Math.min(d,2)]} l${d}"${ch.length?` data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"`:''}>${posTd(node(x),path+' › '+x.code.split(CAT_SEP).join(' › '))}<td class="tree"${d>1?` style="padding-left:${28+(d-1)*22}px"`:''}>${ch.length?`<span class="xp">${op?'▾':'▸'}</span>`:''}${esc(x.name)}${ids[d]==='party'?partyLast(x.name):''}</td>${cells(x)}</tr>`;
     if(op)walk(ch,d+1);});
@@ -1908,10 +1924,15 @@ const qtyGoly=x=>x.lyQ>0?fG(x.qty/x.lyQ-1):x.qty>0?'new':'–';
   addEventListener('scroll',hide,true);})();
 function dlPerf(){
   if(!PERF)return;const {lv,kids,heads,inOrder,node,T,path,hasLY,ltl}=PERF,out=[],gx=(a,b)=>!hasLY||FUT?'':b>0?+((a/b-1)*100).toFixed(1):a>0?'new':'';
-  const line=(p,x)=>out.push({...Object.fromEntries(heads.map((t,i)=>[t,p[i]||''])),POS:node(x).pos,'Qty TY':Math.round(x.qty),'Qty LY':hasLY?Math.round(x.lyQ):'','Qty GOLY %':gx(x.qty,x.lyQ),'NSV TY (₹L)':+x.nsv.toFixed(3),'NSV LY (₹L)':hasLY?+x.ly.toFixed(3):'','GOLY %':gx(x.nsv,x.ly),
-    'ASP (₹)':ENGINE.asp(x)==null?'':Math.round(ENGINE.asp(x)),'Disc%':ENGINE.disc(x)==null?'':+(ENGINE.disc(x)*100).toFixed(1),...gpXl(x.gp,x.gpNR)});
+  const GP=HAS_GP(),pc=v=>v==null?'':+(v*100).toFixed(1),asp=y=>ENGINE.asp(y)==null?'':Math.round(ENGINE.asp(y)),two=(f,x)=>[f(x),x.L?f(x.L):''];
+  // the same two-line heading as on screen, with the Qty GOLY of the pop-up as a column
+  const G=[['Qty',['This Year','Last Year','GOLY %']],['NSV (₹L)',['This Year','Last Year','GOLY %']],['ASP (₹)',['This Year','Last Year']],['Disc%',['This Year','Last Year']],...(GP?[['GP (₹L)',['This Year','Last Year']],['GP %',['This Year','Last Year']]]:[])];
+  const h1=[...heads,'POS'],h2=h1.map(()=>''),mg=h1.map((t,i)=>({s:{r:0,c:i},e:{r:1,c:i}}));
+  G.forEach(([t,sub])=>{mg.push({s:{r:0,c:h1.length},e:{r:0,c:h1.length+sub.length-1}});sub.forEach((u,i)=>{h1.push(i?'':t);h2.push(u);});});out.push(h1,h2);
+  const line=(p,x)=>out.push([...heads.map((t,i)=>p[i]||''),node(x).pos,Math.round(x.qty),hasLY?Math.round(x.lyQ):'',gx(x.qty,x.lyQ),+x.nsv.toFixed(3),hasLY?+x.ly.toFixed(3):'',gx(x.nsv,x.ly),
+    ...two(asp,x),...two(y=>pc(ENGINE.disc(y)),x),...(GP?[...two(y=>y.gpNR?+y.gp.toFixed(3):'',x),...two(y=>pc(gpPct(y)),x)]:[])]);
   const walk=(a,d)=>inOrder(a,d).forEach(x=>{line(x.code.split(CAT_SEP),x);if(d+1<heads.length)walk(kids[d+1].get(x.code)||[],d+1);});walk(lv[0],0);line(['Total'],T);
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Performance');
+  const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(out);ws['!merges']=mg;XLSX.utils.book_append_sheet(wb,ws,'Performance');
   XLSX.writeFile(wb,'BCL_Performance_'+(ltl?ltl+'_':'')+path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 /* ── POS PERFORMANCE (second table of the Performance tab): how many POS grew or fell vs LY (same days), and what each group sold ── */
