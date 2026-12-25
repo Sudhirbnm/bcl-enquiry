@@ -2024,9 +2024,17 @@ const IMG_K=v=>String(v==null?'':v).trim().toUpperCase().replace(/\s+/g,' ');
 // matched to Brand · Style · Colour through the Item Master; Style Images.xlsx rows (Sumit's own links) win over them.
 let BAGLINE=null,BLMAP=null;
 async function loadBagline(fresh){
+  // The list is kept for a day. A list where any shop read nothing (the shop was busy) is shown but never kept, so the next
+  // open asks again (2026-12-25: a cached partial list left JC apparel, which only juicycouture.in has, with no pictures).
+  const whole=j=>j&&j.sites&&Object.keys(j.sites).length&&Object.values(j.sites).every(n=>n>0);
   try{
-    let d=fresh?null:await cacheGet(CACHE_VER+'bagline2');
-    if(!d||Date.now()-(d.savedAt||0)>7*864e5){const j=await relay({action:'bagline'});d={rows:j.rows||[],extra:j.extra||[],savedAt:Date.now()};await cachePut(CACHE_VER+'bagline2',d);}
+    let d=fresh?null:await cacheGet(CACHE_VER+'bagline3');
+    if(!d||Date.now()-(d.savedAt||0)>864e5){
+      let j=await relay({action:'bagline'});
+      if(!whole(j)){try{const k=await relay({action:'bagline'});if(whole(k)||(k.rows||[]).length>(j.rows||[]).length)j=k;}catch(e){}}
+      d={rows:j.rows||[],extra:j.extra||[],sites:j.sites||{},savedAt:Date.now()};
+      if(whole(j))await cachePut(CACHE_VER+'bagline3',d);
+    }
     BAGLINE=d;BLMAP=null;if(styOn())render();
   }catch(e){console.error('bagline pictures',e);}
 }

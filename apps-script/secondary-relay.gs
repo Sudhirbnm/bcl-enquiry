@@ -109,30 +109,39 @@ const EXTRA_IMAGES = [
 ];
 // Shops read live; Shopify variant SKU = EAN. The brand's own Indian site comes first, so its picture wins (Sumit, 2026-12-20:
 // JC pictures from juicycouture.in, Off-White from off---white.in); bagline.com covers the other brands.
+// A page the shop refuses (e.g. 429 too many requests) is asked again, so one busy moment can't drop a whole site (2026-12-25:
+// JC apparel lost its pictures that way). sites = products read per shop, so the report can tell a partial list.
 const SHOPS = ['https://juicycouture.in', 'https://www.off---white.in', 'https://www.bagline.com'];
 function bagline() {
-  const rows = [], seen = {};
+  const rows = [], seen = {}, sites = {};
   SHOPS.forEach(site => {
-    try {
-      for (let start = 1; start < 200; start += 10) {
-        const reqs = [];
-        for (let pg = start; pg < start + 10; pg++) reqs.push({ url: site + '/products.json?limit=250&page=' + pg, muteHttpExceptions: true });
-        let empty = false;
-        UrlFetchApp.fetchAll(reqs).forEach(r => {
-          if (r.getResponseCode() !== 200) { empty = true; return; }
-          const ps = JSON.parse(r.getContentText()).products || [];
-          if (!ps.length) empty = true;
-          ps.forEach(p => {
-            const i0 = p.images && p.images[0] && p.images[0].src;
-            (p.variants || []).forEach(v => {
-              const sku = String(v.sku || '').trim(), im = (v.featured_image && v.featured_image.src) || i0;
-              if (sku && im && !seen[sku]) { seen[sku] = 1; rows.push([sku, String(im).split('?')[0]]); }
-            });
+    let n = 0, done = false;
+    for (let start = 1; start < 200 && !done; start += 4) {
+      let pages = [start, start + 1, start + 2, start + 3], got = {};
+      for (let tryNo = 0; tryNo < 4 && pages.length; tryNo++) {
+        if (tryNo) Utilities.sleep(1500 * tryNo);
+        const res = UrlFetchApp.fetchAll(pages.map(pg => ({ url: site + '/products.json?limit=250&page=' + pg, muteHttpExceptions: true })));
+        const again = [];
+        res.forEach((r, i) => {
+          if (r.getResponseCode() !== 200) { again.push(pages[i]); return; }
+          try { got[pages[i]] = JSON.parse(r.getContentText()).products || []; } catch (e) { again.push(pages[i]); }
+        });
+        pages = again;
+      }
+      for (let pg = start; pg < start + 4; pg++) {
+        const ps = got[pg];
+        if (!ps || !ps.length) { done = true; break; }
+        n += ps.length;
+        ps.forEach(p => {
+          const i0 = p.images && p.images[0] && p.images[0].src;
+          (p.variants || []).forEach(v => {
+            const sku = String(v.sku || '').trim(), im = (v.featured_image && v.featured_image.src) || i0;
+            if (sku && im && !seen[sku]) { seen[sku] = 1; rows.push([sku, String(im).split('?')[0]]); }
           });
         });
-        if (empty) break;
       }
-    } catch (e) {}
+    }
+    sites[site.replace(/^https:\/\/(www\.)?/, '')] = n;
   });
-  return { status: 'ok', rows: rows, extra: EXTRA_IMAGES, fetchedAt: new Date().toISOString() };
+  return { status: 'ok', rows: rows, extra: EXTRA_IMAGES, sites: sites, fetchedAt: new Date().toISOString() };
 }
