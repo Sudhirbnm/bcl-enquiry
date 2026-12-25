@@ -1,7 +1,7 @@
 {
   "name": "Ganak",
   "short_name": "Ganak",
-  "description": "Ganak: reports and dashboards for Brand Concepts Limited. Conceived by Sumit Kumar.",
+  "description": "Ganak: reports and dashboards for Brand Concepts Limited.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "browser",
