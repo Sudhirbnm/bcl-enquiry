@@ -50,7 +50,8 @@ a{color:inherit;text-decoration:none}
 .btn-primary:hover{background:#0077ed}
 .btn-sm{font-size:12px;padding:4px 10px}
 
-.tabs{display:flex;justify-content:center;padding:14px 16px 4px}
+/* the data date stands just below the tabs, as in Secondary Sale (Sumit, 2026-12-25) */
+.tabs{display:flex;flex-direction:column;align-items:center;gap:5px;padding:14px 16px 4px}
 .seg{display:inline-flex;background:#e3e3e8;border-radius:9px;padding:2px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .seg::-webkit-scrollbar{display:none}
 .seg button{padding:6px 16px;cursor:pointer;color:var(--text);font:inherit;font-size:13px;font-weight:500;border:none;background:none;border-radius:7px;white-space:nowrap}
@@ -164,7 +165,6 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
     <div class="logo-sub">Pending PO inward plan · by delivery month</div>
   </div>
   <div class="topbar-right">
-    <span class="badge" id="asOf" style="display:none">As of <b id="asOfVal">—</b></span>
     <span class="badge warn" id="mmPill" style="display:none" onclick="switchPage('check')"></span>
     <span class="badge warn" id="unPill" style="display:none" onclick="switchPage('check')"></span>
   </div>
@@ -174,7 +174,9 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   <button class="active" data-p="brand" onclick="switchPage('brand')">Overview · Brand</button>
   <button data-p="cat" onclick="switchPage('cat')">Category View</button>
   <button data-p="check" onclick="switchPage('check')">Data Check</button>
-</div></div>
+</div>
+  <span class="badge" id="asOf" style="display:none">As of <b id="asOfVal">—</b></span>
+</div>
 
 <div class="filter-bar" id="filterBar" style="display:none">
   <div class="fl"><label>Brand</label><div class="ms" id="fBrand"></div></div>

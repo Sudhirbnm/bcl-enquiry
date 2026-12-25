@@ -17,7 +17,7 @@ body{background:var(--bg)}
 .seg,.page-tabs{background:#c9cbd3!important}
 .seg button.active,.seg .tab.active,.page-tabs button.on,.navbtn.active,.tabs>.tab.active{background:var(--head)!important;color:#fff!important;box-shadow:none!important}
 .btn-primary,.btn-blue{background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important}
-.badge,.rb-asof{background:#d5d7de}
+.badge{background:#d5d7de}
 .badge.warn{background:#ffd38a}.badge.err{background:#ffc2c6}
 .bcard.all{background:#d3e4fa}.bcard.ebo{background:#d6e8cf}
 .ebo-c{background:#cfd1d8;color:#2c2c2e}

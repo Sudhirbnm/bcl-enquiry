@@ -265,23 +265,24 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
 .rb-title{font-size:17px;font-weight:600;letter-spacing:-.01em}
 .rb-title.canswitch{cursor:pointer;position:relative;display:inline-flex;align-items:center;gap:6px}
 .rb-caret{font-size:13px;color:var(--accent);line-height:1}
-.rb-menu{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);z-index:60;background:#fff;border:1px solid rgba(0,0,0,.12);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:8px;display:grid;grid-template-columns:repeat(2,minmax(120px,1fr));gap:6px;line-height:normal;font-size:14px;font-weight:600;color:#1d1d1f;letter-spacing:0;text-align:center}
+.rb-menu{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);z-index:60;background:#fff;border:1px solid rgba(0,0,0,.12);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(460px,94vw);gap:6px;line-height:normal;font-size:14px;font-weight:600;color:#1d1d1f;letter-spacing:0;text-align:center}
 .rbm-it{border:1px solid rgba(0,0,0,.08);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:center;font:inherit;color:inherit}
 .rbm-it:hover{border-color:var(--accent);background:rgba(0,113,227,.05)}.rbm-it.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.rbm-it img{height:34px;width:auto;max-width:120px;object-fit:contain}.rbm-it img.wide{height:24px}
+.rbm-it img{height:calc(var(--h)*.8);width:auto;max-width:100%;object-fit:contain}
 .rb-back{flex:none}
-.rb-asof{font-size:12px;color:var(--muted);background:#ececf0;border-radius:999px;padding:3px 10px;white-space:nowrap}
-.rb-asof b{color:var(--text)}
+/* the last sale date stands just below the Report Card / Data Check switch (Sumit, 2026-12-25) */
+.segbox{display:flex;flex-direction:column;align-items:center;gap:5px;max-width:100%}
+.segbox .badge{padding:3px 10px}
 .rb-left,.rb-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .rb-left .topbar-left{display:contents}
 .rb-left .btn-primary{order:1}   /* ‹ Portal, ‹ Brands, Refresh */
 .rb-right .topbar-right{gap:6px}
-body.inbrand .topbar,body.inbrand #asOf{display:none!important}
+body.inbrand .topbar{display:none!important}
 .viewbar{display:flex;justify-content:center;margin:0 auto 12px;max-width:100%;padding:0 16px}
 /* brand report: compact header so the report gets the room (Sumit) */
 @media(min-width:761px){
   body.inbrand .tabs{display:none}
-  body.inbrand .brandbar{display:grid!important;grid-template-columns:minmax(max-content,1fr) auto auto minmax(max-content,1fr);align-items:center;gap:10px;width:85vw;max-width:1700px;margin:10px auto 6px;padding:0;min-height:34px}
+  body.inbrand .brandbar{display:grid!important;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);align-items:center;gap:10px;width:85vw;max-width:1700px;margin:10px auto 6px;padding:0;min-height:34px}
   body.inbrand .rb-left{justify-self:start;flex-wrap:nowrap}
   body.inbrand .rb-right,body.inbrand .rb-right .topbar-right{justify-self:end;flex-wrap:nowrap}
   body.inbrand #pageSeg button,body.inbrand .rb-left .btn{padding:4px 12px;font-size:12.5px}
@@ -296,13 +297,13 @@ body.inbrand .topbar,body.inbrand #asOf{display:none!important}
   body.inbrand #flLvl,body.inbrand .fl-actions{flex:none}
   body.inbrand .ms-pan{min-width:230px}
 }
-@media(max-width:760px){body.inbrand .tabs{display:none}body.inbrand .brandbar{justify-content:space-between}}
+@media(max-width:760px){body.inbrand .tabs{display:none}body.inbrand .brandbar{justify-content:space-between;position:relative}.brandbar .rb-title.canswitch{position:static}.rb-menu{top:76px}}
 .bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:4px}
 .bcard{background:var(--s1);border-radius:14px;box-shadow:var(--shadow);padding:16px 18px;cursor:pointer;border:none;text-align:left;font:inherit;color:var(--text);transition:box-shadow .15s}
 .bcard:hover,.bcard:focus-visible{box-shadow:0 0 0 2px var(--accent),var(--shadow);outline:none}
 .bcard .bn{font-size:15px;font-weight:600;margin-bottom:10px}
-.rb-logo{height:44px;width:auto;object-fit:contain;display:block;border-radius:6px}.rb-logo.wide{height:30px}
-.bcard .bn img{height:34px;width:auto;max-width:100%;object-fit:contain;object-position:left;display:block;border-radius:4px}.bcard .bn img.wide{height:24px;margin:5px 0}
+.rb-logo{height:var(--h);width:auto;max-width:min(340px,70vw);object-fit:contain;display:block}
+.bcard .bn{height:36px;display:flex;align-items:center}.bcard .bn img{height:calc(var(--h)*.8);width:auto;max-width:100%;object-fit:contain;object-position:left;display:block}
 .bcard .bv{font-size:22px;font-weight:600;letter-spacing:-.02em}
 .bcard .bs{font-size:12px;color:var(--muted);margin-top:4px}
 .bcard.all{background:#f0f6ff}
@@ -337,17 +338,18 @@ td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
     <div class="logo-title">Secondary Business</div>
   </div>
   <div class="topbar-right">
-    <span class="badge" id="asOf" style="display:none">Sales up to <b id="asOfVal">—</b></span>
     <span class="badge warn" id="unPill" style="display:none" onclick="switchPage('check')"></span>
   </div>
 </div>
 
-<div class="tabs"><div class="seg" id="pageSeg">
+<div class="tabs"><div class="segbox" id="segBox"><div class="seg" id="pageSeg">
   <button class="active" data-p="card" onclick="switchPage('card')">Report Card</button>
   <button data-p="check" onclick="switchPage('check')">Data Check</button>
+</div>
+  <span class="badge" id="asOf" style="display:none" title="Latest sale day in the billing files loaded">Sales up to <b id="asOfVal">—</b></span>
 </div></div>
 
-<div class="brandbar" id="brandBar" style="display:none"><div class="rb-left" id="rbLeft"><button class="btn rb-back" id="rbBack" onclick="goHome()">‹ Brands</button></div><span class="rb-title" id="rbTitle"></span><span class="rb-asof" id="rbAsOf" title="Latest sale day in the billing files loaded"></span><div class="rb-right" id="rbRight"></div></div>
+<div class="brandbar" id="brandBar" style="display:none"><div class="rb-left" id="rbLeft"><button class="btn rb-back" id="rbBack" onclick="goHome()">‹ Brands</button></div><span class="rb-title" id="rbTitle"></span><div class="rb-right" id="rbRight"></div></div>
 <div class="viewbar" id="viewBar" style="display:none"><div class="seg" id="viewSeg"></div></div>
 
 <div class="filter-bar" id="filterBar" style="display:none">
@@ -1426,7 +1428,7 @@ function pickBrand(b){
 function brandMenu(ev){
   if(ev)ev.stopPropagation();let m=document.getElementById('rbMenu');if(m){m.remove();return;}
   const rt=document.getElementById('rbTitle'),it=(b,lbl)=>{const lg=b&&brandLogo(b);
-    return`<button class="rbm-it${b===BRAND&&!EBO?' on':''}" data-b="${esc(b)}" onclick="event.stopPropagation();switchBrand(this.dataset.b)" title="${esc(lbl)}">${lg?`<img class="${logoCls(lg)}" src="${lg}" alt="${esc(lbl)}" onerror="this.replaceWith(document.createTextNode(this.alt))">`:`<span>${esc(lbl)}</span>`}</button>`;};
+    return`<button class="rbm-it${b===BRAND&&!EBO?' on':''}" data-b="${esc(b)}" onclick="event.stopPropagation();switchBrand(this.dataset.b)" title="${esc(lbl)}">${lg?`<img style="--h:${lg.h}px" src="${lg.src}" alt="${esc(lbl)}" onerror="this.replaceWith(document.createTextNode(this.alt))">`:`<span>${esc(lbl)}</span>`}</button>`;};
   m=document.createElement('div');m.id='rbMenu';m.className='rb-menu';
   m.innerHTML=(BRANDS.length>1?it('',ALLOWED?'All my brands':'All brands'):'')+BRANDS.map(b=>it(b,b)).join('')
     +(EBO?'':`<button class="rbm-it" onclick="event.stopPropagation();const m=document.getElementById('rbMenu');if(m)m.remove();pickEbo()" title="EBO stores"><span>EBO stores</span></button>`);
@@ -1501,29 +1503,26 @@ function homeDefaults(){
 }
 function setView(v){VIEW=v;setHash();render();}
 function viewList(){return EBO?EBO_VIEWS:VIEWS;}
-// brand logos (img/brands); a brand without one keeps its highlighted name. Matched on the Item Master brand name or its short code.
-const BRAND_LOGOS=[[['TOMMYHILFIGER','TOMMY','TH'],'tommy-hilfiger'],[['SUPERDRY','SD'],'superdry'],[['UNITEDCOLORSOFBENETTON','BENETTON','UCB'],'benetton'],
-  [['OFFWHITE','OW'],'off-white'],[['JUICYCOUTURE','JUICY','JC'],'juicy-couture'],[['AEROPOSTALE','AERO'],'aeropostale'],[['MONKEYTROOPERS','MONKEYTROOPER','MT'],'monkey-troopers']];
+// brand name logos, the same wide ones as the moving strip on the login page (Sumit, 2026-12-25); a brand without one keeps its name as text.
+// Matched on the Item Master brand name or its short code. The number is the height that makes all logos look the same size.
+const BRAND_LOGOS=[[['TOMMYHILFIGER','TOMMY','TH'],'tommy-hilfiger',19],[['SUPERDRY','SD'],'superdry',26],[['UNITEDCOLORSOFBENETTON','BENETTON','UCB'],'benetton',17],
+  [['OFFWHITE','OW'],'off-white',30],[['JUICYCOUTURE','JUICY','JC'],'juicy-couture',33],[['AEROPOSTALE','AERO'],'aeropostale',26],[['MONKEYTROOPERS','MONKEYTROOPER','MT'],'monkey-troopers',44]];
 function brandLogo(b){const k=String(b||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z]/g,'');if(!k)return null;
-  for(const [keys,f] of BRAND_LOGOS)if(keys.some(x=>k===x||(x.length>4&&k.includes(x))))return'img/brands/'+f+'.png';return null;}
-const LOGO_WIDE=/superdry|aeropostale|juicy|off-white/;   // long, flat logos are drawn a little lower so all logos look the same size
-const logoCls=src=>LOGO_WIDE.test(src)?' wide':'';
+  for(const [keys,f,h] of BRAND_LOGOS)if(keys.some(x=>k===x||(x.length>4&&k.includes(x))))return{src:'img/brands/'+f+'-word.png',h};return null;}
 function drawBrandBar(){
   const card=PAGE==='card'&&BRANDS.length,rep=card&&!HOME;
   document.getElementById('brandBar').style.display=rep?'flex':'none';
   document.getElementById('viewBar').style.display=rep?'flex':'none';
-  // inside a brand report the header is one compact row: ‹ Portal, ‹ Brands and Refresh left, brand name in the middle, Report Card / Data Check right
+  // inside a brand report the header is one compact row: ‹ Portal, ‹ Brands and Refresh left, brand name in the middle, Report Card / Data Check right with the last sale date under it
   document.body.classList.toggle('inbrand',!!rep);
-  const av=document.getElementById('asOfVal'),ao=document.getElementById('asOf'),rb=document.getElementById('rbAsOf');
-  if(rb){const t=av&&ao&&ao.style.display!=='none'?av.textContent:'';rb.innerHTML=t&&t!=='—'?'Sales up to <b>'+esc(t)+'</b>':'';rb.style.display=rb.innerHTML?'':'none';}
-  const ps=document.getElementById('pageSeg'),tr=document.querySelector('.topbar-right'),rr=document.getElementById('rbRight'),dst=rep?rr:document.querySelector('.tabs'),tdst=rep?rr:document.querySelector('.topbar');
+  const ps=document.getElementById('segBox'),tr=document.querySelector('.topbar-right'),rr=document.getElementById('rbRight'),dst=rep?rr:document.querySelector('.tabs'),tdst=rep?rr:document.querySelector('.topbar');
   // inside a brand the page title block goes and ‹ Portal / Refresh join the brand row, on its left (Sumit, 2026-12-25)
   const tl=document.querySelector('.topbar-left'),ldst=rep?document.getElementById('rbLeft'):document.querySelector('.topbar');
   if(tl&&ldst&&tl.parentNode!==ldst)ldst.insertBefore(tl,ldst.firstChild);
   if(tr&&tdst&&tr.parentNode!==tdst)tdst.insertBefore(tr,tdst===rr?rr.firstChild:null);if(ps&&dst&&ps.parentNode!==dst)dst.appendChild(ps);
   document.getElementById('rbBack').style.display=ALLOWED&&BRANDS.length<2?'none':'';
   const rt=document.getElementById('rbTitle'),lg=BRAND&&brandLogo(BRAND);
-  rt.classList.toggle('haslogo',!!lg);rt.innerHTML=lg?`<img class="rb-logo${logoCls(lg)}" src="${lg}" alt="${esc(BRAND)}" title="${esc(BRAND)}" onerror="this.parentNode.classList.remove('haslogo');this.replaceWith(document.createTextNode(this.alt))">`:esc(EBO?'EBO stores':BRAND||(ALLOWED?'All my brands':'All brands'));
+  rt.classList.toggle('haslogo',!!lg);rt.innerHTML=lg?`<img class="rb-logo" style="--h:${lg.h}px" src="${lg.src}" alt="${esc(BRAND)}" title="${esc(BRAND)}" onerror="this.parentNode.classList.remove('haslogo');this.replaceWith(document.createTextNode(this.alt))">`:esc(EBO?'EBO stores':BRAND||(ALLOWED?'All my brands':'All brands'));
   // click the brand logo to switch brand, staying on the same tab and filters (Sumit, 2026-12-16)
   const sw=BRANDS.length>1;rt.classList.toggle('canswitch',sw);rt.onclick=sw?brandMenu:null;rt.title=sw?'Click to switch brand':'';
   if(sw)rt.insertAdjacentHTML('beforeend','<span class="rb-caret">▾</span>');
@@ -2754,7 +2753,7 @@ function activePos(c){
 function renderHome(c){
   const R=c.root,{from,to,months}=monthSel(),AP=activePos(c);
   const per='FY '+FY+' · '+monthSel().label;
-  const tile=(b,n,cls,lbl)=>`<button class="bcard ${cls}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)"><div class="bn" title="${esc(lbl)}">${b&&brandLogo(b)?`<img class="${logoCls(brandLogo(b))}" src="${brandLogo(b)}" alt="${esc(lbl)}" onerror="this.parentNode.textContent=this.alt">`:esc(lbl)}</div>
+  const tile=(b,n,cls,lbl)=>`<button class="bcard ${cls}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)"><div class="bn" title="${esc(lbl)}">${b&&brandLogo(b)?`<img style="--h:${brandLogo(b).h}px" src="${brandLogo(b).src}" alt="${esc(lbl)}" onerror="this.parentNode.textContent=this.alt">`:esc(lbl)}</div>
     <div class="bv">${fL(n?n.nsv:0)}<span style="font-size:12px;color:var(--muted);font-weight:500"> ₹L</span></div>
     <div class="bs">${c.hasLY&&n?`GOLY <span class="${gCls(gOf(n))}">${n.ly>0?fG(gOf(n)):(n.nsv>0?'new':'–')}</span> · `:''}${fQ(n?AP.get(b)||0:0)} active POS${HAS_GP()&&n&&n.gpNR>0?` · GP% <span class="${n.gp<0?'down':''}">${fP(gpPct(n))}</span>`:''}</div></button>`;
   let h=`<div class="home-h"><div class="card-t">Pick a brand</div><div class="card-s">${per}${c.ltl?' · '+c.ltl+' stores':' · all stores'} · ${c.closed?'LY NSV':'NSV'} in ₹ Lakhs${c.hasLY&&!c.closed?' · GOLY vs last year, same days':''} · active POS = sold in the last 30 days</div>${rangeLine(c)}</div><div class="bgrid">`;
