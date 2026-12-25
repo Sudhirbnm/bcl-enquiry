@@ -1434,7 +1434,7 @@ function homeFY(list){const c=curFY();return list.includes(c)?c:list.slice().sor
 // always gets the owner's saved default for them (or the built-in one), whatever their last visit or a link had.
 const VD_SKIP=new Set(['fMonth','fWeek','fYears','fBrand','fParty','fDept','fCat','fSeason','fDisc','fBase']);
 const VD_LOCK=['fYoyDim','fYoyCols','fSumRows','fCatRows','fEboRows','fEboCol','fSumMet'];
-const VD_OWNER=!!(window.VIEWDEF&&VIEWDEF.isOwner);
+const VD_OWNER=OWNER;   // the owner check above (Margin master tab uses it too)
 if(!VD_OWNER){const st=document.createElement('style');st.textContent=VD_LOCK.map(id=>'#fl'+id.slice(1)).join(',')+'{display:none!important}';document.head.appendChild(st);}
 function viewState(){
   if(HOME)return null;
