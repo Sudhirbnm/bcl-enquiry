@@ -119,6 +119,8 @@ a{color:inherit;text-decoration:none}
 .rep.two td.ly{color:var(--muted)}
 @media(max-width:760px){.rep.two th.pos,.rep.two td.pos{position:static;width:48px;min-width:48px;max-width:48px;padding-left:6px;padding-right:6px}
   .rep.two th.tree,.rep.two td.tree{left:0;min-width:118px;max-width:150px;white-space:normal}.rep.two td,.rep.two th{padding-left:7px;padding-right:7px}}
+#zoneTbl th:not(.pos):not(.tree),#zoneTbl td:not(.pos):not(.tree){padding-left:6px;padding-right:6px}.kpi .v.zv{font-size:16px;line-height:1.25}.kpi .s b{font-weight:600}
+.zcity{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:14px}.zcity>.card{min-width:0}@media(max-width:760px){.zcity{grid-template-columns:minmax(0,1fr)}}
 #qgTip{position:fixed;z-index:60;display:none;pointer-events:none;background:#fff;border:1px solid var(--bd);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.16);padding:6px 10px;font-size:12px;color:var(--muted);white-space:nowrap}
 #qgTip b{color:var(--text)}#qgTip b.up{color:#1a8f3c}#qgTip b.down{color:var(--red)}
 td[data-qg]{cursor:help}
@@ -348,6 +350,7 @@ td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
   <div class="fl" id="flSumRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fSumRows"></div></div>
   <div class="fl" id="flCatRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fCatRows"></div></div>
   <div class="fl" id="flPerfRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fPerfRows"></div></div>
+  <div class="fl" id="flZoneRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fZoneRows"></div></div>
   <div class="fl" id="flEboRows" style="display:none" title="Tick one or more, in the order you want: the first is the main row, the next ones open under it"><label>View by · rows</label><div class="ms" id="fEboRows"></div></div>
   <div class="fl" id="flEboCol" style="display:none" title="Pick one field to split the figures into columns (for example Month or Brand), with a Total at the end of each group"><label>View by · columns</label><div class="ms" id="fEboCol"></div></div>
   <div class="fl" id="flSumMet" style="display:none" title="Pick the figures to show"><label>Columns</label><div class="ms" id="fSumMet"></div></div>
@@ -648,6 +651,7 @@ const ENGINE=(function(){
       let r=null;for(const x of [k,pk+'\t'+bk(brand||''),pk]){const v=lv.get(x);if(v){r=v[0]===v[1]?'closed':'open';break;}}
       memo.set(k,r);return r;};
     f.has=(party,loc)=>lv.has(pkOf(party,loc));
+    f.info=(party,loc)=>(lm&&lm.pos&&lm.pos[pkOf(party,loc)])||null;   // zone, state, city, grade, ASM … of a store
     return f;
   }
 
@@ -741,7 +745,7 @@ const ENGINE=(function(){
         if(only&&!inSet(only,ok,mi))continue;
         if(opt.ltlFrom&&mi<(opt.ltlFrom.get(ok)||0))continue;
         // Closed view: a store may only have sold last year, so LY rows get their own lines
-        const ch=chain(party,loc,brand,dept,m,mi,!!opt.lyNodes);
+        const ch=chain(party,loc,brand,dept,m,mi,!!(opt.lyNodes||opt.allRows));   // allRows: a row that sold only last year, or only holds stock, is shown too (Zone tab)
         const pm=pk+'\t'+mi;
         ch.forEach(n=>{n.ly+=nsv;n.lyN.set(pk,(n.lyN.get(pk)||0)+nsv);n.lyPmQ.set(pm,(n.lyPmQ.get(pm)||0)+qty);});
       }
@@ -758,7 +762,7 @@ const ENGINE=(function(){
           const brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
           if(only&&!inSet(only,only.byBrand?pk+'\t'+brand+'\t'+dept:pk,null))continue;
           if(opt.keep&&!opt.keep(p||null,brand,dept,m))continue;
-          const ch=chain(p,pk.slice(pk.indexOf('\t')+1),brand,dept,m,null,'stock');if(!ch)continue;
+          const ch=chain(p,pk.slice(pk.indexOf('\t')+1),brand,dept,m,null,opt.allRows?true:'stock');if(!ch)continue;
           ch.forEach(n=>{n.stk+=q;n.posS.set(pk,(n.posS.get(pk)||0)+q);});
         }
       }
@@ -1474,7 +1478,7 @@ function homeFY(list){const c=curFY();return list.includes(c)?c:list.slice().sor
 // The View by · rows / View by · columns / Columns pickers show only in the owner's login (Sumit, 2026-12-25); everyone else
 // always gets the owner's saved default for them (or the built-in one), whatever their last visit or a link had.
 const VD_SKIP=new Set(['fMonth','fWeek','fYears','fBrand','fParty','fDept','fCat','fSeason','fDisc','fBase']);
-const VD_LOCK=['fYoyDim','fYoyCols','fSumRows','fCatRows','fPerfRows','fEboRows','fEboCol','fSumMet'];
+const VD_LOCK=['fYoyDim','fYoyCols','fSumRows','fCatRows','fPerfRows','fZoneRows','fEboRows','fEboCol','fSumMet'];
 const VD_OWNER=OWNER;   // the owner check above (Margin master tab uses it too)
 if(!VD_OWNER){const st=document.createElement('style');st.textContent=VD_LOCK.map(id=>'#fl'+id.slice(1)).join(',')+'{display:none!important}';document.head.appendChild(st);}
 function viewState(){
@@ -1550,7 +1554,7 @@ function drawBrandBar(){
   document.getElementById('flWeek').style.display=wkOn()&&!(HOME&&PAGE==='card')?'':'none';
   ['flSumRows','flSumMet'].forEach(id=>{document.getElementById(id).style.display=sumOn()||(id==='flSumMet'&&eboStoreOn())?'':'none';});
   document.getElementById('flEboRows').style.display=eboStoreOn()?'':'none';document.getElementById('flEboCol').style.display='none';   // View by · columns removed (Sumit, 2026-12-20)
-  document.getElementById('flCatRows').style.display=catOn()?'':'none';document.getElementById('flPerfRows').style.display=perfOn()?'':'none';
+  document.getElementById('flCatRows').style.display=catOn()?'':'none';document.getElementById('flPerfRows').style.display=perfOn()?'':'none';document.getElementById('flZoneRows').style.display=zoneOn()?'':'none';
   document.getElementById('flAct').style.display=!HOME&&VIEW==='sum'?'':'none';
   // on a brand page the Show buttons are Party / + Dept
   const lb=document.querySelectorAll('#lvlSeg button');
@@ -1581,7 +1585,12 @@ const fR=x=>x==null?'–':Math.round(x).toLocaleString('en-IN');
 let POS_STATUS=null;
 // the master is today's status, so it decides Closed in the latest FY only; earlier years keep the 30-day rule at that year's end
 function posStat(fy){const fys=FILES.filter(f=>f.type==='secondary'&&f.fy).map(f=>f.fy).concat(Object.keys(SUM)).sort();return fy&&fy===fys[fys.length-1]?POS_STATUS:null;}
-function setLocM(m){LOCM=m;POS_STATUS=m?ENGINE.locStatusFn(m):null;WK_SETS=null;}
+// One place written in more than one way in the master would split into two rows (Zone tab, EBO page): old names, spellings and
+// localities go to one name, in capitals. Everything else is shown as the master has it.
+const LOC_SAME={city:{'NEW DELHI':'DELHI',BHUBANESHWAR:'BHUBANESWAR',BHATINDA:'BATHINDA',ALLAHABAD:'PRAYAGRAJ',GACHHIBOLI:'HYDERABAD',KUKATPALLY:'HYDERABAD'},state:{'NEW DELHI':'DELHI'}};
+const LOC_NONE={zone:'Zone not given',state:'State not given',city:'City not given',grade:'Grade not given',asm:'ASM not given'};
+function setLocM(m){if(m&&m.pos)Object.values(m.pos).forEach(o=>['zone','state','city'].forEach(k=>{if(!o[k])return;const v=o[k].replace(/\s+/g,' ').trim().toUpperCase();o[k]=(LOC_SAME[k]||{})[v]||v;}));
+  LOCM=m;POS_STATUS=m?ENGINE.locStatusFn(m):null;WK_SETS=null;}
 function setMargin(m){MARGIN=m;MGFN=m?ENGINE.marginFn(m):null;}
 // Net realisation to BCL = NSV × (1 − party margin); margin % shown is NSV-weighted over the lines that have a margin
 const mgOf=n=>n.nsvMg>0?1-n.nr/n.nsvMg:null;
@@ -1812,7 +1821,7 @@ function stMsg(t){const n=document.getElementById('stNote');if(n){n.style.color=
 /* ── RENDER ── */
 function render(){
   if(!SUM[FY])return;
-  scopeFilters();wkFilterBar();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();perfFilterBar();
+  scopeFilters();wkFilterBar();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();perfFilterBar();zoneFilterBar();
   const c=compute();LAST=c;POSREG=[];saveState();
   const up=document.getElementById('unPill');
   if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
@@ -1966,6 +1975,92 @@ function posPerfHtml(c,N,path){
   if(idle.pos)h+=line('lb','<b>Stock, no sale</b> (no sale now or LY; incl. warehouses)',idle,'Stock, no sale');
   h+=`</tbody></table></div><p class="note" style="margin-top:8px">${growth.pos.toLocaleString("en-IN")} POS in growth and ${de.pos.toLocaleString("en-IN")} in degrowth${growth.pos+de.pos?` (${Math.round(growth.pos/(growth.pos+de.pos)*100)}% of comparable POS growing)`:''}.${hasS?' Stock Qty = current stock (latest stock file) in each group of stores; Stock / POS = Stock Qty ÷ POS.':' Stock holding per POS will be added once a stock file with POS (location) level stock is connected.'}</p></div>`;
   return h;
+}
+/* ── ZONE (Sumit, 2026-12-25): zone, state and city of every store come from the Location Master. Highlights on top, then the zone
+   table (Zone › State › City; View by · rows changes the rows, owner only), then Zone × Department with NSV and GOLY.
+   Stores that are not in the master stay in, as "Zone not given", so the total is the same as on the other tabs. */
+let ZONES=null;
+const ZONE_DIMS=[['z:zone','Zone'],['z:state','State'],['z:city','City'],['z:grade','Grade'],['z:asm','ASM']],ZONE_DEF=['z:zone','z:state','z:city'];
+function zoneOn(){return !!(PAGE==='card'&&!HOME&&VIEW==='zone'&&LOCM&&MASTER&&MASTER.map);}
+function zoneDims(){return ZONE_DIMS.concat(yoyDims().filter(([d])=>hasDim(d)));}
+function zoneFilterBar(){
+  if(!zoneOn())return;
+  const dims=zoneDims().map(([,t])=>t),old=MS.fZoneRows;if(old&&old.vals.join('\t')===dims.join('\t'))return;
+  const sel=old?new Set([...old.sel].filter(t=>dims.includes(t))):new Set();
+  if(!sel.size)['Zone','State','City'].forEach(t=>sel.add(t));
+  MS.fZoneRows={vals:dims,sel,ordered:true,emptyLabel:'Zone'};msDraw('fZoneRows');
+}
+function zoneSel(){const byT=new Map(zoneDims().map(([d,t])=>[t,d]));
+  const ids=[...((MS.fZoneRows||{}).sel||[])].map(t=>byT.get(t)).filter(Boolean);return ids.length?ids:['z:zone'];}
+// the fields as label functions for ENGINE.card (party, location, brand, dept, item, month)
+function zoneFns(ids){
+  const isZ=d=>d.startsWith('z:'),o=dimFns(ids.filter(d=>!isZ(d)));let j=0;
+  return ids.map((d,i)=>{
+    if(!isZ(d)){const f=o[j++];return(p,l,b,dp,m,mi)=>{if(d==='month'&&mi==null)return null;const v=f[1](m,[p,null,mi,0,0,l,1]);return v==null||v===''?'(blank)':String(v);};}
+    const k=d.slice(2),end=i>0&&isZ(ids[0])&&ids.slice(i).every(isZ);   // a store not in the master has nothing to open under "Zone not given"
+    return(p,l)=>{const x=POS_STATUS.info(p,l);return x?x[k]||LOC_NONE[k]:end?null:LOC_NONE[k];};});
+}
+const zoneReal=n=>!/^(ONLINE|WH)$/i.test(n)&&n!==LOC_NONE.zone&&n!==LOC_NONE.city;   // online, warehouse and "not given" are rows, not places to rank
+const zoneHas=n=>!!(n.qty||n.nsv||n.ly||n.stk);
+function zoneKids(n,id){const last=x=>x.name===LOC_NONE[String(id).slice(2)]?1:0;
+  return sumKids(n,id).filter(zoneHas).sort((a,b)=>last(a)-last(b));}   // "not given" at the end
+function zoneTog(on){TGL=new Set([...TGL].filter(k=>!k.startsWith('zone\t')));if(on&&ZONES)ZONES.keys.forEach(k=>TGL.add(k));render();}
+function zoneHtml(c,path){
+  ZONES=null;
+  const {from,to,months,days,daysLY}=monthSel(),ids=zoneSel(),modes=baseModes();
+  const o={from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),keep:keepFn(),only:ONLY,margin:MGFN,cost:COST,ly:c.hasLY?SUM[lyFY()]:null,noBrand:true,allRows:true,lyNodes:FUT||!!ONLY&&modes.includes('Closed')};
+  const run=(d,col)=>ENGINE.card(SUM[FY],MASTER,ONLY&&!stkPos()?null:STOCK,{...o,dims:zoneFns(d),colDim:col?(p,l,b,dp)=>dp:null}).root;
+  const Z=run(ZONE_DEF,true),R=ids.join()===ZONE_DEF.join()?Z:run(ids,false);   // Z = Zone › State › City × Department, whatever the View by
+  if(!zoneHas(Z))return'';
+  const T=ids.map(d=>(zoneDims().find(x=>x[0]===d)||[d,d])[1]),hasS=!!STOCK&&(stkPos()||!c.ltl)&&!ids.includes('month'),hasLY=c.hasLY,keys=[];
+  const share=n=>Z.nsv>0&&n.nsv?(n.nsv/Z.nsv*100).toFixed(1)+'%':'–',ttl=esc(path)+(c.ltl?' · '+c.ltl+' stores':'');
+  // highlights
+  const zs=zoneKids(Z,'z:zone'),real=zs.filter(z=>zoneReal(z.name)),g=hasLY?real.filter(z=>gOf(z)!=null).sort((a,b)=>gOf(b)-gOf(a)):[],sp=real.filter(z=>spp(z)!=null).sort((a,b)=>spp(b)-spp(a)),none=Z.kids.get(LOC_NONE.zone);
+  const cities=[];real.forEach(z=>z.kids.forEach(s=>s.kids.forEach(x=>{if(zoneReal(x.name)&&(x.nsv||x.ly))cities.push({n:x,zone:z.name,state:s.name,chg:x.nsv-x.ly});})));
+  cities.sort((a,b)=>b.chg-a.chg||a.n.name.localeCompare(b.n.name));
+  const up=hasLY&&!FUT?cities.filter(x=>x.chg>0&&x.n.ly>0).slice(0,5):[],dn=hasLY&&!FUT?cities.filter(x=>x.chg<0&&x.n.ly>0).slice(-5).reverse():[];
+  const tile=(k,n,v,sub,cls)=>`<div class="kpi${n&&n.pos?' kclick':''}"${n&&n.pos?` onclick="showStores(${regNode(n,path+' › '+n.name)})" title="Click to see the list of stores"`:''}><div class="k">${k}${n&&n.pos?' ›':''}</div><div class="v zv">${n?esc(n.name):'–'}</div><div class="s">${n?`<b class="${cls||''}">${v}</b> · ${sub}`:'Nothing to compare for these filters'}</div></div>`;
+  const gt=(k,z)=>tile(k,z,z?fG(gOf(z)):'',z?'NSV '+fL(z.nsv)+' L, last year '+fL(z.ly)+' L':'',z?gCls(gOf(z)):'');
+  // New and Closed stores have no fair growth to rank (little or no sale last year, or this year): the tiles show the biggest zones instead
+  const pick=basePick(),noG=pick==='New'||pick==='Closed'||!g.length,byV=real.filter(z=>z.nsv>0),nt=(k,z)=>tile(k,z,z?fL(z.nsv)+' L':'',z?share(z)+' of NSV':'');
+  let h=`<div class="kpis one">${noG?nt('Biggest zone by NSV',byV[0])+nt('Second zone by NSV',byV[1]):gt('Best zone by growth',g[0])+gt('Weakest zone by growth',g.length>1?g[g.length-1]:null)}
+    ${tile('Highest sale per POS',sp[0],sp[0]?'₹'+fL2(spp(sp[0]))+' L a month':'','all zones '+fL2(spp(Z)))}
+    ${none&&none.nsv>0?tile('Not in the Location Master',none,share(none)+' of NSV',fQ(none.pos)+' stores, no zone yet'):''}</div>`;
+  const cityT=(t,a)=>`<div class="card"><div class="card-h"><div class="card-t">${t}</div></div>${a.length?`<div class="tw"><table class="rep"><thead><tr><th class="pos">POS</th><th class="tree">City</th><th>NSV</th><th>LY NSV</th><th>Change</th><th>GOLY</th></tr></thead><tbody>${a.map(x=>`<tr>${posTd(x.n,path+' › '+x.n.name)}<td class="tree" title="${esc(x.state+' · '+x.zone)}">${esc(x.n.name)}</td><td>${fL(x.n.nsv)}</td><td>${fL(x.n.ly)}</td><td class="${x.chg<0?'down':'up'}">${x.chg<0?'−':'+'}${fL(Math.abs(x.chg))}</td>${lyCells(c,x.n)}</tr>`).join('')}</tbody></table></div>`:'<p class="note">No city for these filters.</p>'}</div>`;
+  // zone table
+  h+=`<div class="card"><div class="card-h"><div><div class="card-t">${esc(T[0])} performance · ${ttl}</div>
+    <div class="card-s">${T.length>1?'Click a row with ▸ to open the '+esc(T.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list · zone, state, city, grade and ASM come from the Location Master; stores not in it are under “${LOC_NONE.zone}”, so the total matches the other tabs, and Data Check lists them · NSV and GP in ₹ Lakhs · GOLY = NSV growth over the same days last year · Sale / POS = NSV ÷ POS-months, with its growth over last year${hasS?' · Stock Qty = current stock of the stores in the row':''} · Disc% = 1 − NSV ÷ MRP value</div>${rangeLine(c)}</div>
+    <div><button class="btn btn-sm" onclick="dlZone()">⬇ Excel</button></div></div>
+    ${T.length>1?'<div class="note" style="margin:0 0 8px"><a href="#" onclick="zoneTog(true);return false">Expand all</a> · <a href="#" onclick="zoneTog(false);return false">Collapse all</a></div>':''}
+    <div class="tw"><table class="rep" id="zoneTbl"><thead><tr><th class="pos">POS</th><th class="tree">${esc(T.join(' / '))}</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th>${LY_TH}${SPP_TH(c)}${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${HAS_GP()?GP_TH():''}</tr></thead><tbody>`;
+  const cells=n=>`<td class="${n.qty<0?'neg':''}">${fQ(n.qty)}</td><td>${fL(n.nsv)}</td><td>${share(n)}</td><td>${hasLY?fL(n.ly):'–'}</td>${lyCells(c,n)}${sppCell(c,n)}${hasS?`<td>${fQ(n.stk)}</td>`:''}<td>${fP(ENGINE.disc(n))}</td><td>${fR(ENGINE.asp(n))}</td>${HAS_GP()?gpCells(n):''}`;
+  const walk=(n,d,kp,p,show)=>zoneKids(n,ids[d]).forEach(x=>{const k=kp+'\t'+x.name,has=d+1<ids.length&&[...x.kids.values()].some(zoneHas),op=has&&TGL.has(k),q=p+' › '+x.name;if(has)keys.push(k);
+    if(show)h+=`<tr class="${['lb','lp','ld'][Math.min(d,2)]} l${d}"${has?` data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"`:''}>${posTd(x,q)}<td class="tree"${d>1?` style="padding-left:${28+(d-1)*22}px"`:''}>${has?`<span class="xp">${op?'▾':'▸'}</span>`:''}${esc(x.name)}${ids[d]==='party'?partyLast(x.name):''}</td>${cells(x)}</tr>`;
+    if(has)walk(x,d+1,k,q,show&&op);});
+  walk(R,0,'zone\t'+ids.join('|'),path,true);
+  h+=`<tr class="tot">${posTd(R,path)}<td class="tree">Total</td>${cells(R)}</tr></tbody></table></div></div>`;
+  // zone × department
+  const deps=[...(Z.cols||new Map()).values()].filter(n=>n.nsv||n.ly).sort((a,b)=>b.nsv-a.nsv||a.name.localeCompare(b.name)).map(n=>n.name);
+  const two=n=>n?`<td class="g0"${hasLY?` title="Last year ${fL(n.ly)} L"`:''}>${fL(n.nsv)}</td>${lyCells(c,n)}`:'<td class="g0 z">–</td><td class="z">–</td>';
+  const line=(n,cls,name)=>`<tr class="${cls}"><td class="tree">${esc(name)}</td>${deps.map(d=>two(n.cols&&n.cols.get(d))).join('')}${two(n)}</tr>`;
+  h+=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">Zone × Department · ${ttl}</div><div class="card-s">NSV in ₹ Lakhs and its growth over the same days last year, for every zone and department</div>${rangeLine(c)}</div></div>
+    <div class="tw"><table class="rep two nopos" id="zoneDept"><thead><tr><th class="tree" rowspan="2">Zone</th>${deps.concat('Total').map(d=>`<th colspan="2" class="grp"><span class="dl">${esc(d)}</span></th>`).join('')}</tr><tr class="yrs">${deps.concat('').map(()=>'<th>NSV</th><th>GOLY</th>').join('')}</tr></thead>
+    <tbody>${zs.filter(z=>z.nsv||z.ly).map(z=>line(z,'lb',z.name)).join('')}${line(Z,'tot','Total')}</tbody></table></div></div>`;
+  if(!noG&&(up.length||dn.length))h+=`<div class="zcity">${cityT('Top 5 cities by NSV gained',up)}${cityT('Bottom 5 cities by NSV lost',dn)}</div>`;
+  ZONES={R,Z,ids,T,keys,deps,zs,cities,hasS,hasLY,path,ltl:c.ltl};
+  return h;
+}
+function dlZone(){
+  if(!ZONES)return;const {R,Z,ids,T,deps,zs,cities,hasS,hasLY,path,ltl}=ZONES,r3=v=>+v.toFixed(3),pc=v=>v==null?'':+(v*100).toFixed(1),gr=n=>!hasLY||FUT?'':n.ly>0?pc(n.nsv/n.ly-1):n.nsv>0?'new':'';
+  const met=n=>({POS:n.pos,'Sale Qty.':Math.round(n.qty),'NSV (₹L)':r3(n.nsv),'% of NSV':Z.nsv>0?+(n.nsv/Z.nsv*100).toFixed(2):'','LY NSV (₹L)':hasLY?r3(n.ly):'','GOLY %':gr(n),'Sale / POS (₹L/month)':spp(n)==null?'':r3(spp(n)),'LY Sale / POS (₹L/month)':!hasLY||sppLY(n)==null?'':r3(sppLY(n)),
+    ...(hasS?{'Stock Qty.':Math.round(n.stk)}:{}),'Disc%':pc(ENGINE.disc(n)),'NSV ASP (₹)':ENGINE.asp(n)==null?'':Math.round(ENGINE.asp(n)),...gpXl(n.gp,n.gpNR)});
+  const out=[],row=(p,n)=>{const o={};T.forEach((t,i)=>{o[t]=p[i]||'';});out.push({...o,...met(n)});};
+  const walk=(n,d,p)=>zoneKids(n,ids[d]).forEach(x=>{const q=p.concat(x.name);row(q,x);if(d+1<ids.length)walk(x,d+1,q);});walk(R,0,[]);row(['Total'],R);
+  const zd=[...zs.filter(z=>z.nsv||z.ly),Z].map(z=>{const o={Zone:z===Z?'Total':z.name};deps.concat('Total').forEach(d=>{const n=d==='Total'?z:z.cols&&z.cols.get(d);o[d+' · NSV (₹L)']=n?r3(n.nsv):'';o[d+' · LY NSV (₹L)']=n&&hasLY?r3(n.ly):'';o[d+' · GOLY %']=n?gr(n):'';});return o;});
+  const wb=XLSX.utils.book_new(),add=(a,t)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(a),t);
+  add(out,'Zone');add(zd,'Zone x Department');
+  if(cities.length)add(cities.map(x=>({City:x.n.name,State:x.state,Zone:x.zone,POS:x.n.pos,'NSV (₹L)':r3(x.n.nsv),'LY NSV (₹L)':hasLY?r3(x.n.ly):'','Change (₹L)':hasLY?r3(x.chg):'','GOLY %':gr(x.n)})),'Cities');
+  XLSX.writeFile(wb,'BCL_Zone_'+(ltl?ltl+'_':'')+path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 /* ── STYLE PERFORMANCE: top styles carrying the business, and the bottom styles ── */
 let STYLES=null;
@@ -2397,7 +2492,9 @@ function renderView(c){
   }
   else if(VIEW==='cat')h=catHtml(c,path)||msg('No category data','The Item Master has no Category column, or nothing sold for these filters.');
   else if(VIEW==='style')h=styleHtml(c,path)||msg('No style data','The Item Master has no Style column, or nothing sold for these filters.');
-  else if(VIEW==='zone')h=msg('Zone view is coming','It needs the POS list with Party, Location and Zone (the POS master). Once that is shared, this tab will show zone-wise performance and key highlights.');
+  else if(VIEW==='zone')h=!LOCM?msg('No Location Master','The Zone tab takes each store’s zone, state and city from the Location Master, which is not loaded. Press Refresh to try again.')
+    :lyWait?msg('Loading last year…','Zone needs FY '+esc(ly)+' for the comparison.')
+    :zoneHtml(c,path)||msg('No stores for these filters','Nothing sold in '+esc(path)+' for these filters.');
   else if(VIEW==='mg')h=marginMasterHtml(c);
   else if(VIEW==='wk')h=weeklyHtml(c,path)||msg('No weekly data','The billing file for FY '+esc(FY)+' has no dates.');
   else if(VIEW==='eoss')h=eossHtml(c,path)||msg('No EOSS sale','Nothing sold in '+esc(path)+' in December or January for these filters.');
@@ -2440,8 +2537,8 @@ function eboSel(){const byT=new Map(eboDims().map(([d,t])=>[t,d]));
   return{rows,col};}
 // a View by field as [title, f(item, row)] (row = [party, ean, month, qty, nsv, location, day]) like the Year on year fields
 function eboDimFns(ids){const X=EBOX,inf=r=>(LOCM&&LOCM.pos&&LOCM.pos[r[0]+'\t'+(r[5]||'')])||{};
-  const E={'e:store':['Store',(m,r)=>r[5]||'(no location)'],'e:stype':['Store type',(m,r)=>eboType(r[5])],'e:city':['City',(m,r)=>inf(r).city||'(no city)'],
-    'e:zone':['Zone',(m,r)=>inf(r).zone||'(no zone)'],'e:grade':['Grade',(m,r)=>inf(r).grade||'(no grade)'],
+  const E={'e:store':['Store',(m,r)=>r[5]||'(no location)'],'e:stype':['Store type',(m,r)=>eboType(r[5])],'e:city':['City',(m,r)=>inf(r).city||LOC_NONE.city],
+    'e:zone':['Zone',(m,r)=>inf(r).zone||LOC_NONE.zone],'e:grade':['Grade',(m,r)=>inf(r).grade||LOC_NONE.grade],
     'e:sst':['Store status',(m,r)=>EBO_LN[X&&X.sCls.get(r[0]+'\t'+(r[5]||''))]||'—'],
     'e:lst':['Brand/Dept status',(m,r)=>{const b=m?(m[0]||'—'):ENGINE.UNMAPPED,d=m?(m[1]||'—'):ENGINE.UNMAPPED;return EBO_LN[X&&X.lCls.get(r[0]+'\t'+(r[5]||'')+'\t'+b+'\t'+d)]||'—';}]};
   return ids.map(d=>E[d]||dimFns([d])[0]);}
@@ -2567,7 +2664,7 @@ function eboStoreHtml(c){
 }
 /* EBO Store performance sub-tables (Sumit, 2026-12-20): each has its own View by · rows (fields opened under the
    LTL / New / Closed rows, in tick order) and Columns (figures shown), separate from the main table */
-function eboSubDims(lines){const st=[['Store type',z=>z.s.type],['City',z=>z.s.info.city||'(no city)'],['Zone',z=>z.s.info.zone||'(no zone)'],['Grade',z=>z.s.info.grade||'(no grade)'],['Store',z=>z.s.loc]];
+function eboSubDims(lines){const st=[['Store type',z=>z.s.type],['City',z=>z.s.info.city||LOC_NONE.city],['Zone',z=>z.s.info.zone||LOC_NONE.zone],['Grade',z=>z.s.info.grade||LOC_NONE.grade],['Store',z=>z.s.loc]];
   return lines?[['Brand',z=>z.l.brand],['Dept',z=>z.l.dept],...st]:st;}
 function eboSubCols(kind){return[['n',kind==='s'?'Stores':'Lines'],['nsv','NSV'],['ly','LY NSV'],['g','GOLY'],['chg','Change'],['sh','% of NSV'],...(kind==='s'?[['spp','Sale / store (₹L/month)']]:[]),['stk','Stock Qty.'],['gp','GP'],['gpp','GP%']];}
 function eboSubPick(id,dims){const vals=dims.map(d=>d[0]),o=MS[id];
