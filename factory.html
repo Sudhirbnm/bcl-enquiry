@@ -579,8 +579,8 @@ function renderBook(){
   const all=agg(rows);
   const show=[1,2,3,4,5,6,7].filter(k=>all.b[k]!==0);
   const bucketHdr=k=>k<=5?L.m[k]:k===6?'Later':'Unallocated';
-  let h=kpis([['Current month order book ('+L.cur+')',n0(all.mob)],['Dispatched this month',n0(all.disp),'good'],
-    ['Remaining this month',n0(all.b[0])],['Total open order book',n0(all.tot)]]);
+  let h=kpis([['Current month order book ('+L.cur+')',kQty(all.mob)],['Dispatched this month',kQty(all.disp),'good'],
+    ['Remaining this month',kQty(all.b[0])],['Total open order book',kQty(all.tot)]]);
 
   // by customer type
   const types=f.ctype.length?M.ctypes.filter(t=>f.ctype.includes(t)):M.ctypes;
@@ -618,8 +618,8 @@ function renderProd(){
   const lm=lines.map(ln=>[ln,ENGINE.prodMetrics(M,o=>o.line===ln&&bOk(o),e=>eOk(e,p=>p.line===ln))]);
   const tot={remaining:0,lastDay:0,mtd:0,last15:0,arr:0,late:0,rrr:0};
   lm.forEach(([,m])=>{tot.remaining+=Math.max(0,m.remaining);['lastDay','mtd','last15','arr','late','rrr'].forEach(k=>tot[k]+=m[k]);});
-  let h=kpis([['Remaining to produce (next 45 days)',n0(tot.remaining)],['Actual run rate / day',n0(tot.arr)],
-    ['Required run rate / day',n0(tot.rrr),tot.rrr>tot.arr?'warn':'good'],['Late – produce now',n0(tot.late),tot.late>0?'warn':'']]);
+  let h=kpis([['Remaining to produce (next 45 days)',kQty(tot.remaining)],['Actual run rate / day',kQty(tot.arr)],
+    ['Required run rate / day',kQty(tot.rrr),tot.rrr>tot.arr?'warn':'good'],['Late – produce now',kQty(tot.late),tot.late>0?'warn':'']]);
   const rrrC=m=>m.rrr>m.arr?'c-red':'c-green';
   const row=(lbl,m,cls,isLine,key)=>`<tr class="${cls}"${key?` onclick="toggle('prod','${esc(key)}')"`:''}><td class="l">${lbl}</td><td>${nRem(m.remaining)}</td>
     <td class="${isLine&&Math.round(m.lastDay)===0?'c-red':''}">${isLine&&Math.round(m.lastDay)===0?'0':n0(m.lastDay)}</td><td>${n0(m.mtd)}</td><td>${n0(m.last15)}</td><td>${n0(m.arr)}</td>
@@ -656,7 +656,7 @@ function renderProdMobile(){
     r.ld+=ld;r.mtd+=mt;tLd+=ld;tMtd+=mt;
   });
   const ydLbl=ENGINE.fmtDate(yd).slice(0,6),mLbl=M.labels.cur;
-  let h=kpis([['Last day ('+ydLbl+')',tLd?n0(tLd):'0',tLd?'':'warn'],['Month till date ('+mLbl+')',n0(tMtd)]]);
+  let h=kpis([['Last day ('+ydLbl+')',tLd?kQty(tLd):'0',tLd?'':'warn'],['Month till date ('+mLbl+')',kQty(tMtd)]]);
   const S=PSORT,ar=k=>S.k===k?(S.d>0?'▲':'▼'):'';
   const cmp=(a,b)=>S.k==='style'?S.d*a.style.localeCompare(b.style):S.d*(a[S.k]-b[S.k])||a.style.localeCompare(b.style);
   const lines=['PP','PC'].concat(Object.keys(g).filter(l=>l!=='PP'&&l!=='PC').sort());
@@ -712,8 +712,8 @@ function renderFG(){
   const tp=lines.reduce((s,l)=>s+byLine[l].p,0),td=lines.reduce((s,l)=>s+byLine[l].d,0);
   const excess=M.orders.filter(o=>o.flag==='Excess Dispatch').length;
   const textEan=M.orders.filter(o=>!/^\d+$/.test(o.ean)).length;
-  let h=kpis([['Total produced',n0(tp)],['Dispatched',n0(td)],['FG ready at factory',n0(tp-td),tp-td<0?'warn':'good'],
-    ['Production not in Order sheet',n0(notInOrder),notInOrder?'warn':''],['Excess dispatch lines',n0(excess),excess?'warn':''],['Order lines with text EAN',n0(textEan),textEan?'warn':'']]);
+  let h=kpis([['Total produced',kQty(tp)],['Dispatched',kQty(td)],['FG ready at factory',kQty(tp-td),tp-td<0?'warn':'good'],
+    ['Production not in Order sheet',kQty(notInOrder),notInOrder?'warn':''],['Excess dispatch lines',n0(excess),excess?'warn':''],['Order lines with text EAN',n0(textEan),textEan?'warn':'']]);
   let s='<table class="data-tbl"><thead><tr><th class="l">Line</th><th>Total Produced</th><th>Dispatched</th><th>FG Ready at Factory</th></tr></thead><tbody>';
   lines.forEach(l=>{const v=byLine[l],fg=v.p-v.d;s+=`<tr><td class="l">${esc(l)}</td><td>${n0(v.p)}</td><td>${n0(v.d)}</td><td class="${fg<0?'c-red':''}">${n0(fg)}</td></tr>`;});
   s+=`<tr class="tot"><td class="l">Total</td><td>${n0(tp)}</td><td>${n0(td)}</td><td>${n0(tp-td)}</td></tr></tbody></table>`;
@@ -739,7 +739,7 @@ function renderPipe(){
     .map(d=>({...d,b:d.date<M.bom?0:d.date>M.eom5?7:ENGINE.monthDiff(d.date,M.t)+1}));
   const agg=list=>{const b=[0,0,0,0,0,0,0,0];let tot=0;list.forEach(d=>{b[d.b]+=d.qty;tot+=d.qty;});return {b,tot};};
   const all=agg(rows);
-  let h=kpis([['Total pipeline qty',n0(all.tot)],['Tentative date passed',n0(all.b[0]),all.b[0]?'warn':'']]);
+  let h=kpis([['Total pipeline qty',kQty(all.tot)],['Tentative date passed',kQty(all.b[0]),all.b[0]?'warn':'']]);
   if(!rows.length){$('view').innerHTML=h+card('<div class="empty">No orders in discussion right now. They appear here once added to the Order In Discussion sheet.</div>');return;}
   const show=[0,1,2,3,4,5,6,7].filter(k=>k===1||all.b[k]!==0);
   const hdr=k=>k===0?'Date Passed':k===7?'Later':L.m[k-1];
@@ -950,6 +950,7 @@ markMode();
 window.addEventListener('load',()=>{stickTabs();centerTab();loadData();});
 </script>
 <script src="view-defaults.js"></script>
+<script src="kpi-format.js"></script>
 <script>VIEWDEF.register({scope:()=>VIEW});   // one column sequence per factory tab</script>
 <script src="table-sort.js"></script>
 </body>

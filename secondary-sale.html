@@ -23,6 +23,7 @@
 </script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="view-defaults.js"></script>
+<script src="kpi-format.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#f5f5f7;--s1:#ffffff;--s2:#f5f5f7;--s3:#e8e8ed;--bd:#e3e3e8;--bd2:#c7c7cc;--hair:rgba(0,0,0,.08);
@@ -822,7 +823,7 @@ const ENGINE=(function(){
         const dept=m?(m[1]||'—'):UNMAPPED;
         if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
         const q=r[3],v=r[4],mrpV=m&&m[2]>0?m[2]*q/1e5:0,pk=r[0]+'\t'+(r[5]||'');
-        const gx={};gpAdd(gx,opt,r[0],brand,dept,r[1],q,v);const g=gx.gpNR?[gx.gp,gx.gpNR]:null;
+        const gx={};gpAdd(gx,opt,r[0],brand,dept,r[1],q,v);const g=gx.gp!=null?[gx.gp,gx.gpNR]:null;
         add(S.tot,q,v,mrpV,pk,g);
         if(mi===cut.mi)add(S.mtd,q,v,mrpV,pk,g);
         let P=S.party.get(r[0]);if(!P){P=mk();S.party.set(r[0],P);}add(P,q,v,mrpV,pk,g);
@@ -981,7 +982,7 @@ const ENGINE=(function(){
       if(opt.keep&&!opt.keep(r[0],brand,dept,m))continue;
       const x=line(r[0]+'\t'+(r[5]||''),brand,dept);
       if(isLY){x.ly[mi]+=r[4];x.lq[mi]+=r[3];continue;}
-      x.cy[mi]+=r[4];x.q[mi]+=r[3];const g={};gpAdd(g,opt,r[0],brand,dept,r[1],r[3],r[4]);if(g.gpNR){x.gp[mi]+=g.gp;x.nr[mi]+=g.gpNR;}}};
+      x.cy[mi]+=r[4];x.q[mi]+=r[3];const g={};gpAdd(g,opt,r[0],brand,dept,r[1],r[3],r[4]);if(g.gp!=null){x.gp[mi]+=g.gp;x.nr[mi]+=g.gpNR;}}};
     run(cy,false);if(ly)run(ly,true);
     if(stock&&stock.byPos)for(const pk in stock.byPos){if(pk.slice(0,pk.indexOf('\t'))!==opt.party)continue;
       for(const ean in stock.byPos[pk]){const m=mp[ean],brand=m?(m[0]||'—'):UNMAPPED,dept=m?(m[1]||'—'):UNMAPPED;
@@ -1592,6 +1593,11 @@ const costSrc=()=>{const n=Object.keys(COSTS);return n.length===1?n[0]:n.length?
 // GP = Net Realisation − purchase cost (GRN-qty-weighted average rate per EAN × Sale Qty); royalty not deducted yet
 const gpPct=n=>n.gpNR>0?n.gp/n.gpNR:null;
 const HAS_GP=()=>!!(COST&&MARGIN);
+// KPI cards: NSV and GP are held in ₹ Lakhs here, kpi-format.js picks Lac or Cr
+const kL=x=>kMoney((x||0)*1e5);
+// GP card: value and GP% only (Sumit, 2026-12-25); a * with a hover, as in the tables, when part of the NSV has no margin or purchase cost
+const gpKpi=n=>{if(!HAS_GP())return'';const cov=n.nsv>0?Math.min(n.nsvC,n.nsvMg)/n.nsv:1,part=cov<0.995;
+  return`<div class="kpi"><div class="k">GP</div><div class="v${n.gp<0?' red':''}">${kL(n.gp)}</div><div class="s"${part?` title="GP covers about ${fP(cov)} of the NSV; the rest has no margin in the margin file or no purchase cost"`:''}>GP% ${fP(gpPct(n))}${part?' *':''}</div></div>`;};
 const GP2_TH=()=>HAS_GP()?'<th title="GP = Net Realisation − COGS (purchase rate × Sale Qty); no royalty yet">GP</th><th title="GP% = GP ÷ Net Realisation">GP%</th>':'';
 const gp2=(gp,nr,cls)=>HAS_GP()?`<td${cls?` class="${cls}"`:''}><span class="${gp<0?'down':''}">${nr?fL(gp):'–'}</span></td><td${cls?` class="${cls}"`:''}><span class="${gp<0?'down':''}">${nr>0?fP(gp/nr):'–'}</span></td>`:'';
 const gpXl=(gp,nr)=>HAS_GP()?{'GP (₹L)':nr?+gp.toFixed(3):'','GP %':nr>0?+(gp/nr*100).toFixed(1):''}:{};
@@ -1825,14 +1831,12 @@ function render(){
   const R=c.root,{from,to,months}=monthSel();
   const per='FY '+FY+' · '+monthSel().label;
   let h=`<div class="kpis one">
-    <div class="kpi"><div class="k">${c.closed?'LY NSV lost (₹ Lakhs)':'NSV (₹ Lakhs)'}</div><div class="v">${fL(R.nsv)}</div><div class="s">${c.closed?'FY '+lyFY()+', same months and days':c.ltl?c.ltl+' stores':per}</div></div>
+    <div class="kpi"><div class="k">${c.closed?'LY NSV lost':'NSV'}</div><div class="v">${kL(R.nsv)}</div><div class="s">${c.closed?'FY '+lyFY()+', same months and days':c.ltl?c.ltl+' stores':per}</div></div>
     <div class="kpi kclick" onclick="showStores(${regNode(R,'All brands')})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(R.pos)}</div><div class="s">${c.ltl==='LTL'?'LTL stores (sold in LY YTD too)':c.ltl==='New'?'new stores (no sale in LY YTD)':c.ltl==='Closed'?'closed stores (Location Master)':'stores with a sale'}</div></div>
-    <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale Qty</div><div class="v">${fQ(R.qty)}</div><div class="s">${R.kids.size} brands</div></div>
-    <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(R))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
+    <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale Qty</div><div class="v">${kQty(R.qty)}</div><div class="s">${R.kids.size} brands</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(R))}</div><div class="s">NSV per piece</div></div>
-    <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale / POS (₹L/month)</div><div class="v">${fL2(spp(R))}</div><div class="s">${fQ(R.pm)} POS-months</div></div>
-    ${COST&&MARGIN?`<div class="kpi"><div class="k">GP (₹ Lakhs)</div><div class="v${R.gp<0?' red':''}">${fL(R.gp)}</div><div class="s">GP% ${fP(gpPct(R))} · margin ${fP(mgOf(R))}${R.nsvC<R.nsv-1e-9&&R.nsv>0?' · cost on '+fP(R.nsvC/R.nsv)+' of NSV':''}</div></div>`:''}
-    ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(R.stk)}</div><div class="s">current stock</div></div>`:''}
+    ${gpKpi(R)}
+    ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${kQty(R.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale${c.ltl?' · '+c.ltl+' stores':''}</div>
     <div class="card-s">${per} · NSV in ₹ Lakhs · Disc% = 1 − NSV ÷ MRP value · NSV ASP in ₹ per piece${STOCK?' · Stock Qty is current stock':''}</div>${rangeLine(c,1)}</div></div>
@@ -2016,11 +2020,11 @@ function zoneHtml(c,path){
   const zs=zoneKids(Z,'z:zone'),real=zs.filter(z=>zoneReal(z.name)),g=hasLY?real.filter(z=>gOf(z)!=null).sort((a,b)=>gOf(b)-gOf(a)):[],sp=real.filter(z=>spp(z)!=null).sort((a,b)=>spp(b)-spp(a)),none=Z.kids.get(LOC_NONE.zone);
   const cities=[];real.forEach(z=>z.kids.forEach(s=>s.kids.forEach(x=>{if(zoneReal(x.name)&&(x.nsv||x.ly))cities.push({n:x,zone:z.name,state:s.name,chg:x.nsv-x.ly});})));
   const tile=(k,n,v,sub,cls)=>`<div class="kpi${n&&n.pos?' kclick':''}"${n&&n.pos?` onclick="showStores(${regNode(n,path+' › '+n.name)})" title="Click to see the list of stores"`:''}><div class="k">${k}${n&&n.pos?' ›':''}</div><div class="v zv">${n?esc(n.name):'–'}</div><div class="s">${n?`<b class="${cls||''}">${v}</b> · ${sub}`:'Nothing to compare for these filters'}</div></div>`;
-  const gt=(k,z)=>tile(k,z,z?fG(gOf(z)):'',z?'NSV '+fL(z.nsv)+' L, last year '+fL(z.ly)+' L':'',z?gCls(gOf(z)):'');
+  const gt=(k,z)=>tile(k,z,z?fG(gOf(z)):'',z?'NSV '+kL(z.nsv)+', last year '+kL(z.ly):'',z?gCls(gOf(z)):'');
   // New and Closed stores have no fair growth to rank (little or no sale last year, or this year): the tiles show the biggest zones instead
-  const pick=basePick(),noG=pick==='New'||pick==='Closed'||!g.length,byV=real.filter(z=>z.nsv>0),nt=(k,z)=>tile(k,z,z?fL(z.nsv)+' L':'',z?share(z)+' of NSV':'');
+  const pick=basePick(),noG=pick==='New'||pick==='Closed'||!g.length,byV=real.filter(z=>z.nsv>0),nt=(k,z)=>tile(k,z,z?kL(z.nsv):'',z?share(z)+' of NSV':'');
   let h=`<div class="kpis one">${noG?nt('Biggest zone by NSV',byV[0])+nt('Second zone by NSV',byV[1]):gt('Best zone by growth',g[0])+gt('Weakest zone by growth',g.length>1?g[g.length-1]:null)}
-    ${tile('Highest sale per POS',sp[0],sp[0]?'₹'+fL2(spp(sp[0]))+' L a month':'','all zones '+fL2(spp(Z)))}
+    ${tile('Highest sale per POS',sp[0],sp[0]?'₹'+fL2(spp(sp[0]))+' Lac a month':'','all zones ₹'+fL2(spp(Z))+' Lac')}
     ${none&&none.nsv>0?tile('Not in the Location Master',none,share(none)+' of NSV',fQ(none.pos)+' stores, no zone yet'):''}</div>`;
   // one city list: the heading you click ranks all the cities, then the first N are shown (Sumit, 2026-12-25)
   const topN=`<label class="note" style="display:inline-flex;align-items:center;gap:5px;margin:0">Show top <select class="plain" onchange="zoneN(this.value)">${[5,10,20,30,50,0].map(n=>`<option value="${n}"${n===ZONE_N?' selected':''}>${n||'All'}</option>`).join('')}</select></label>`;
@@ -2445,14 +2449,12 @@ function renderBrand(c){
   const nParty=B.stores?new Set(B.stores.map(x=>String(x[0]).split('\t')[0])).size:B.kids.size;
   const per='FY '+FY+' · '+monthSel().label;
   let h=`<div class="kpis one">
-    <div class="kpi"><div class="k">${c.closed?'LY NSV lost (₹ Lakhs)':'NSV (₹ Lakhs)'}</div><div class="v">${fL(B.nsv)}</div><div class="s">${c.closed?'FY '+lyFY()+', same months and days':c.ltl?c.ltl+' stores':per}</div></div>
+    <div class="kpi"><div class="k">${c.closed?'LY NSV lost':'NSV'}</div><div class="v">${kL(B.nsv)}</div><div class="s">${c.closed?'FY '+lyFY()+', same months and days':c.ltl?c.ltl+' stores':per}</div></div>
     <div class="kpi kclick" onclick="showStores(${regNode(B,BRAND)})" title="Click to see the list of stores"><div class="k">Active POS ›</div><div class="v">${fQ(B.pos)}</div><div class="s">${c.ltl?c.ltl+' stores selling ':'stores selling '}${esc(BRAND)}</div></div>
-    <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale Qty</div><div class="v">${fQ(B.qty)}</div><div class="s">${nParty} part${nParty===1?'y':'ies'}</div></div>
-    <div class="kpi"><div class="k">Disc%</div><div class="v">${fP(ENGINE.disc(B))}</div><div class="s">1 − NSV ÷ MRP value</div></div>
+    <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale Qty</div><div class="v">${kQty(B.qty)}</div><div class="s">${nParty} part${nParty===1?'y':'ies'}</div></div>
     <div class="kpi"><div class="k">NSV ASP (₹)</div><div class="v">${fR(ENGINE.asp(B))}</div><div class="s">NSV per piece</div></div>
-    <div class="kpi"><div class="k">${c.closed?'LY ':''}Sale / POS (₹L/month)</div><div class="v">${fL2(spp(B))}</div><div class="s">${fQ(B.pm)} POS-months</div></div>
-    ${COST&&MARGIN?`<div class="kpi"><div class="k">GP (₹ Lakhs)</div><div class="v${B.gp<0?' red':''}">${fL(B.gp)}</div><div class="s">GP% ${fP(gpPct(B))} · margin ${fP(mgOf(B))}${B.nsvC<B.nsv-1e-9&&B.nsv>0?' · cost on '+fP(B.nsvC/B.nsv)+' of NSV':''}</div></div>`:''}
-    ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(B.stk)}</div><div class="s">current stock</div></div>`:''}
+    ${gpKpi(B)}
+    ${STOCK?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${kQty(B.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   const ST=sumOn()?sumTable(c,B):null;
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">Secondary Sale · ${esc(BRAND)}${c.ltl?' · '+c.ltl+' stores':''}${ST&&ST.split?' · by '+esc(ST.colT):''}</div>
@@ -2612,12 +2614,11 @@ function eboStoreHtml(c){
   const tot=T.reduce((t,z)=>{['nsv','ly','qty','gp','nr','stk','mo'].forEach(k=>t[k]+=z.f[k]);return t;},{nsv:0,ly:0,qty:0,gp:0,nr:0,stk:0,mo:0});
   const per=`FY ${esc(FY)} · ${esc(monthSel().label)} · party ${esc(EBO_PARTY)} · NSV in ₹ Lakhs`;
   let h=`<div class="kpis one">
-    <div class="kpi"><div class="k">NSV (₹ Lakhs)</div><div class="v">${fL(tot.nsv)}</div><div class="s">GOLY <span class="${gCls(eboG(tot.nsv,tot.ly))}">${tot.ly>0?fG(eboG(tot.nsv,tot.ly)):'–'}</span> · ${esc(eboSelLbl(X))}</div></div>
+    <div class="kpi"><div class="k">NSV</div><div class="v">${kL(tot.nsv)}</div><div class="s">GOLY <span class="${gCls(eboG(tot.nsv,tot.ly))}">${tot.ly>0?fG(eboG(tot.nsv,tot.ly)):'–'}</span> · ${esc(eboSelLbl(X))}</div></div>
     <div class="kpi"><div class="k">Stores</div><div class="v">${T.length}</div><div class="s">${esc(baseLabel()||'all')} EBO stores</div></div>
-    <div class="kpi"><div class="k">Change vs LY (₹ Lakhs)</div><div class="v${tot.nsv<tot.ly?' red':''}">${tot.nsv>=tot.ly?'+':'−'}${fL(Math.abs(tot.nsv-tot.ly))}</div><div class="s">LY ${fL(tot.ly)}</div></div>
-    <div class="kpi"><div class="k">Sale / store (₹L/month)</div><div class="v">${tot.mo?fL2(tot.nsv/tot.mo):'–'}</div><div class="s">${fQ(tot.mo)} store-months</div></div>
-    ${HAS_GP()?`<div class="kpi"><div class="k">GP (₹ Lakhs)</div><div class="v${tot.gp<0?' red':''}">${fL(tot.gp)}</div><div class="s">GP% ${tot.nr>0?fP(tot.gp/tot.nr):'–'}</div></div>`:''}
-    ${hasS?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${fQ(tot.stk)}</div><div class="s">current stock</div></div>`:''}
+    <div class="kpi"><div class="k">Change vs LY</div><div class="v${tot.nsv<tot.ly?' red':''}">${tot.nsv>=tot.ly?'+':'−'}${kL(Math.abs(tot.nsv-tot.ly))}</div><div class="s">LY ${kL(tot.ly)}</div></div>
+    ${HAS_GP()?`<div class="kpi"><div class="k">GP</div><div class="v${tot.gp<0?' red':''}">${kL(tot.gp)}</div><div class="s">GP% ${tot.nr>0?fP(tot.gp/tot.nr):'–'}</div></div>`:''}
+    ${hasS?`<div class="kpi"><div class="k">Stock Qty</div><div class="v">${kQty(tot.stk)}</div><div class="s">current stock</div></div>`:''}
   </div>`;
   // main table: View by · rows / columns (default Store › Brand › Dept), figures from the Columns filter
   const S=eboSel(),ST=sumTable(c,c.root,{...S,name:'EBO',dims:eboDimFns,key:'ebo\t'+S.rows.join('|')+'\t'+(S.col||'')});
@@ -2699,7 +2700,7 @@ function eboTile(c){
   if(!n&&!l)return'';
   const X=c.hasLY?eboData():null,act=X?X.stores.filter(s=>s.cls==='LTL'||s.cls==='New').length:null;
   return`<button class="bcard ebo" onclick="pickEbo()" title="EBO stores: LTL / New / Closed stores, and the like-to-like, new and closed brands inside each store"><div class="bn">EBO stores</div>
-    <div class="bv">${fL(n)}<span style="font-size:12px;color:var(--muted);font-weight:500"> ₹L</span></div>
+    <div class="bv">${kL(n)}</div>
     <div class="bs">${c.hasLY?`GOLY <span class="${gCls(eboG(n,l))}">${l>0?fG(eboG(n,l)):'–'}</span> · `:''}${act!=null?fQ(act)+' active stores':'all brands'}${HAS_GP()&&nr>0?` · GP% <span class="${gp<0?'down':''}">${fP(gp/nr)}</span>`:''}</div></button>`;
 }
 
@@ -2723,7 +2724,7 @@ function marginMasterHtml(c){
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Margin master · ${esc(BRAND||'All brands')}</div>
     <div class="card-s">${esc('FY '+FY+' · '+monthSel().label)} · every Party + Brand + Dept that sold, with the margin (CD %) used. Net Realisation = NSV × (1 − margin), ₹ Lakhs.</div></div>
     <button class="btn btn-sm" onclick="dlMarginMaster()">⬇ Excel</button></div>
-    <div class="kpis">${['file','other','ebo','none'].map(k=>`<div class="kpi"><div class="k">${esc(MG_SRC[k])}</div><div class="v${k==='none'&&cnt(k)?' red':''}">${cnt(k)}</div><div class="s">${fL(nsvOf(k))} L NSV</div></div>`).join('')}</div>
+    <div class="kpis">${['file','other','ebo','none'].map(k=>`<div class="kpi"><div class="k">${esc(MG_SRC[k])}</div><div class="v${k==='none'&&cnt(k)?' red':''}">${cnt(k)}</div><div class="s">${kL(nsvOf(k))} NSV</div></div>`).join('')}</div>
     <div class="tw"><table class="rep dt"><thead><tr><th class="lbl">Party</th><th class="lbl">Brand</th><th class="lbl">Dept</th><th class="n">NSV</th><th class="n">Margin %</th><th class="n">Net Realisation</th><th class="lbl">Margin from</th></tr></thead><tbody>`;
   MGROWS.forEach(r=>{h+=`<tr><td class="lbl">${esc(r.party)}</td><td class="lbl">${esc(r.brand)}</td><td class="lbl">${esc(r.dept)}</td><td class="n">${fL(r.nsv)}</td><td class="n">${r.cd==null?'–':(r.cd*100).toFixed(2)+'%'}</td><td class="n">${r.nr==null?'–':fL(r.nr)}</td><td class="lbl${r.src==='none'?' badv':''}">${esc(MG_SRC[r.src])}</td></tr>`;});
   h+=`</tbody></table></div><p class="note" style="margin-top:8px">Rules: the margin file's BRAND cell is brand + dept (TH-SLG = Tommy Hilfiger SLG; SD = Superdry, JC = Juicy Couture). A dept with no line of its own uses the party's other rate for that brand. EBOs get a flat 47.25% (32% margin + 15.25% tax). Store filter and months apply.</p></div>`;
@@ -2755,9 +2756,9 @@ function renderHome(c){
   const R=c.root,{from,to,months}=monthSel(),AP=activePos(c);
   const per='FY '+FY+' · '+monthSel().label;
   const tile=(b,n,cls,lbl)=>`<button class="bcard ${cls}" data-b="${esc(b)}" onclick="pickBrand(this.dataset.b)"><div class="bn" title="${esc(lbl)}">${b&&brandLogo(b)?`<img class="${logoCls(brandLogo(b))}" src="${brandLogo(b)}" alt="${esc(lbl)}" onerror="this.parentNode.textContent=this.alt">`:esc(lbl)}</div>
-    <div class="bv">${fL(n?n.nsv:0)}<span style="font-size:12px;color:var(--muted);font-weight:500"> ₹L</span></div>
+    <div class="bv">${kL(n?n.nsv:0)}</div>
     <div class="bs">${c.hasLY&&n?`GOLY <span class="${gCls(gOf(n))}">${n.ly>0?fG(gOf(n)):(n.nsv>0?'new':'–')}</span> · `:''}${fQ(n?AP.get(b)||0:0)} active POS${HAS_GP()&&n&&n.gpNR>0?` · GP% <span class="${n.gp<0?'down':''}">${fP(gpPct(n))}</span>`:''}</div></button>`;
-  let h=`<div class="home-h"><div class="card-t">Pick a brand</div><div class="card-s">${per}${c.ltl?' · '+c.ltl+' stores':' · all stores'} · ${c.closed?'LY NSV':'NSV'} in ₹ Lakhs${c.hasLY&&!c.closed?' · GOLY vs last year, same days':''} · active POS = sold in the last 30 days</div>${rangeLine(c)}</div><div class="bgrid">`;
+  let h=`<div class="home-h"><div class="card-t">Pick a brand</div><div class="card-s">${per}${c.ltl?' · '+c.ltl+' stores':' · all stores'} · ${c.closed?'LY NSV':'NSV'}${c.hasLY&&!c.closed?' · GOLY vs last year, same days':''} · active POS = sold in the last 30 days</div>${rangeLine(c)}</div><div class="bgrid">`;
   if(BRANDS.length>1)h+=tile('',R,'all',ALLOWED?'All my brands':'All brands');
   h+=eboTile(c);   // EBO stores sit next to All brands
   BRANDS.forEach(b=>{h+=tile(b,R.kids.get(b),'',b);});

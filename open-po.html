@@ -622,12 +622,12 @@ function render(){
   // KPIs
   const od=root.v.OD,nx=bk.list.filter(b=>/^P/.test(b.key)).reduce((s,b)=>s+root.v[b.key],0);
   const pos=new Set(rows.map(r=>r.PO)).size,ven=new Set(rows.map(r=>r.Vendor)).size;
-  const mUnit=MEAS==='qty'?'pcs':'₹ Lakhs';
+  const kv=MEAS==='qty'?kQty:kMoney;
   let h=`<div class="kpis">
-    <div class="kpi"><div class="k">Total open (${mUnit})</div><div class="v">${fmt(root.ttl)}</div><div class="s">${pos} POs · ${ven} vendors</div></div>
-    <div class="kpi"><div class="k">Overdue</div><div class="v red">${fmt(od)}</div><div class="s">${root.ttl?Math.round(od/root.ttl*100):0}% of open</div></div>
-    <div class="kpi"><div class="k">Due in next ${PER==='m'?'6 months':'3 quarters'}</div><div class="v">${fmt(nx)}</div><div class="s">${bk.list[1].label} → ${bk.list[bk.list.length-2].label}</div></div>
-    ${COST_OK?`<div class="kpi"><div class="k">${MEAS==='qty'?'Open value':'Open qty'}</div><div class="v">${MEAS==='qty'?'₹'+(rows.reduce((s,r)=>s+r.Value,0)/1e5).toFixed(1)+' L':Math.round(rows.reduce((s,r)=>s+r.Qty,0)).toLocaleString('en-IN')}</div><div class="s">${showCnt?root.styles.size+' styles · '+root.opts.size+' options':(MEAS==='qty'?'Qty × Landed Rate':'pcs')}</div></div>`:''}
+    <div class="kpi"><div class="k">Total open ${MEAS==='qty'?'(pcs)':'value'}</div><div class="v">${kv(root.ttl)}</div><div class="s">${pos} POs · ${ven} vendors</div></div>
+    <div class="kpi"><div class="k">Overdue</div><div class="v red">${kv(od)}</div><div class="s">${root.ttl?Math.round(od/root.ttl*100):0}% of open</div></div>
+    <div class="kpi"><div class="k">Due in next ${PER==='m'?'6 months':'3 quarters'}</div><div class="v">${kv(nx)}</div><div class="s">${bk.list[1].label} → ${bk.list[bk.list.length-2].label}</div></div>
+    ${COST_OK?`<div class="kpi"><div class="k">${MEAS==='qty'?'Open value':'Open qty'}</div><div class="v">${MEAS==='qty'?kMoney(rows.reduce((s,r)=>s+r.Value,0)):kQty(rows.reduce((s,r)=>s+r.Qty,0))}</div><div class="s">${showCnt?root.styles.size+' styles · '+root.opts.size+' options':(MEAS==='qty'?'Qty × Landed Rate':'pcs')}</div></div>`:''}
   </div>`;
 
   const title=PAGE==='brand'?'Brand View':'Category View';
@@ -736,6 +736,7 @@ if(ALLOWED){
 loadAll();
 </script>
 <script src="view-defaults.js"></script>
+<script src="kpi-format.js"></script>
 <script src="table-sort.js"></script>
 <script src="ai-knowledge.js"></script>
 <script src="ai-assist.js"></script>
