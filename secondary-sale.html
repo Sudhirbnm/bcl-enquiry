@@ -321,6 +321,7 @@ body.inbrand .topbar,body.inbrand #asOf{display:none!important}
 td[data-img]{cursor:zoom-in}
 td[data-img]::after{content:'\1F4F7';font-size:10px;opacity:.45;margin-left:5px}
 </style>
+<link rel="stylesheet" href="report-look.css">
 </head>
 <body>
 
@@ -2625,7 +2626,7 @@ function eboData(){
 }
 const eboG=(n,l)=>l>0&&!FUT?n/l-1:null;
 const eboGT=(n,l,cls)=>`<td class="${cls?cls+' ':''}${gCls(eboG(n,l))}">${l>0?fG(eboG(n,l)):n>0?'new':'–'}</td>`;
-const eboChg=v=>`<td class="${v<0?'down':v>0?'up':''}">${Math.abs(v)<0.05?'–':(v>0?'+':'−')+fL(Math.abs(v))}</td>`;
+const eboChg=v=>`<td class="${Math.abs(v)<0.05?'':v<0?'down ga':'up ga'}">${Math.abs(v)<0.05?'–':(v>0?'+':'−')+fL(Math.abs(v))}</td>`;
 const eboPill=c=>`<span class="ebo-c ebo-${c}">${EBO_LN[c]}</span>`;
 function eboWait(){
   const ly=lyFY(),wait=FILES.some(x=>x.type==='secondary'&&x.fy===ly)&&LYLOAD[ly]!=='failed';
@@ -3042,7 +3043,7 @@ async function ensureLY(){
 }
 const n0=n=>Math.round(n||0).toLocaleString('en-IN');
 const fG=g=>g==null?'–':(g>=0?'+':'−')+Math.abs(g*100).toFixed(1)+'%';
-const gCls=g=>g==null?'':g>=0?'up':'down';
+const gCls=g=>g==null?'':g>=0?'up ga':'down ga';   // ga = growth: report-look.css puts ▲ ▼ before the figure
 const fPP=d=>d==null?'–':(d>=0?'+':'−')+Math.abs(d*100).toFixed(1)+' pts';
 /* ── WEEKLY REVIEW: this FY and last FY split into weeks (Sumit, 2026-12-14) ──
    Week 1 = 1 April to the first Sunday; then Monday to Sunday (Week 2, 3, …); the last week ends on 31 March.
@@ -3415,7 +3416,7 @@ function drawDoors(){
   const tot=rows.reduce((t,r)=>{t.cy+=r.cy;t.ly+=r.ly;t.pw+=r.pw;t.stk+=r.stk||0;return t;},{cy:0,ly:0,pw:0,stk:0}),hasStk=stkPos();
   const L=X.L,cols=X.cols,G=X.G,gk={ly:'gl',pw:'gw'};
   // GAP = this period minus LY / last period, ₹ Lakhs (Sumit, 2026-12-16: "LY 15 TY 13 GAP 2"); shown signed, red when below
-  const gap=(a,b)=>{const d=Math.round(((a||0)-(b||0))*1e6)/1e6;const sm=Math.abs(d)<0.05;return`<td class="n ${sm?'':d>0?'up':'down'}">${!d?'–':sm?'0.0':(d>0?'+':'−')+fL(Math.abs(d))}</td>`;};
+  const gap=(a,b)=>{const d=Math.round(((a||0)-(b||0))*1e6)/1e6;const sm=Math.abs(d)<0.05;return`<td class="n ${sm?'':d>0?'up ga':'down ga'}">${!d?'–':sm?'0.0':(d>0?'+':'−')+fL(Math.abs(d))}</td>`;};
   let h=`<div class="md-h"><div><div class="card-t">${X.TT} · ${esc(e.name)} doors · ${esc(e.path)}</div>
     <div class="card-s">${lsCount(rows.length,all.length,'of '+e.rows.length.toLocaleString('en-IN')+' doors')} · NSV ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('all',DOORF,'doorF','All doors')}${seg('neg',DOORF,'doorF','Negative growth')}${seg('pos',DOORF,'doorF','Positive growth')}<span style="width:10px"></span>${seg('ly',DOORB,'doorB','Growth vs LY')}${L.pw?seg('pw',DOORB,'doorB','Growth vs '+L.s):''}<span style="width:10px"></span>${lsTopBox('doors')}</div></div>

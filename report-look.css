@@ -1,0 +1,83 @@
+/* Ganak: one shared look for every report (Sumit, 2026-12-25: colours must stay visible on a projector, in Apple style).
+   Loaded after each page's own <style> and hud-theme.css. A projector turns anything paler than about #dcdce0 white,
+   so no meaning may sit on a tint lighter than --row. To change the look of all reports, change it here.
+   Row meaning: main row = bold, white / grey in turn; opened rows = regular, white, blue bar; total = blue band. */
+:root{
+  --head:#3a3a3c;--row:#d5d7de;--line:#a9abb3;--sum:#b3d1f5;--band:rgba(0,70,160,.13);--hov:#c3dafa;--soft:#c6dbf5;
+  --bg:#e6e7ec;--s1:#ffffff;--s2:#eceef2;--s3:#d5d7de;--bg2:#ffffff;--bg3:#eceef2;--bg4:#d5d7de;--surface2:#eceef2;
+  --bd:#b9bbc3;--bd2:#8e9098;--border:#b9bbc3;--hair:rgba(0,0,0,.24);
+  --text:#111113;--t2:#3a3a3c;--t3:#515156;--muted:#3f3f44;--dim:#515156;--text2:#3a3a3c;--text3:#515156;
+  --accent:#0055b8;--blue:#0055b8;--cyan:#00567c;--purple:#6b2a8c;--pink:#a80a35;
+  --green:#0b5a22;--red:#a8000f;--amber:#7a3700;--accent2:#7a3700;--yellow:#6b3d00;
+  --shadow:0 0 0 1px #b9bbc3,0 2px 8px rgba(0,0,0,.08);
+}
+body{background:var(--bg)}
+
+/* controls and cards */
+.seg,.page-tabs{background:#c9cbd3!important}
+.seg button.active,.seg .tab.active,.page-tabs button.on,.navbtn.active,.tabs>.tab.active{background:var(--head)!important;color:#fff!important;box-shadow:none!important}
+.btn-primary,.btn-blue{background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important}
+.badge,.rb-asof{background:#d5d7de}
+.badge.warn{background:#ffd38a}.badge.err{background:#ffc2c6}
+.bcard.all{background:#d3e4fa}.bcard.ebo{background:#d6e8cf}
+.ebo-c{background:#cfd1d8;color:#2c2c2e}
+.ebo-c.ebo-LTL{background:#b4dfc0;color:#0b4a1c}.ebo-c.ebo-New{background:#b9d4fa;color:#003f8a}.ebo-c.ebo-Closed{background:#f8bfc0;color:#7d000b}.ebo-c.ebo-None{background:#ffd796;color:#5c2a00}
+.p-last,.ms-it .ms-nt{color:var(--dim)!important}
+.card-s,.note{font-size:12.5px}
+
+/* heading row: graphite, white text. The colour names are re-pointed inside it, so links, arrows and notes in a heading stay readable */
+table thead{--text:#fff;--t2:#fff;--t3:#e3e4e9;--muted:#fff;--dim:#dcdde3;--accent:#9ccbff;--blue:#9ccbff;--cyan:#8fdcf5;--purple:#dcb8f2;
+  --green:#9be3ae;--red:#ffb4b6;--amber:#ffd08a;--bd:#77787f;--bd2:#9a9ba3;--s1:#3a3a3c;--s2:#3a3a3c;--s3:#3a3a3c;--bg3:#3a3a3c}
+table thead tr{background:var(--head)}
+table thead th,.data-tbl th,.data-tbl th.ob,.rep th{background-color:#3a3a3c!important;color:var(--muted);border-bottom-color:#77787f!important}
+table thead tr:first-child th:first-child{border-top-left-radius:9px}table thead tr:first-child th:last-child{border-top-right-radius:9px}
+table thead tr:first-child{background:transparent}
+.rep th{font-size:12px}
+.rep th .sub,.rep thead .card-s{font-size:11px;color:var(--dim)}
+.rep.two th.grp span.dl{border-bottom-color:#a9abb3}
+.rep.yoy th.band{background-color:#515157!important}
+.rep.yoy th.hth:hover{color:#fff}
+table thead :is(input,select){color:#111113}
+.rep.dt thead tr.wkper th{background-color:#ffd38a!important;color:#111113}
+/* total line kept inside a heading (store and door lists) */
+table thead tr.ttop{--text:#111113;--muted:#3f3f44;--dim:#515156;--green:#0b5a22;--red:#a8000f;--accent:#0055b8;--blue:#0055b8}
+table thead tr.ttop th{background-color:var(--sum)!important;color:var(--text)}
+table thead tr.ttop th.up{color:var(--green)}table thead tr.ttop th.down{color:var(--red)}
+
+/* body rows */
+.rep td,.data-tbl td{border-bottom-color:var(--line)}
+.rep tbody tr{background:#fff}
+.rep tbody tr:nth-child(even of :not(.lp,.ld,.l1,.l2,.l3,.l4,.l5,.tot,.ptot)){background:var(--row)}
+.rep tr.lb td,.rep td.pt,.rep td.br{background:inherit}
+.rep tbody tr:is(.lp,.ld,.l1,.l2,.l3,.l4,.l5) td:first-child{box-shadow:inset 4px 0 0 #2f7fdc}
+.rep tbody tr:is(.ld,.l2,.l3,.l4,.l5) td:first-child{box-shadow:inset 4px 0 0 #8db8ea}
+.rep tr.ld td.tree,.rep tr.l2 td:first-child{color:var(--t2)}
+.rep tbody tr.ptot{background:#c6dbf5}
+.rep tbody tr.tot{background:var(--sum)}
+.rep tbody tr.tot td{border-top:2px solid var(--accent)}
+.rep td.ttl,.rep.yoy td.band{background-image:linear-gradient(var(--band),var(--band))}
+.rep tr.tot td.band,.rep tr.tot td.ttl{background-image:none!important}
+.rep td.ttl{background-color:transparent}.rep.yoy td.band{background-color:transparent}
+.rep td.z,.rep.sumx td.z{color:var(--dim)}
+.rep.two td.g0{border-left-color:var(--bd2)}
+.rep .sg{font-size:12px;font-weight:600}
+.dt tr.bad td{background:#ffc9cc}
+table.rep tbody tr:not(.tot,.ptot):hover td{background-color:var(--hov)}
+.clubbar{background:#d3e4fa}
+td[data-img]::after{opacity:.7}
+
+/* growth: arrow as well as colour (class ga comes with a growth figure only) */
+.ga::before{font-size:.72em;margin-right:3px;vertical-align:.08em}
+/* room for the arrow, so figures and growths still stand in two straight lines */
+.rep .sg.gw{min-width:76px}
+.ga.up::before{content:'\25B2'}.ga.down::before{content:'\25BC'}
+
+/* Factory, Buying, Inward Plan, OTB, Product list */
+.data-tbl tbody tr:nth-child(even of :not(.sub,.subrow,.tot)) td:not(.gap){background-color:var(--row)}
+.data-tbl tbody tr:is(.sub,.subrow) td:first-child{box-shadow:inset 4px 0 0 #2f7fdc}
+.data-tbl tbody tr.tot td:not(.gap){background-color:var(--sum);border-top:2px solid var(--accent)}
+.data-tbl tbody tr:not(.tot):hover td:not(.gap){background-color:var(--hov)}
+.data-tbl td.ob{background-image:linear-gradient(var(--band),var(--band))}
+.data-tbl th.gap{background-color:#fff!important}
+.subtotal td,.subtotal td:first-child{background:#c6dbf5;color:var(--text);border-top-color:var(--line)}
+.grandtotal td,.grandtotal td:first-child,.gtot td,.gtot td:first-child{background:var(--sum);color:var(--text);border-top:2px solid var(--accent)}
