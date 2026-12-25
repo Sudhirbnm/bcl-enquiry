@@ -30,6 +30,8 @@
         c+=cs;width=Math.max(width,c);});});
     return {map,width};
   }
+  // a cell that shows more than its own figure (e.g. a value with its growth beside it) carries the figure in data-sv
+  const val=c=>c.dataset.sv!=null?{n:+c.dataset.sv}:parse(c.textContent);
   function cellAt(tr,col){let c=0;for(const td of tr.cells){const cs=td.colSpan||1;if(col<c+cs)return cs===1?td:null;c+=cs;}return null;}
 
   // − (the minus sign the reports print, e.g. GAP −1.2, growth −12.5%) reads as a minus, so those columns sort as numbers
@@ -78,9 +80,9 @@
       rows.forEach(r=>{if(isFixed(r)||(r.cells.length===1&&width>1)){flush();segs.push(r);}else cur.push(r);});
       flush();
       let type=null;
-      if(st){const vals=[];rows.forEach(r=>{const c=cellAt(r,st.col);if(c)vals.push(parse(c.textContent));});
+      if(st){const vals=[];rows.forEach(r=>{const c=cellAt(r,st.col);if(c)vals.push(val(c));});
         const ne=vals.filter(v=>!v.e);type=ne.length&&ne.filter(v=>v.n!=null).length>=ne.length*0.6?'n':'s';}
-      const key=r=>{const c=st?cellAt(r,st.col):null;return c?parse(c.textContent):{e:1};};
+      const key=r=>{const c=st?cellAt(r,st.col):null;return c?val(c):{e:1};};
       const cmp=(a,b)=>{
         if(!st)return a.dataset.tso-b.dataset.tso;
         const x=key(a),y=key(b);
@@ -112,7 +114,7 @@
     const t=th.closest('table');if(!t||skip(t))return;
     const {map}=headMap(t);if(!map.has(th)||th.classList.contains('gap'))return;
     const col=map.get(th),k=sig(t),st=STATE[k];
-    let numeric=false;for(const tb of t.tBodies)for(const r of tb.rows){const c=cellAt(r,col);if(c){const v=parse(c.textContent);if(!v.e){numeric=v.n!=null;break;}}}
+    let numeric=false;for(const tb of t.tBodies)for(const r of tb.rows){const c=cellAt(r,col);if(c){const v=val(c);if(!v.e){numeric=v.n!=null;break;}}}
     const first=numeric?-1:1;
     let nx;
     if(!st||st.col!==col)nx={col,dir:first};
