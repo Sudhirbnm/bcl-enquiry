@@ -15,7 +15,7 @@
 (function(){
   var u=null;try{u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');}catch(e){}
   var all=u&&u.tools?String(u.tools).split(',').filter(Boolean):[];
-  var tools=all.filter(function(t){return t.indexOf('brand:')!==0;});
+  var tools=all.filter(function(t){return !/^(brand:|party:|nogp$)/.test(t);});
   var ok=!!u&&(u.isAdmin||(tools.length?tools.indexOf('secsale')>=0:
     (['Sales-LFS','Sales-EBO','Management','Buying'].indexOf(u.dept)>=0&&['L1','L2','L3'].indexOf(u.level)>=0)));
   if(!ok){document.documentElement.style.visibility='hidden';location.replace('index.html');}
@@ -1027,13 +1027,23 @@ const ALLOWED=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'
   const b=String(u.tools||'').split(',').filter(t=>t.indexOf('brand:')===0).map(t=>t.slice(6).trim().toUpperCase()).filter(Boolean);
   return b.length?new Set(b):null;}catch(e){return null;}})();
 const brandOK=b=>!ALLOWED||ALLOWED.has(String(b).toUpperCase());
+// Channel heads (Sumit, 2026-12-27), set the same way in the Admin panel: "party:NAME" = only those parties' stores, every brand;
+// "nogp" = no GP, margin, net realisation or cost anywhere. Other parties' rows are dropped as the files are read (store) and the
+// margin and purchase files are never opened, so no table, filter, pop-up, Excel or share can hold them.
+const ACCESS=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');if(!u||u.isAdmin)return[];return String(u.tools||'').split(',').map(t=>t.trim());}catch(e){return[];}})();
+const PARTIES=(()=>{const p=ACCESS.filter(t=>t.indexOf('party:')===0).map(t=>t.slice(6).trim().toUpperCase()).filter(Boolean);return p.length?new Set(p):null;})();
+const partyOK=p=>!PARTIES||PARTIES.has(String(p).toUpperCase());
+const NOGP=ACCESS.includes('nogp');
+const fileOK=f=>!(NOGP&&(f.type==='margin'||f.type==='cost'));
+const LIMITED=!!(ALLOWED||PARTIES||NOGP);   // no Data Check: it lists every brand, party and missing margin / cost
 // OWNER = the portal owner's own login (Sumit), set by the portal sign-in; other admins are not the owner
 const OWNER=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');return !!(u&&u.owner===true);}catch(e){return false;}})();
 // HOME = the brand list; BRAND '' = all brands, else one brand; VIEW = the report tab
 const hashGet=k=>{try{const m=location.hash.match(new RegExp('[#&]'+k+'=([^&]*)'));return m?decodeURIComponent(m[1]):null;}catch(e){return null;}};
 // EBO = the EBO stores page (Sumit, 2026-12-20): party EBO only, every brand; its own tabs + the usual report tabs
 const EBO_PARTY='EBO';
-let EBO=hashGet('ebo')!=null;
+const EBO_OK=partyOK(EBO_PARTY),EBO_ONLY=!!PARTIES&&EBO_OK&&PARTIES.size===1;   // EBO_ONLY: the EBO head has just the EBO page
+let EBO=EBO_ONLY||(EBO_OK&&hashGet('ebo')!=null);
 let BRAND=(()=>{const b=hashGet('brand');return b&&b!=='all'&&!EBO?b:'';})(),HOME=hashGet('brand')==null&&!EBO,BRANDS=[];
 const VIEWS=[['sum','Summary'],['pos','Performance'],['cat','Category'],['yoy','Year on year'],['style','Style'],['zone','Zone'],['mg','Margin master'],['wk','Weekly review'],['eoss','EOSS']].filter(([v])=>v!=='mg'||OWNER);   // Margin master: only Sumit's login (Sumit, 2026-12-25)
 const EBO_VIEWS=[['ebos','Store performance'],['cat','Category performance'],['style','Style performance'],['wk','Weekly review'],['eoss','EOSS']];   // Sumit, 2026-12-20
@@ -1153,7 +1163,7 @@ async function checkNewFiles(){
     if(!added.length&&!gone)return;
     _loading=true;
     FILES=now;await cachePut(CACHE_VER+'list2',{files:FILES,savedAt:Date.now()});
-    const get=added.filter(f=>f.type!=='secondary'||f.fy===FY);
+    const get=added.filter(f=>fileOK(f)&&(f.type!=='secondary'||f.fy===FY));
     if(get.length){toast('New file(s) in Dropbox: '+get.map(f=>f.name).join(', ')+' — loading…');await fetchFiles(get,false);}
     pruneCosts();build(true);
     if(get.length)toast('✓ Loaded '+get.map(f=>f.name).join(', '));
@@ -1161,6 +1171,7 @@ async function checkNewFiles(){
   finally{_loading=false;}
 }
 async function fetchFiles(files,showRows){
+  files=files.filter(fileOK);
   if(showRows)ldRows(files);
   const checks=files.map((f,i)=>checkFile(f,i));checks.forEach(p=>p.catch(()=>{}));
   const stale=[];
@@ -1182,15 +1193,22 @@ function moveStock(st){
     for(const e in B[k]){put(B,to+'\t'+l,e,B[k][e]);if(st.byParty){put(st.byParty,to,e,B[k][e]);put(st.byParty,p,e,-B[k][e]);}}delete B[k];});
   return st;
 }
+// the stock of the parties this login may see
+function partyStock(st){
+  if(!PARTIES||!st)return st;
+  const pick=(o,p)=>{const r={};for(const k in o||{})if(partyOK(p(k)))r[k]=o[k];return r;};
+  return{...st,byParty:pick(st.byParty,k=>k),byPos:st.byPos?pick(st.byPos,k=>k.split('\t')[0]):st.byPos};
+}
 function store(g){
+  if(!fileOK(g))return;
   if(g.type==='master'){MASTER=g.data;BLMAP=null;}
-  else if(g.type==='stock')STOCK=moveStock(g.data);
+  else if(g.type==='stock')STOCK=partyStock(moveStock(g.data));
   else if(g.type==='margin')setMargin(g.data);
   else if(g.type==='discount')DISC=g.data;
   else if(g.type==='location')setLocM(g.data);
   else if(g.type==='images')IMGS=g.data;
   else if(g.type==='cost'){COSTS[g.name]=g.data;COST=ENGINE.costRates(Object.values(COSTS));}
-  else{SUM[g.fy]=moveStores(g.data.sum);UPTO[g.fy]=g.data.maxT;}
+  else{SUM[g.fy]=moveStores(g.data.sum).filter(r=>partyOK(r[0]));UPTO[g.fy]=g.data.maxT;}
 }
 async function checkFile(f,i){
   const c0=await cacheGet(CACHE_VER+f.name);
@@ -1262,9 +1280,10 @@ function build(keep){
   // one page per brand: tabs in order of the year's NSV (brands come and go with the data)
   BRANDS=Object.keys(bN).filter(brandOK).sort((a,b)=>bN[b]-bN[a]||a.localeCompare(b));
   if(!ALLOWED)try{localStorage.setItem('bcl_secsale_brands',JSON.stringify(Object.keys(bN).filter(b=>b!==ENGINE.UNMAPPED&&b!=='—')));}catch(e){}   // brand list for the Admin panel
+  if(!PARTIES)try{const P=new Set(JSON.parse(localStorage.getItem('bcl_secsale_parties')||'[]'));vals.fParty.forEach(p=>P.add(p));localStorage.setItem('bcl_secsale_parties',JSON.stringify([...P]));}catch(e){}   // party list, the same
   vals.fBrand=new Set([...vals.fBrand].filter(brandOK));
   if(BRAND&&!BRANDS.includes(BRAND)){BRAND='';HOME=true;}
-  if(ALLOWED&&BRANDS.length===1){BRAND=BRANDS[0];HOME=false;}   // one brand: open straight on it
+  if(!EBO_ONLY&&ALLOWED&&BRANDS.length===1){BRAND=BRANDS[0];HOME=false;}   // one brand: open straight on it
   setMS('fBrand',vals.fBrand,keep);
   if(!keep)['fParty','fDept','fCat','fDisc'].forEach(id=>{delete MS[id];});
   SCOPE_KEY=null;
@@ -1426,6 +1445,7 @@ function setHash(){
   try{history.replaceState(null,'',HOME?location.pathname+location.search:EBO?'#ebo=1'+(VIEW!=='ebos'?'&v='+VIEW:''):'#brand='+encodeURIComponent(BRAND||'all')+(VIEW!=='sum'?'&v='+VIEW:''));}catch(e){}
 }
 function pickBrand(b){
+  if(EBO_ONLY)return;
   if(HOME){brandDefaults();VIEW=defTab('brand')||'sum';}
   if(EBO){EBO=false;VIEW='sum';brandDefaults();delete MS.fSumMet;}
   BRAND=b;HOME=false;TGL=new Set();
@@ -1438,11 +1458,12 @@ function brandMenu(ev){
     return`<button class="rbm-it${b===BRAND&&!EBO?' on':''}" data-b="${esc(b)}" onclick="event.stopPropagation();switchBrand(this.dataset.b)" title="${esc(lbl)}">${lg?`<img style="--h:${lg.h}px" src="${lg.src}" alt="${esc(lbl)}" onerror="this.replaceWith(document.createTextNode(this.alt))">`:`<span>${esc(lbl)}</span>`}</button>`;};
   m=document.createElement('div');m.id='rbMenu';m.className='rb-menu';
   m.innerHTML=(BRANDS.length>1?it('',ALLOWED?'All my brands':'All brands'):'')+BRANDS.map(b=>it(b,b)).join('')
-    +(EBO?'':`<button class="rbm-it" onclick="event.stopPropagation();const m=document.getElementById('rbMenu');if(m)m.remove();pickEbo()" title="EBO stores"><span>EBO stores</span></button>`);
+    +(EBO||!EBO_OK?'':`<button class="rbm-it" onclick="event.stopPropagation();const m=document.getElementById('rbMenu');if(m)m.remove();pickEbo()" title="EBO stores"><span>EBO stores</span></button>`);
   rt.appendChild(m);
 }
 document.addEventListener('click',()=>{const m=document.getElementById('rbMenu');if(m)m.remove();});
 function switchBrand(b){
+  if(EBO_ONLY)return;
   const m=document.getElementById('rbMenu');if(m)m.remove();if(b===BRAND&&!EBO)return;
   if(EBO){EBO=false;if(!VIEWS.some(x=>x[0]===VIEW))VIEW='sum';brandDefaults();delete MS.fSumMet;}
   BRAND=b;HOME=false;TGL=new Set();setHash();render();
@@ -1454,12 +1475,13 @@ function eboDefaults(){if(MS.fBase){MS.fBase.sel=new Set(['Active']);msDraw('fBa
   ['fDept','fCat','fDisc','fBrand','fStype','fWeek','fEboRows','fSumMet'].forEach(id=>{delete MS[id];});
   if(MS.fMonth)MS.fMonth.sel=new Set(ENGINE.FY_MONTHS);if(MS.fLines)MS.fLines.sel=new Set(MS.fLines.vals);SCOPE_KEY=null;YOY_IN=false;BASE_OTHER=null;BASE_YOY=null;adminDefault('ebo');}
 function pickEbo(){
+  if(!EBO_OK)return;
   eboDefaults();
   EBO=true;BRAND='';HOME=false;VIEW=defTab('ebo')||'ebos';TGL=new Set();
   setHash();render();window.scrollTo({top:0});
 }
 function goHome(){
-  if(ALLOWED&&BRANDS.length<2)return;
+  if(EBO_ONLY||(ALLOWED&&BRANDS.length<2))return;
   HOME=true;EBO=false;BRAND='';TGL=new Set();PEND=null;try{sessionStorage.removeItem(ST_KEY);}catch(e){}setHash();homeDefaults();window.scrollTo({top:0});
 }
 // the brand cards have no filters (Sumit, 2026-12-10): current FY (April to March, from today's date), all months, LTL stores, every party / dept / category
@@ -1527,11 +1549,11 @@ function drawBrandBar(){
   const tl=document.querySelector('.topbar-left'),ldst=rep?document.getElementById('rbLeft'):document.querySelector('.topbar');
   if(tl&&ldst&&tl.parentNode!==ldst)ldst.insertBefore(tl,ldst.firstChild);
   if(tr&&tdst&&tr.parentNode!==tdst)tdst.insertBefore(tr,tdst===rr?rr.firstChild:null);if(ps&&dst&&ps.parentNode!==dst)dst.appendChild(ps);
-  document.getElementById('rbBack').style.display=ALLOWED&&BRANDS.length<2?'none':'';
+  document.getElementById('rbBack').style.display=EBO_ONLY||(ALLOWED&&BRANDS.length<2)?'none':'';
   const rt=document.getElementById('rbTitle'),lg=BRAND&&brandLogo(BRAND);
   rt.classList.toggle('haslogo',!!lg);rt.innerHTML=lg?`<img class="rb-logo" style="--h:${lg.h}px" src="${lg.src}" alt="${esc(BRAND)}" title="${esc(BRAND)}" onerror="this.parentNode.classList.remove('haslogo');this.replaceWith(document.createTextNode(this.alt))">`:esc(EBO?'EBO stores':BRAND||(ALLOWED?'All my brands':'All brands'));
   // click the brand logo to switch brand, staying on the same tab and filters (Sumit, 2026-12-16)
-  const sw=BRANDS.length>1;rt.classList.toggle('canswitch',sw);rt.onclick=sw?brandMenu:null;rt.title=sw?'Click to switch brand':'';
+  const sw=BRANDS.length>1&&!EBO_ONLY;rt.classList.toggle('canswitch',sw);rt.onclick=sw?brandMenu:null;rt.title=sw?'Click to switch brand':'';
   if(sw)rt.insertAdjacentHTML('beforeend','<span class="rb-caret">▾</span>');
   if(rep&&!viewList().some(x=>x[0]===VIEW))VIEW=homeView();
   document.getElementById('viewSeg').innerHTML=viewList().map(([v,l])=>`<button class="${v===VIEW?'active':''}" data-v="${v}" onclick="setView(this.dataset.v)">${l}</button>`).join('');
@@ -1553,9 +1575,10 @@ function drawBrandBar(){
   const lb=document.querySelectorAll('#lvlSeg button');
   lb[0].style.display=BRAND?'none':'';lb[1].textContent=BRAND?'Party':'+ Party';
   lb.forEach(x=>x.classList.toggle('active',+x.dataset.v===(BRAND&&LEVEL===1?2:LEVEL)));
-  const pc=document.querySelector('#pageSeg [data-p="check"]');if(pc)pc.style.display=ALLOWED?'none':'';   // Data Check lists every brand's items
+  const pc=document.querySelector('#pageSeg [data-p="check"]');if(pc)pc.style.display=LIMITED?'none':'';   // Data Check lists every brand's items
 }
 window.addEventListener('hashchange',()=>{
+  if(EBO_ONLY||(!EBO_OK&&hashGet('ebo')!=null)){const v=hashGet('v');if(EBO_ONLY&&viewList().some(x=>x[0]===v))VIEW=v;setHash();if(EBO_ONLY)render();return;}   // links to a page this login doesn't have
   const e=hashGet('ebo')!=null,h=hashGet('brand'),b=h&&h!=='all'&&!e?h:'',home=h==null&&!e,v=hashGet('v')||(e?'ebos':'sum');
   if(b&&!BRANDS.includes(b))return;
   if(e!==EBO){const toHome=home&&!HOME;if(HOME&&!home)brandDefaults();EBO=e;BRAND=b;HOME=home;VIEW=viewList().some(x=>x[0]===v)?v:homeView();TGL=new Set();toHome?homeDefaults():render();return;}
@@ -1563,7 +1586,7 @@ window.addEventListener('hashchange',()=>{
   if(b!==BRAND||home!==HOME||v!==VIEW){const toHome=home&&!HOME;if(HOME&&!home)brandDefaults();BRAND=b;HOME=home;VIEW=viewList().some(x=>x[0]===v)?v:homeView();TGL=new Set();toHome?homeDefaults():render();}
 });
 function switchPage(p){
-  if(p==='check'&&ALLOWED)return;   // Data Check lists every brand's items
+  if(p==='check'&&LIMITED)return;   // Data Check lists every brand's items
   PAGE=p;document.querySelectorAll('#pageSeg button').forEach(b=>b.classList.toggle('active',b.dataset.p===p));
   if(SUM[FY])build(true);
 }
@@ -1899,7 +1922,7 @@ function render(){
   scopeFilters();wkFilterBar();yoyStores();sumFilterBar();eboFilterBar();catFilterBar();perfFilterBar();zoneFilterBar();
   const c=compute();LAST=c;POSREG=[];saveState();
   const up=document.getElementById('unPill');
-  if(c.unmapped.length){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
+  if(c.unmapped.length&&!LIMITED){up.textContent='⚠ '+c.unmapped.length+' unmapped EAN'+(c.unmapped.length>1?'s':'');up.style.display='';}else up.style.display='none';
   drawBrandBar();yoyBar();
   if(!c.hasLY&&!c.closed)ensureLY();
   if(PAGE==='check')return renderCheck(c);
@@ -1986,7 +2009,7 @@ function perfHtml(c,path){
   const cells=x=>`<td class="qg g0${x.qty<0?' neg':''}"${hasLY&&!FUT?` data-qg="${esc(qtyGoly(x))}"`:''}>${fQ(x.qty)}</td><td class="ly">${hasLY?fQ(x.lyQ):'–'}</td><td class="g0">${fL(x.nsv)}</td><td class="ly">${hasLY?fL(x.ly):'–'}</td>${lyCells(c,x)}${pair(y=>fR(ENGINE.asp(y)),x)}${pair(y=>fP(ENGINE.disc(y)),x)}${HAS_GP()?pair(y=>y.gpNR?fL(y.gp):'–',x,y=>y.gp<0)+pair(y=>fP(gpPct(y)),x,y=>y.gp<0):''}`;
   const grp=(t,n,ti)=>`<th colspan="${n}" class="grp"${ti?` title="${ti}"`:''}><span class="dl">${t}</span></th>`,TL='<th>This Year</th><th>Last Year</th>';
   let h=`<div class="card"><div class="card-h"><div><div class="card-t">Performance${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${heads.length>1?'Click a row with ▸ to open the '+esc(heads.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list (a store can be in several rows, the Total counts it once) · NSV and GP in ₹ Lakhs · Last Year = the same months, days and stores last year · GOLY = NSV growth over last year; point at a Qty This Year figure (tap it on a phone) for the Qty GOLY · ASP = NSV ÷ Qty (₹ per piece), Disc% = 1 − NSV ÷ MRP value, GP = Net Realisation − purchase cost, GP% = GP ÷ Net Realisation · last year’s GP uses the same margins (current margin file) and average purchase rates as this year’s, as on Year on year · the grey date beside a channel is its last sale date this year</div>${rangeLine(c)}</div>
+    <div class="card-s">${heads.length>1?'Click a row with ▸ to open the '+esc(heads.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list (a store can be in several rows, the Total counts it once) · NSV${NOGP?'':' and GP'} in ₹ Lakhs · Last Year = the same months, days and stores last year · GOLY = NSV growth over last year; point at a Qty This Year figure (tap it on a phone) for the Qty GOLY · ASP = NSV ÷ Qty (₹ per piece), Disc% = 1 − NSV ÷ MRP value${NOGP?'':', GP = Net Realisation − purchase cost, GP% = GP ÷ Net Realisation · last year’s GP uses the same margins (current margin file) and average purchase rates as this year’s, as on Year on year'} · the grey date beside a channel is its last sale date this year</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlPerf()">⬇ Excel</button></div></div>
     ${heads.length>1?'<div class="note" style="margin:0 0 8px"><a href="#" onclick="perfTog(true);return false">Expand all</a> · <a href="#" onclick="perfTog(false);return false">Collapse all</a></div>':''}
     <div class="tw"><table class="rep two" id="perfTbl"><thead><tr><th class="pos" rowspan="2" title="Stores (Party + Location) with a net sale in the period; click a number for the list">POS</th><th class="tree" rowspan="2">${esc(heads.join(' / '))}</th>${grp('Qty',2)}${grp('NSV',3)}${grp('ASP',2)}${grp('Disc%',2)}${HAS_GP()?grp('GP',2,'GP = Net Realisation − COGS (purchase rate × Sale Qty); no royalty yet')+grp('GP%',2,'GP% = GP ÷ Net Realisation'):''}</tr>
@@ -2118,7 +2141,7 @@ function zoneHtml(c,path){
     <div class="tw"><table class="rep"><thead><tr>${cth('pos','POS','pos')}${cth('city','City','tree')}${cth('nsv','NSV')}${hasLY?cth('ly','LY NSV')+cth('chg','Change','','NSV gained or lost over the same days last year.')+cth('goly','GOLY','','NSV growth over the same days last year.'):''}${cth('spp','Sale / POS','','NSV ÷ POS-months, ₹ Lakhs per POS per month.')}</tr></thead><tbody>${b.map(x=>`<tr>${posTd(x.n,path+' › '+x.n.name,CC)}<td class="tree" title="${esc(x.state+' · '+x.zone)}">${esc(x.n.name)}</td><td>${fL(x.n.nsv)}</td>${hasLY?`<td>${fL(x.n.ly)}</td><td class="${x.chg<0?'down':'up'}">${x.chg<0?'−':'+'}${fL(Math.abs(x.chg))}</td>${lyCells(c,x.n)}`:''}${sppCell(c,x.n,true)}</tr>`).join('')}</tbody></table></div></div>`;};
   // zone table
   h+=`<div class="card"><div class="card-h"><div><div class="card-t">${esc(T[0])} performance${ttl}</div>
-    <div class="card-s">${T.length>1?'Click a row with ▸ to open the '+esc(T.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list · zone, state, city, grade and ASM come from the Location Master; stores not in it are under “${LOC_NONE.zone}”, so the total matches the other tabs, and Data Check lists them · NSV and GP in ₹ Lakhs · GOLY = NSV growth over the same days last year · Sale / POS = NSV ÷ POS-months, with its growth over last year${hasS?' · Stock Qty = current stock of the stores in the row':''} · Disc% = 1 − NSV ÷ MRP value</div>${rangeLine(c)}</div>
+    <div class="card-s">${T.length>1?'Click a row with ▸ to open the '+esc(T.slice(1).join(' › ').toLowerCase())+' under it · ':''}POS = stores with a net sale in that row, click a number for the store list · zone, state, city, grade and ASM come from the Location Master; stores not in it are under “${LOC_NONE.zone}”, so the total matches the other tabs, and Data Check lists them · NSV${NOGP?'':' and GP'} in ₹ Lakhs · GOLY = NSV growth over the same days last year · Sale / POS = NSV ÷ POS-months, with its growth over last year${hasS?' · Stock Qty = current stock of the stores in the row':''} · Disc% = 1 − NSV ÷ MRP value</div>${rangeLine(c)}</div>
     <div><button class="btn btn-sm" onclick="dlZone()">⬇ Excel</button></div></div>
     ${T.length>1?'<div class="note" style="margin:0 0 8px"><a href="#" onclick="zoneTog(true);return false">Expand all</a> · <a href="#" onclick="zoneTog(false);return false">Collapse all</a></div>':''}
     <div class="tw"><table class="rep" id="zoneTbl"><thead><tr><th class="pos">POS</th><th class="tree">${esc(T.join(' / '))}</th><th>Sale Qty.</th><th>NSV</th><th>% of NSV</th><th>LY NSV</th>${LY_TH}${SPP_TH(c)}${hasS?'<th title="Current stock (latest stock file)">Stock Qty.</th>':''}<th>Disc%</th><th>NSV ASP</th>${HAS_GP()?GP_TH():''}</tr></thead><tbody>`;
@@ -2754,7 +2777,7 @@ function eboStoreHtml(c){
    LTL / New / Closed rows, in tick order) and Columns (figures shown), separate from the main table */
 function eboSubDims(lines){const st=[['Store type',z=>z.s.type],['City',z=>z.s.info.city||LOC_NONE.city],['Zone',z=>z.s.info.zone||LOC_NONE.zone],['Grade',z=>z.s.info.grade||LOC_NONE.grade],['Store',z=>z.s.loc]];
   return lines?[['Brand',z=>z.l.brand],['Dept',z=>z.l.dept],...st]:st;}
-function eboSubCols(kind){return[['n',kind==='s'?'Stores':'Lines'],['nsv','NSV'],['ly','LY NSV'],['g','GOLY'],['chg','Change'],['sh','% of NSV'],...(kind==='s'?[['spp','Sale / store (₹L/month)']]:[]),['stk','Stock Qty.'],['gp','GP'],['gpp','GP%']];}
+function eboSubCols(kind){return[['n',kind==='s'?'Stores':'Lines'],['nsv','NSV'],['ly','LY NSV'],['g','GOLY'],['chg','Change'],['sh','% of NSV'],...(kind==='s'?[['spp','Sale / store (₹L/month)']]:[]),['stk','Stock Qty.'],...(NOGP?[]:[['gp','GP'],['gpp','GP%']])];}
 function eboSubPick(id,dims){const vals=dims.map(d=>d[0]),o=MS[id];
   if(!o||o.vals.join('\t')!==vals.join('\t'))MS[id]={vals,sel:o?new Set([...o.sel].filter(v=>vals.includes(v))):new Set(),ordered:true,emptyLabel:'Status only'};
   return[...MS[id].sel].map(t=>dims.find(d=>d[0]===t)).filter(Boolean);}
@@ -3066,7 +3089,7 @@ function yoyHtml(c,path){
   if(hasGP&&keys.some(k=>k==='gpp'||k==='gpv'))notes.push('GP = WSV − Sale Qty × purchase rate (Purchase report, weighted average), GP % = GP ÷ WSV; no royalty yet.');
   if(keys.includes('asp'))notes.push('ASP = NSV ÷ Qty in ₹.');
   if(keys.includes('fac'))notes.push('Cost factor = NSV ÷ cost (Sale Qty × purchase rate), on the lines with a purchase rate; for example 3.20x means NSV is 3.2 times cost.');
-  if(!hasNR)notes.push('WSV and GP need the party margin file'+(hasGP?'':' and the Purchase report')+'.');
+  if(!hasNR&&!NOGP)notes.push('WSV and GP need the party margin file'+(hasGP?'':' and the Purchase report')+'.');
   h+=`<p class="note" style="margin-top:8px">${notes.join(' ')}</p></div>`;
   return h;
 }
@@ -3639,7 +3662,7 @@ VIEWDEF.ready().then(()=>{
 <script src="ai-assist.js"></script>
 <script>
 // Only the portal owner's Ask AI answers from the full data (Sumit, 2026-12-25); everyone else's reads what is on screen, as before
-BCLAI.register({...(OWNER?{data:SECASK}:{}),report:'Secondary Sale',about:(window.BCL_KNOW&&BCL_KNOW.reports['secsale'])||'',suggest:OWNER?['Which TH stores fell the most this month?','Top 10 cities for Juicy Couture wallets, with stock','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']:['Which party has the highest discount?','Which departments sell at the best ASP?','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']});
+BCLAI.register({...(OWNER?{data:SECASK}:{}),report:'Secondary Sale',about:window.BCL_KNOW?(NOGP?BCL_KNOW.noCost(BCL_KNOW.reports['secsale']):BCL_KNOW.reports['secsale']):'',suggest:OWNER?['Which TH stores fell the most this month?','Top 10 cities for Juicy Couture wallets, with stock','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']:['Which party has the highest discount?','Which departments sell at the best ASP?','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']});
 </script>
 </body>
 </html>
