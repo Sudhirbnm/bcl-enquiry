@@ -62,3 +62,6 @@ myntra: `MYNTRA LAUNCH — catalogue, copy and strategy workspace for the Myntra
 'enquiry-data': `ENQUIRY LOG — every institutional / bulk enquiry from the public form, with its status.`
 }
 };
+// for a login without GP and costing (channel heads): the same guide with every sentence about them left out
+BCL_KNOW.noCost = t => String(t || '').split(/(?<=[.:;])\s+|\n/).filter(x => !/\bGP\b|margin|net reali[sz]ation|COGS|WSV|cost|purchase|landed|royalty|47\.25/i.test(x)).join('\n') +
+  '\nThis person\u2019s login does not include GP, margins, net realisation, purchase rates or costs. Never state, estimate or explain any of them; say they are not part of this login and suggest asking the portal owner.';

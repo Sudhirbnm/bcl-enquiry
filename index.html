@@ -543,6 +543,14 @@ input[type=date]{color-scheme:light}
       <div id="mBrands" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"></div>
       <input id="mBrandOther" placeholder="Other brands, separated by ;" style="margin-top:6px">
     </div>
+    <div class="mf">
+      <label>Store Access <span style="color:var(--t3);font-size:11px">(Secondary Sale · leave all unchecked = every party's stores; ticked = those parties only; only EBO ticked = just the EBO stores page)</span></label>
+      <div id="mParties" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"></div>
+      <input id="mPartyOther" placeholder="Other parties, separated by ;" style="margin-top:6px">
+    </div>
+    <div class="mf">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="mNoGp" style="width:auto;accent-color:var(--blue)"> Hide GP, margin, net realisation and cost in Secondary Sale</label>
+    </div>
     <div class="modal-acts">
       <button class="m-cancel" onclick="closeModal()">Cancel</button>
       <button class="m-save" onclick="saveUser()">Confirm</button>
@@ -602,6 +610,8 @@ const BRANDS=[
 
 let enquiryType='direct',selBrands=[],ddOpen=false;
 let currentUser=null,editingIdx=null,users=[];
+// limits kept beside the report ids in a person's tools: brand:NAME, party:NAME (stores of that party only), nogp (no GP, margin or cost)
+const isLimit=t=>/^(brand:|party:|nogp$)/.test(t),limitsOf=(tools,k)=>String(tools||'').split(',').filter(t=>t.indexOf(k)===0).map(t=>t.slice(k.length));
 
 // ── TABS ──
 // home = login screen; once signed in, the reports take its place
@@ -762,10 +772,15 @@ async function saveNewPassword(){
 /* ── AI assistant: sign-in token + portal chatbot ── */
 const escA=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let aiReady=false;
+function portalGuide(){
+  if(!window.BCL_KNOW)return'';
+  const t=BCL_KNOW.portal+'\n\nREPORTS AND THEIR DATA:\n'+Object.values(BCL_KNOW.reports).filter(Boolean).join('\n\n');
+  return currentUser&&!currentUser.isAdmin&&String(currentUser.tools||'').split(',').includes('nogp')?BCL_KNOW.noCost(t):t;
+}
 function portalAI(on){
   if(!window.BCLAI)return;
   if(on&&!aiReady){aiReady=true;
-    BCLAI.register({report:'Portal home',portal:true,tasks:true,about:(window.BCL_KNOW?BCL_KNOW.portal+'\n\nREPORTS AND THEIR DATA:\n'+Object.values(BCL_KNOW.reports).filter(Boolean).join('\n\n'):''),
+    BCLAI.register({report:'Portal home',portal:true,tasks:true,get about(){return portalGuide();},
       context:()=>{const u=currentUser||{};const vis=[...document.querySelectorAll('#reportsGrid .tc-title')].map(e=>e.textContent.trim());
         return 'Signed-in user: '+(u.name||'')+' ('+(u.username||'')+'), department '+(u.dept||'')+', level '+(u.level||'')+'.\nReports this user can open: '+(vis.join(', ')||'none')+'.\nAll reports in the portal: '+ALL_REPORTS.map(r=>r.title+' ('+r.url+')').join(', ')+'.';},
       insights:async()=>{const j=await BCLAI.relay({action:'tasks',scope:'all'});const me=(currentUser&&currentUser.username||'').toLowerCase();const today=new Date().toISOString().slice(0,10);
@@ -782,7 +797,7 @@ function showPortal(user){
   switchTab('portal');
   const initials=user.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase();
   document.getElementById('welcomeName').textContent=user.name.split(' ')[0];
-  const userTools=user.tools?user.tools.split(',').filter(t=>t&&t.indexOf('brand:')!==0):[];
+  const userTools=user.tools?user.tools.split(',').filter(t=>t&&!isLimit(t)):[];
   const accessCount=user.isAdmin?ALL_REPORTS.length:
     userTools.length?ALL_REPORTS.filter(r=>userTools.includes(r.id)).length:
     ALL_REPORTS.filter(r=>r.dept.includes(user.dept)&&r.level.includes(user.level)).length;
@@ -824,7 +839,7 @@ function buildReports(){
   const grid=document.getElementById('reportsGrid');
   grid.innerHTML='';
   // If user has specific tools assigned, use those; else fall back to dept/level
-  const userTools=currentUser.tools?currentUser.tools.split(',').filter(t=>t&&t.indexOf('brand:')!==0):[];
+  const userTools=currentUser.tools?currentUser.tools.split(',').filter(t=>t&&!isLimit(t)):[];
   const show=currentUser.isAdmin?ALL_REPORTS:
     userTools.length?ALL_REPORTS.filter(r=>userTools.includes(r.id)):
     ALL_REPORTS.filter(r=>r.dept.includes(currentUser.dept)&&r.level.includes(currentUser.level));
@@ -858,9 +873,9 @@ function renderUsers(us){
   const tb=document.getElementById('userTableBody');
   if(!us.length){tb.innerHTML='<tr><td colspan="5" style="color:var(--t3);padding:20px;text-align:center">No one\u2019s been added yet — bring your team in.</td></tr>';return;}
   tb.innerHTML=us.map((u,i)=>{
-    const tl=u.tools?u.tools.split(',').filter(Boolean):[],tIds=tl.filter(t=>t.indexOf('brand:')!==0),tBr=tl.filter(t=>t.indexOf('brand:')===0).map(t=>t.slice(6));
+    const tl=u.tools?u.tools.split(',').filter(Boolean):[],tIds=tl.filter(t=>!isLimit(t)),tBr=limitsOf(u.tools,'brand:'),tPa=limitsOf(u.tools,'party:');
     const toolNames=(tIds.length?tIds.map(id=>{const r=ALL_REPORTS.find(r=>r.id===id);return r?r.icon+' '+r.title:escA(id);}).join(', '):'<span style="color:var(--t3)">Dept default</span>')+
-      '<br><span style="color:var(--t3)">Brands: '+(tBr.length?tBr.map(b=>escA(b)).join(', '):'all')+'</span>';
+      '<br><span style="color:var(--t3)">Brands: '+(tBr.length?tBr.map(b=>escA(b)).join(', '):'all')+(tPa.length?'<br>Stores: '+tPa.map(p=>escA(p)).join(', '):'')+(tl.includes('nogp')?'<br>GP and costing hidden':'')+'</span>';
     return`<tr>
     <td><b>${escA(u.name)}</b></td>
     <td style="color:var(--t3);font-size:12px">${escA(u.username)}${u.passwordSet?'':'<br><span style="color:var(--red)">Own password not set yet</span>'}</td>
@@ -887,17 +902,24 @@ function getSelectedTools(){
   const t=[...document.querySelectorAll('#mTools input:checked')].map(i=>i.value);
   const b=[...document.querySelectorAll('#mBrands input:checked')].map(i=>i.value)
     .concat((document.getElementById('mBrandOther').value||'').split(';').map(x=>x.replace(/,/g,' ').trim().toUpperCase()).filter(Boolean));
-  return t.concat([...new Set(b)].map(x=>'brand:'+x));
+  const p=[...document.querySelectorAll('#mParties input:checked')].map(i=>i.value)
+    .concat((document.getElementById('mPartyOther').value||'').split(';').map(x=>x.replace(/,/g,' ').trim().toUpperCase()).filter(Boolean));
+  return t.concat([...new Set(b)].map(x=>'brand:'+x),[...new Set(p)].map(x=>'party:'+x),document.getElementById('mNoGp').checked?['nogp']:[]);
 }
-// Brand list: brands the Secondary Sale page has seen (saved on this browser), plus any already given to this user
-function buildBrandCheckboxes(selected){
-  let known=[];try{known=JSON.parse(localStorage.getItem('bcl_secsale_brands')||'[]');}catch(e){}
+// Brand and party lists: what the Secondary Sale page has seen (saved on this browser), plus any already given to this user
+function buildLimitBoxes(box,other,key,what,selected){
+  let known=[];try{known=JSON.parse(localStorage.getItem(key)||'[]');}catch(e){}
   const all=[...new Set([...known,...selected].map(b=>String(b).toUpperCase()))].sort();
-  document.getElementById('mBrands').innerHTML=all.map(b=>`
+  document.getElementById(box).innerHTML=all.map(b=>`
     <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:var(--s2);padding:5px 8px;border-radius:5px;border:1px solid var(--bd)">
       <input type="checkbox" value="${escA(b)}" ${selected.map(x=>x.toUpperCase()).includes(b)?'checked':''} style="accent-color:var(--blue)">${escA(b)}</label>`).join('')||
-    '<div style="font-size:11px;color:var(--t3);grid-column:1/-1">Open the Secondary Sale report once on this browser to list the brands here, or type them below.</div>';
-  document.getElementById('mBrandOther').value='';
+    `<div style="font-size:11px;color:var(--t3);grid-column:1/-1">Open the Secondary Sale report once on this browser to list the ${what} here, or type them below.</div>`;
+  document.getElementById(other).value='';
+}
+function buildLimits(tools){
+  buildLimitBoxes('mBrands','mBrandOther','bcl_secsale_brands','brands',limitsOf(tools,'brand:'));
+  buildLimitBoxes('mParties','mPartyOther','bcl_secsale_parties','parties',limitsOf(tools,'party:'));
+  document.getElementById('mNoGp').checked=String(tools||'').split(',').includes('nogp');
 }
 function openAddUser(){
   editingIdx=null;
@@ -908,7 +930,7 @@ function openAddUser(){
   document.getElementById('mPassword').value=tempPassword();
   document.getElementById('mDept').value='';
   document.getElementById('mLevel').value='';
-  buildToolCheckboxes([]);buildBrandCheckboxes([]);
+  buildToolCheckboxes([]);buildLimits('');
   document.getElementById('userModal').classList.add('show');
 }
 function editUser(i){
@@ -921,7 +943,7 @@ function editUser(i){
   document.getElementById('mDept').value=u.dept;
   document.getElementById('mLevel').value=u.level;
   buildToolCheckboxes(u.tools?u.tools.split(','):[]);
-  buildBrandCheckboxes(u.tools?u.tools.split(',').filter(t=>t.indexOf('brand:')===0).map(t=>t.slice(6)):[]);
+  buildLimits(u.tools);
   document.getElementById('userModal').classList.add('show');
 }
 function closeModal(){document.getElementById('userModal').classList.remove('show');}
