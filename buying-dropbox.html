@@ -1125,7 +1125,7 @@ function buildUnifiedTable(rows, fys, labelKey, labelFn, clickFn, title, subtitl
         <div style="font-size:13px;font-weight:700;color:var(--text)">${title}</div>
         <div style="font-size:10px;color:var(--t3);margin-top:2px">${subtitle}</div>
       </div>
-      ${clickFn?'<div style="font-size:10px;color:var(--t3)">↓ Click a name to drill down · click a figure to highlight it</div>':''}
+      ${clickFn?'<div style="font-size:10px;color:var(--t3)">↓ Click any row to drill down</div>':''}
     </div>
     <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse">
@@ -1334,7 +1334,7 @@ function buildVendorTable(rows, fys, groupKey, labelKey, labelFn, clickFn, title
   return`<div style="background:var(--s1);border:1px solid var(--bd);border-radius:10px;overflow:hidden;margin-bottom:4px">
     <div style="padding:11px 14px;border-bottom:1px solid var(--bd);background:var(--s2);display:flex;align-items:center;justify-content:space-between">
       <div style="font-size:13px;font-weight:700;color:var(--text)">${title}</div>
-      ${clickFn?'<div style="font-size:10px;color:var(--t3)">↓ Click a name to drill down · click a figure to highlight it</div>':''}
+      ${clickFn?'<div style="font-size:10px;color:var(--t3)">↓ Click any row to drill down</div>':''}
     </div>
     <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse">
