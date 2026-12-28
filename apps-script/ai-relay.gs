@@ -8,8 +8,8 @@
  * temporary and must be changed at first sign-in. People change their own password with their current one.
  * Also keeps the admin's default report views (Script properties VIEW_<page>): every portal page reads them
  * with ?action=views; only an admin (level L1) can save them (action saveView).
- * Also stores the store events and weekly store remarks of Secondary Sale › Remarks (sheets "Store events" and "Store remarks" of
- * this spreadsheet): see the last part of this file. The page only talks to the note actions below, so the storage can move elsewhere.
+ * Also stores the store events and weekly store remarks of Secondary Sale › Remarks (in its own Google Sheet
+ * "Ganak store remarks", made on the first save; Script property NOTES_SHEET): see the last part of this file. The page only talks to the note actions below, so the storage can move elsewhere.
  *
  * Setup: bound to a Google Sheet named "BCL AI Assistant".
  * Project Settings → Script properties:  ANTHROPIC_KEY = sk-ant-...
@@ -387,7 +387,9 @@ function saveNoteRules(p) {
 }
 // every column is plain text, so a remark that starts with "=" or looks like a date stays as it was typed
 function noteSheet(name, head) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let id = props().getProperty('NOTES_SHEET'), ss;
+  if (id) ss = SpreadsheetApp.openById(id);
+  else { ss = SpreadsheetApp.create('Ganak store remarks'); props().setProperty('NOTES_SHEET', ss.getId()); }   // private to the relay's own Google account
   let sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
@@ -402,6 +404,7 @@ function addNote(name, head, keys, o) {
   sh.getRange(r, 1, 1, keys.length).setNumberFormat('@').setValues([keys.map(k => o[k] == null ? '' : String(o[k]))]);
 }
 function readNotes(name, head, keys, idOf) {
+  if (!props().getProperty('NOTES_SHEET')) return [];   // nothing saved yet; the sheet is made by the first save, under the lock
   const v = noteSheet(name, head).getDataRange().getValues(), m = {};
   for (let i = 1; i < v.length; i++) { const o = {}; keys.forEach((k, j) => { o[k] = String(v[i][j]); }); m[idOf(o)] = o; }
   return Object.keys(m).map(k => m[k]);
