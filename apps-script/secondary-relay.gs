@@ -22,6 +22,7 @@
  *         "stock"     = optional; PARTY / Location / EANCODE / Stock Qty
  *         "margin"    = optional; party margin: PARTY / BRAND (e.g. TH-SLG) / CD % → Net Realisation
  *         "location"  = optional; Location Master: PARTY / LOCATION / DEPT / ACTIVE /CLOSED / BRAND (+ zone, city…) → Closed stores
+ *         "budget"    = optional; Secondary Budget: PARTY / Location / BRAND / DPT / Apr-NSV … Mar-NSV (₹ Lakhs) → Budget, Achv %, Gap
  *         "purchase"  = optional; Purchase report: EANCode / GRN Qty / Rate → cost for GP
  *                       (without it the page falls back to the Buying relay's FY GRN files)
  *
