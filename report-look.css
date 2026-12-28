@@ -14,7 +14,7 @@
   --accent:#8a4318;--blue:#8a4318;--blue2:#8a4318;--cyan:#00567c;--purple:#6b2a8c;--pink:#a80a35;
   --green:#0b5a22;--red:#a8000f;--amber:#7a3700;--accent2:#7a3700;--yellow:#6b3d00;
   --cy:#a4531f;--ly:#1583b0;
-  --hl:#a9d6f0;--hl-d:#0f4a6e;
+  --hl:#d3e6f3;
   --r:4px;--shadow:0 0 0 1px #96806f;
 }
 body{background:var(--bg)!important;color:var(--text);font-family:var(--font)!important;letter-spacing:0}
@@ -125,14 +125,29 @@ tr.tot{background:var(--total)!important}   /* phone cards: no white edge around
 td.gtc{background:var(--total)!important;color:#fff!important}
 td.gtc [style*="#0b5a22"]{color:#b9f5c8!important}td.gtc [style*="#a8000f"]{color:#ffc9c4!important}
 
-/* click a figure: its row and column light up (cell-mark.js). Dark edges keep it visible on a projector.
+/* lit columns and rows: a glass magnifier over them (cell-mark.js). The dark rim keeps it visible on a projector.
    :not(#_) only makes these rules stronger than the row, total and hover colours above */
-tr.mk-r>td:not(#_),td.mk-c:not(#_),th.mk-c:not(#_){background-color:var(--hl)!important;background-image:none!important;color:#2a1710!important;
-  --text:#2a1710;--t2:#2a1710;--t3:#2a1710;--muted:#2a1710;--dim:#2a1710;--green:#07451a;--red:#8a000d;--amber:#5b2a0c;--accent:#5b2a0c;--blue:#5b2a0c}
-tr.mk-r>td:not(#_){border-top:2px solid var(--hl-d)!important;border-bottom:2px solid var(--hl-d)!important}
-.mk-c:not(#_){box-shadow:inset 2px 0 var(--hl-d),inset -2px 0 var(--hl-d)!important}
-:is(tr.mk-r>td,.mk-c):is(.up):not(#_),:is(tr.mk-r>td,.mk-c):not(#_) .up,:is(tr.mk-r>td,.mk-c):not(#_) [style*="#0b5a22"]{color:#07451a!important}
-:is(tr.mk-r>td,.mk-c):is(.down,.neg,.od):not(#_),:is(tr.mk-r>td,.mk-c):not(#_) :is(.down,.neg,[style*="#a8000f"]){color:#8a000d!important}
-:is(tr.mk-r>td,td.mk-c):not(#_) .poslink{color:#5b2a0c!important}
-td.mk-x:not(#_):not(#_){background-color:var(--hl-d)!important;font-weight:700!important}
-td.mk-x:not(#_):not(#_),td.mk-x:not(#_):not(#_) *{color:#fff!important}
+table.mk thead th{z-index:7}table.mk thead th:first-child{z-index:8}
+.mk-on:not(#_){font-weight:700!important}
+/* figures under the glass: dark, growth green, falls red (Sumit, 2026-12-28). Header and total keep their own colours */
+tr:not(.tot,.grandtotal,.gtot,.ttop)>td.mk-on:not(.gtc):not(#_){background-color:var(--hl)!important;background-image:none!important;color:#1a0d08!important;
+  --text:#1a0d08;--t2:#1a0d08;--t3:#1a0d08;--muted:#1a0d08;--dim:#1a0d08;--green:#075020;--red:#a8000f}
+tr:not(.tot,.grandtotal,.gtot,.ttop)>td.mk-on:not(.gtc):is(.up):not(#_),tr:not(.tot,.grandtotal,.gtot,.ttop)>td.mk-on:not(.gtc):not(#_) :is(.up,[style*="#0b5a22"]){color:#075020!important}
+tr:not(.tot,.grandtotal,.gtot,.ttop)>td.mk-on:not(.gtc):is(.down,.neg,.od):not(#_),tr:not(.tot,.grandtotal,.gtot,.ttop)>td.mk-on:not(.gtc):not(#_) :is(.down,.neg,[style*="#a8000f"]){color:#a8000f!important}
+.mk-n:not(#_){font-size:var(--mf)!important;line-height:var(--ml)!important;padding-left:var(--mp)!important;padding-right:var(--mq)!important}
+.mk-h:not(#_){position:relative;overflow:visible!important}
+.mk-hs:not(#_){position:sticky;z-index:6!important}
+thead .mk-hs:not(#_){z-index:9!important}
+.mk-g{position:absolute;z-index:5;pointer-events:none;box-sizing:border-box;border:2px solid rgba(42,23,16,.72);border-radius:12px;
+  background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0) 7px,rgba(255,255,255,0) calc(100% - 5px),rgba(255,255,255,.35));
+  box-shadow:0 8px 20px rgba(42,23,16,.36),0 2px 5px rgba(42,23,16,.32),inset 0 0 0 1.5px rgba(255,255,255,.95)}
+.mk-g.col{background:linear-gradient(90deg,rgba(255,255,255,.5),rgba(255,255,255,0) 6px,rgba(255,255,255,0) calc(100% - 4px),rgba(255,255,255,.4))}
+.mk-g.top:not(.bot){border-bottom:0;border-radius:12px 12px 0 0;border-color:rgba(255,255,255,.55);background-color:rgba(255,255,255,.16);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.8)}
+.mk-g.bot:not(.top){border-top:0;border-radius:0 0 12px 12px}
+
+/* the strips to click: above a column, beside a row */
+.mk-b{position:fixed;z-index:99990;box-sizing:border-box;padding:0;margin:0;cursor:pointer;border:1.5px solid var(--mark);border-radius:7px;background:rgba(255,255,255,.92);box-shadow:0 2px 8px rgba(42,23,16,.28);-webkit-tap-highlight-color:transparent}
+.mk-b[hidden]{display:none}
+.mk-b:after{content:"";position:absolute;inset:0;margin:auto;border-radius:3px;background:var(--mark)}
+.mk-bc:after{width:min(26px,50%);height:3px}.mk-br:after{width:3px;height:min(16px,50%)}
+.mk-b:hover,.mk-b.on{background:var(--mark)}.mk-b:hover:after,.mk-b.on:after{background:#fff}
