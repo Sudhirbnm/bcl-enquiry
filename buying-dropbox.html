@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Ganak">
 <meta name="application-name" content="Ganak">
-<meta name="theme-color" content="#0a1733">
+<meta name="theme-color" content="#2a1710">
 <script>
 /* Access: only after portal login, and only for users who have this report */
 (function(){
@@ -491,9 +491,9 @@ const COLS={
   STYLE:'Style Name',COLOR:'Color',SIZE:'Size',MRP:'MRP'
 };
 
-const BRAND_COLORS={'Tommy Hilfiger':'#cc0001','TH':'#cc0001','United colors of Benetton':'#00843d','United Colors of Benetton':'#00843d','UCB':'#00843d','Superdry':'#f7a600','SD':'#f7a600','Juicy Couture':'#e91e8c','Aeropostale':'#003087','AP':'#003087','Unmapped':'#8e8e93'};
-const FY_COLORS=['#4f8ef7','#22c55e','#f59e0b','#ef4444','#7c3aed','#06b6d4','#ec4899'];
-const CAT_COLORS=['#4f8ef7','#22c55e','#f59e0b','#ef4444','#7c3aed','#06b6d4','#ec4899','#84cc16'];
+// checked for colour-blind readers: keep the order
+const CAT_COLORS=['#a4531f','#1583b0','#c9921a','#b83c62','#3d63b5','#5f8a2e','#6a4fa8','#d9773a'];
+const FY_COLORS=CAT_COLORS.slice(0,7);
 
 let rawData=[], filteredData=[], charts={};
 let FULL_COLS=[], UNMAPPED_LIST=[], DATA_UPTO=null;
@@ -722,7 +722,9 @@ function fmtCr(n){
   return fmt(n);
 }
 function fmtK(n){return n>=1000000?(n/1000000).toFixed(1)+'M':n>=1000?(n/1000).toFixed(1)+'K':Math.round(n).toString();}
-function getBrandColor(b){return BRAND_COLORS[b]||('#'+Math.floor(Math.abs(Math.sin(b.charCodeAt(0)*99)*16777215)).toString(16).padStart(6,'0'));}
+// one fixed colour for each brand; the Purchase report writes the names in capitals
+const BRAND_ORDER=['TOMMY HILFIGER','UCB','JUICY COUTURE','OFF-WHITE','SUPERDRY','AEROPOSTALE','THE VERTICAL','MONKEY TROOPERS'],BRAND_SHORT={TH:'TOMMY HILFIGER','UNITED COLORS OF BENETTON':'UCB',JC:'JUICY COUTURE','OFF WHITE':'OFF-WHITE',SD:'SUPERDRY',AP:'AEROPOSTALE'};
+function getBrandColor(b){const k=String(b).trim().toUpperCase(),i=BRAND_ORDER.indexOf(BRAND_SHORT[k]||k);return i<0?'#8b7d73':CAT_COLORS[i];}
 function normFY(v){
   if(!v)return v;
   const s=v.toString().trim().replace(/^FY\s*/i,'');
@@ -926,7 +928,7 @@ function renderSummary(d){
   // FY Trend chart
   setTimeout(()=>{
     mkChart('ch-fyTrend',{type:'bar',data:{labels:fys,datasets:[
-      {label:'Buying Value (₹)',data:fyVals,backgroundColor:fys.map((_,i)=>FY_COLORS[i%FY_COLORS.length]),borderColor:fys.map((_,i)=>FY_COLORS[i%FY_COLORS.length]),borderWidth:2,borderRadius:5},
+      {label:'Buying Value (₹)',data:fyVals,backgroundColor:'#a4531f',borderColor:'#a4531f',borderWidth:0,borderRadius:4},
       {label:'Qty (Units)',data:fyQtys,type:'line',yAxisID:'y2',order:-1,borderColor:'#3a3a3c',backgroundColor:'#3a3a3c',tension:.4,pointRadius:4}
     ]},options:{...JSON.parse(JSON.stringify(chartDefaults)),responsive:true,maintainAspectRatio:false,scales:{
       x:{ticks:{color:'#3f3f44'},grid:{color:'rgba(0,0,0,.2)'}},
@@ -963,12 +965,12 @@ function renderSummary(d){
     // Monthly
     const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     const monthlyQty=months.map(m=>sumBy(filteredData.filter(r=>r[COLS.MONTH]&&r[COLS.MONTH].includes(m)),COLS.GRN_QTY));
-    mkChart('ch-monthly',{type:'bar',data:{labels:months,datasets:[{label:'GRN Qty',data:monthlyQty,backgroundColor:'rgba(79,142,247,.6)',borderColor:'#4f8ef7',borderWidth:1,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,...chartDefaults}});
+    mkChart('ch-monthly',{type:'bar',data:{labels:months,datasets:[{label:'GRN Qty',data:monthlyQty,backgroundColor:'rgba(164,83,31,.85)',borderColor:'#a4531f',borderWidth:1,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,...chartDefaults}});
 
     // Top vendors
     const vG=groupBy(filteredData,COLS.VENDOR);
     const vTop=Object.keys(vG).sort((a,b)=>sumBy(vG[b],COLS.NET)-sumBy(vG[a],COLS.NET)).slice(0,5);
-    mkChart('ch-topVendors',{type:'bar',data:{labels:vTop,datasets:[{label:'Net Value',data:vTop.map(v=>sumBy(vG[v],COLS.NET)),backgroundColor:vTop.map((_,i)=>FY_COLORS[i%FY_COLORS.length]),borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,...chartDefaults,scales:{x:{ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}},y:{ticks:{color:'#3f3f44'},grid:{display:false}}}}});
+    mkChart('ch-topVendors',{type:'bar',data:{labels:vTop,datasets:[{label:'Net Value',data:vTop.map(v=>sumBy(vG[v],COLS.NET)),backgroundColor:'#a4531f',borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,...chartDefaults,scales:{x:{ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}},y:{ticks:{color:'#3f3f44'},grid:{display:false}}}}});
   },50);
 }
 
@@ -1045,8 +1047,8 @@ function buildUnifiedTable(rows, fys, labelKey, labelFn, clickFn, title, subtitl
   const th=(t,align='right',extra='')=>`<th style="background:var(--s3);color:var(--t2);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${align};border:1px solid var(--bd);white-space:nowrap;${extra}">${t}</th>`;
   const td=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
   const tdL=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:left;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
-  const tdGT=(t,extra='')=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--sum);${extra}">${t}</td>`;
-  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
+  const tdGT=(t,extra='')=>`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;${extra}">${t}</td>`;
+  const tdGTL=(t)=>`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;">${t}</td>`;
   const sep=`<td style="padding:0;border:none;width:5px;background:var(--bg)"></td>`;
   const thSep=(c)=>`<th style="padding:0;border:none;width:5px;background:${c}"></th>`;
 
@@ -1061,7 +1063,7 @@ function buildUnifiedTable(rows, fys, labelKey, labelFn, clickFn, title, subtitl
   }
   function buyCellGT(val, prevVal){
     const pct=prevVal>0?golyPct(val,prevVal):null;
-    return`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--s3)">
+    return`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px">
       <div>${val>0?fmtCr(val):'—'}</div>
       ${pct!==null?`<div style="font-size:10.5px;font-weight:600;color:${pct>=0?'#0b5a22':'#a8000f'}">${pct>=0?'▲ +':'▼ '}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px"> </div>'}
     </td>`;
@@ -1123,7 +1125,7 @@ function buildUnifiedTable(rows, fys, labelKey, labelFn, clickFn, title, subtitl
         <div style="font-size:13px;font-weight:700;color:var(--text)">${title}</div>
         <div style="font-size:10px;color:var(--t3);margin-top:2px">${subtitle}</div>
       </div>
-      ${clickFn?'<div style="font-size:10px;color:var(--t3)">↓ Click any row to drill down</div>':''}
+      ${clickFn?'<div style="font-size:10px;color:var(--t3)">↓ Click a name to drill down · click a figure to highlight it</div>':''}
     </div>
     <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse">
@@ -1250,8 +1252,8 @@ function buildVendorTable(rows, fys, groupKey, labelKey, labelFn, clickFn, title
   const th=(t,al='right',extra='')=>`<th style="background:var(--s3);color:var(--t2);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${al};border:1px solid var(--bd);white-space:nowrap;${extra}">${t}</th>`;
   const td=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
   const tdL=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:left;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
-  const tdGT=(t,extra='')=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--sum);${extra}">${t}</td>`;
-  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
+  const tdGT=(t,extra='')=>`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;${extra}">${t}</td>`;
+  const tdGTL=(t)=>`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;">${t}</td>`;
   const sep=`<td style="padding:0;border:none;width:5px;background:var(--bg)"></td>`;
   const thSep=`<th style="padding:0;border:none;width:5px;background:var(--bg)"></th>`;
 
@@ -1264,7 +1266,7 @@ function buildVendorTable(rows, fys, groupKey, labelKey, labelFn, clickFn, title
   }
   function buyCellGT(val,prevVal){
     const pct=prevVal>0?golyPct(val,prevVal):null;
-    return`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--s3)">
+    return`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px">
       <div>${val>0?fmtCr(val):'—'}</div>
       ${pct!==null?`<div style="font-size:10.5px;font-weight:600;color:${pct>=0?'#0b5a22':'#a8000f'}">${pct>=0?'▲ +':'▼ '}${pct.toFixed(0)}%</div>`:'<div style="font-size:9px"> </div>'}
     </td>`;
@@ -1332,7 +1334,7 @@ function buildVendorTable(rows, fys, groupKey, labelKey, labelFn, clickFn, title
   return`<div style="background:var(--s1);border:1px solid var(--bd);border-radius:10px;overflow:hidden;margin-bottom:4px">
     <div style="padding:11px 14px;border-bottom:1px solid var(--bd);background:var(--s2);display:flex;align-items:center;justify-content:space-between">
       <div style="font-size:13px;font-weight:700;color:var(--text)">${title}</div>
-      ${clickFn?'<div style="font-size:10px;color:var(--t3)">↓ Click any row to drill down</div>':''}
+      ${clickFn?'<div style="font-size:10px;color:var(--t3)">↓ Click a name to drill down · click a figure to highlight it</div>':''}
     </div>
     <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse">
@@ -1458,8 +1460,8 @@ function renderCategory(d){
   const th=(t,al='right')=>`<th style="background:var(--s3);color:var(--t2);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${al};border:1px solid var(--bd);white-space:nowrap">${t}</th>`;
   const td=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
   const tdL=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:left;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
-  const tdGT=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
-  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
+  const tdGT=(t)=>`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;">${t}</td>`;
+  const tdGTL=(t)=>`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;">${t}</td>`;
 
   // Level 1 table
   const l1rows=styleRows.map((r,ri)=>`<tr onclick="drillStyle('${r.key.replace(/'/g,"\'")}',event)"
@@ -1507,8 +1509,8 @@ function drillStyle(style,evt){
   const th=(t,al='right')=>`<th style="background:var(--s3);color:var(--t2);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:6px 9px;text-align:${al};border:1px solid var(--bd);white-space:nowrap">${t}</th>`;
   const td=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:right;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
   const tdL=(t,extra='')=>`<td style="padding:5px 9px;border:1px solid rgba(0,0,0,.07);text-align:left;white-space:nowrap;font-size:11.5px;${extra}">${t}</td>`;
-  const tdGT=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
-  const tdGTL=(t)=>`<td style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;background:var(--sum)">${t}</td>`;
+  const tdGT=(t)=>`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:right;font-weight:700;font-size:11.5px;">${t}</td>`;
+  const tdGTL=(t)=>`<td class="gtc" style="padding:6px 9px;border:1px solid var(--bd);text-align:left;font-weight:700;font-size:11.5px;">${t}</td>`;
   const thSep=`<th style="padding:0;border:none;width:5px;background:var(--bg)"></th>`;
   const sep=`<td style="padding:0;border:none;width:5px;background:var(--bg)"></td>`;
 
@@ -1669,9 +1671,9 @@ function renderSeason(d){
     const ssCodes=seasons.filter(s=>s.toUpperCase().includes('SS')||s.toUpperCase().includes('SPR')||s.toUpperCase().includes('SUM'));
     const fwCodes=seasons.filter(s=>s.toUpperCase().includes('FW')||s.toUpperCase().includes('AW')||s.toUpperCase().includes('WIN')||s.toUpperCase().includes('FAL'));
     mkChart('ch-seasonYoy',{type:'bar',data:{labels:fys,datasets:[
-      {label:'SS (Spring/Summer)',data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&ssCodes.includes(r[COLS.SEASON])),COLS.NET)),backgroundColor:'rgba(6,182,212,.6)',borderColor:'#06b6d4',borderWidth:2,borderRadius:4},
-      {label:'FW (Fall/Winter)',data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&fwCodes.includes(r[COLS.SEASON])),COLS.NET)),backgroundColor:'rgba(124,58,237,.6)',borderColor:'#7c3aed',borderWidth:2,borderRadius:4},
-      {label:'Core/Other',data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&!ssCodes.includes(r[COLS.SEASON])&&!fwCodes.includes(r[COLS.SEASON])),COLS.NET)),backgroundColor:'rgba(245,158,11,.6)',borderColor:'#f59e0b',borderWidth:2,borderRadius:4}
+      {label:'SS (Spring/Summer)',data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&ssCodes.includes(r[COLS.SEASON])),COLS.NET)),backgroundColor:'rgba(21,131,176,.85)',borderColor:'#1583b0',borderWidth:2,borderRadius:4},
+      {label:'FW (Fall/Winter)',data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&fwCodes.includes(r[COLS.SEASON])),COLS.NET)),backgroundColor:'rgba(164,83,31,.85)',borderColor:'#a4531f',borderWidth:2,borderRadius:4},
+      {label:'Core/Other',data:fys.map(fy=>sumBy(filteredData.filter(r=>r[COLS.FY]===fy&&!ssCodes.includes(r[COLS.SEASON])&&!fwCodes.includes(r[COLS.SEASON])),COLS.NET)),backgroundColor:'rgba(201,146,26,.85)',borderColor:'#c9921a',borderWidth:2,borderRadius:4}
     ]},options:{responsive:true,maintainAspectRatio:false,...JSON.parse(JSON.stringify(chartDefaults)),scales:{x:{stacked:true,ticks:{color:'#3f3f44'},grid:{color:'rgba(0,0,0,.2)'}},y:{stacked:true,ticks:{color:'#3f3f44',callback:v=>fmtCr(v)},grid:{color:'rgba(0,0,0,.2)'}}}}});
 
     // Category YoY
@@ -1994,7 +1996,7 @@ function addAIMsg(role,text,chartData,tableData){
     div.innerHTML=html;
     msgs.appendChild(div);
     setTimeout(()=>{
-      const colors=['#4f8ef7','#22c55e','#f59e0b','#ef4444','#7c3aed','#06b6d4'];
+      const colors=CAT_COLORS;
       const datasets=chartData.datasets.map((ds,i)=>({
         ...ds,
         backgroundColor:chartData.type==='line'?ds.color||colors[i]+'22':ds.color||colors[i],
@@ -2055,6 +2057,7 @@ window.addEventListener('load',()=>{
 </script>
 <script src="view-defaults.js"></script>
 <script src="table-sort.js"></script>
+<script src="cell-mark.js"></script>
 <script src="win-buttons.js"></script>
 <script src="ai-knowledge.js"></script>
 <script src="ai-assist.js"></script>

@@ -1,70 +1,111 @@
-/* Ganak: one shared look for every report (Sumit, 2026-12-25: colours must stay visible on a projector, in Apple style).
-   Loaded after each page's own <style> and hud-theme.css. A projector turns anything paler than about #dcdce0 white,
-   so no meaning may sit on a tint lighter than --row. To change the look of all reports, change it here.
-   Row meaning: main row = bold, white / grey in turn; opened rows = regular, white, blue bar; total = blue band. */
+/* Ganak: one shared look for every report. "Cognac leather", picked by Sumit on 2026-12-28 (before that: Apple style, 2026-12-25).
+   Loaded after each page's own <style> and hud-theme.css. To change the look of all reports, change it here.
+   A projector turns anything paler than about #dcdce0 white, so no meaning may sit on a paler tint alone: cards and tables have a line round them,
+   the heading and the total are solid bands, and a highlighted row / column has dark edges.
+   Row meaning: main row = bold; opened rows = regular, cognac bar on the left; sub-total = tan; total = solid cognac.
+   Fonts: Marcellus = titles, Figtree = words and controls, IBM Plex Sans = every figure (digits of equal width). */
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Marcellus&display=swap');
 :root{
-  --head:#3a3a3c;--row:#d5d7de;--line:#a9abb3;--sum:#b3d1f5;--band:rgba(0,70,160,.13);--hov:#c3dafa;--soft:#c6dbf5;
-  --bg:#e6e7ec;--s1:#ffffff;--s2:#eceef2;--s3:#d5d7de;--bg2:#ffffff;--bg3:#eceef2;--bg4:#d5d7de;--surface2:#eceef2;
-  --bd:#b9bbc3;--bd2:#8e9098;--border:#b9bbc3;--hair:rgba(0,0,0,.24);
-  --text:#111113;--t2:#3a3a3c;--t3:#515156;--muted:#3f3f44;--dim:#515156;--text2:#3a3a3c;--text3:#515156;
-  --accent:#0055b8;--blue:#0055b8;--cyan:#00567c;--purple:#6b2a8c;--pink:#a80a35;
+  --font:'Figtree','Segoe UI',Roboto,Helvetica,Arial,sans-serif;--num:'IBM Plex Sans','Segoe UI',Roboto,Arial,sans-serif;--title:'Marcellus',Georgia,serif;--mono:var(--num);
+  --head:#2a1710;--row:#ffffff;--line:#b3a498;--sum:#dfbf9f;--total:#8a4318;--band:rgba(138,67,24,.13);--hov:#f0dfcd;--soft:#ecd5bd;--mark:#a4531f;
+  --bg:#e9e4de;--s1:#ffffff;--s2:#f1ece6;--s3:#ddd3c8;--bg2:#ffffff;--bg3:#f1ece6;--bg4:#ddd3c8;--surface:#ffffff;--surface2:#f1ece6;
+  --bd:#b3a498;--bd2:#96806f;--border:#b3a498;--hair:rgba(42,23,16,.28);
+  --text:#2a1710;--t2:#54392c;--t3:#6a5145;--muted:#54392c;--dim:#6a5145;--text2:#54392c;--text3:#6a5145;
+  --accent:#8a4318;--blue:#8a4318;--blue2:#8a4318;--cyan:#00567c;--purple:#6b2a8c;--pink:#a80a35;
   --green:#0b5a22;--red:#a8000f;--amber:#7a3700;--accent2:#7a3700;--yellow:#6b3d00;
-  --shadow:0 0 0 1px #b9bbc3,0 2px 8px rgba(0,0,0,.08);
+  --cy:#a4531f;--ly:#1583b0;
+  --hl:#a9d6f0;--hl-d:#0f4a6e;
+  --r:4px;--shadow:0 0 0 1px #96806f;
 }
-body{background:var(--bg)}
+body{background:var(--bg)!important;color:var(--text);font-family:var(--font)!important;letter-spacing:0}
+::selection{background:#e5bd97}
+
+/* fonts */
+.logo-title,.card-t,.htitle,.topbar h1,.home-h,.ana-t,.section-title,.rb-title,.chart-title,.cc-title,h1,h2,h3{font-family:var(--title)!important;font-weight:400!important;letter-spacing:0!important;text-transform:none!important}
+.card-t{font-size:20px}
+table,.kpi .v,.kpi-val,.kpi-value,.bcard .bv,table :is(th,td){font-family:var(--num)!important;font-variant-numeric:tabular-nums}
+.rep td,.data-tbl td{font-size:13.5px;font-weight:500}
+.rep td,.rep th{padding-left:8px;padding-right:8px}
+.kpi .v,.kpi-val,.kpi-value,.bcard .bv{letter-spacing:0!important}
+.fl label{text-transform:none!important;letter-spacing:0!important;font-weight:500!important;font-size:12px!important}
+
+/* top bar: espresso, as on the portal */
+.topbar,.hdr{background:var(--head)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-bottom:3px solid #c98a4f!important}
+:is(.topbar,.hdr) :is(.logo,.logo-title,.logo-co,.logo-badge,.logo-sub,.hsub,.htitle,h1,h1 span,.flbl){color:#fff!important}
+:is(.topbar,.hdr) .logo{border-color:#96806f!important}
+:is(.topbar,.hdr) :is(.badge,.pill,.refresh-badge,.record-badge){background:#ddd3c8!important;color:var(--text)!important}
 
 /* controls and cards */
-.seg,.page-tabs{background:#c9cbd3!important}
-.seg button.active,.seg .tab.active,.page-tabs button.on,.navbtn.active,.tabs>.tab.active{background:var(--head)!important;color:#fff!important;box-shadow:none!important}
+.seg,.page-tabs{background:#ddd3c8!important;border-radius:4px!important;box-shadow:0 0 0 1px var(--bd2)}
+.seg button,.seg .tab,.page-tabs button{border-radius:3px!important}
+.seg button.active,.seg .tab.active,.page-tabs button.on,.navbtn.active,.tabs>.tab.active{background:var(--accent)!important;color:#fff!important;box-shadow:none!important}
+/* the main tabs of a report: plain words on one line, the open one bold with a cognac bar under it */
+.nav,.tabs:has(>.tab){background:var(--bg)!important;border-bottom:1px solid var(--bd2)!important}
+.viewbar .seg,.tabs>.seg{background:none!important;box-shadow:inset 0 -1px var(--bd2);border-radius:0!important;gap:8px;padding:0}
+:is(.viewbar .seg,.tabs>.seg) :is(button,.tab){border-radius:0!important;padding-top:8px!important;padding-bottom:9px!important;font-size:14px!important}
+:is(.viewbar .seg,.tabs>.seg) :is(button,.tab):hover{background:var(--soft)}
+:is(.viewbar .seg,.tabs>.seg) :is(button,.tab).active{background:none!important;color:var(--text)!important;font-weight:700;box-shadow:inset 0 -4px var(--mark)!important}
+.btn,.tbtn,.top-btn,.ms-btn,.msel-btn,.fsel,.fl select,button,select,input:not([type=checkbox],[type=radio]),textarea{border-radius:3px!important}
+.win-btns button,.rmk-dot{border-radius:50%!important}
+.btn,.ms-btn,.msel-btn,.fsel,.fl select,.filter-bar :is(select,input){border-color:var(--bd2)!important}
+.btn:hover,.tbtn:hover,.top-btn:hover{background-color:var(--soft)!important}
+.btn-primary:hover,.btn-blue:hover,.up-btn:hover,.gs-btn:hover,.sbtn:hover,.ai-send:hover{background:#6f3411!important}
+.ms-btn.part{border-color:var(--mark)!important;box-shadow:inset 0 0 0 1px var(--mark);color:var(--text)!important;font-weight:600!important}
+.ms-it:hover{background:var(--soft)!important}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(138,67,24,.25)!important}
+.card,.kpi,.bcard,.tbl-card,.chart-card,.cc,.md-box,.kpis .kpi{border-radius:4px!important}
+.kpi::before{background:var(--mark)!important}
+body.inbrand .rb-title:not(.haslogo){background:none!important;color:var(--text)!important;font-size:26px!important}
+.poslink{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .btn-primary,.btn-blue{background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important}
-.badge{background:#d5d7de}
+.badge{background:#ddd3c8}
 .badge.warn{background:#ffd38a}.badge.err{background:#ffc2c6}
-.bcard.all{background:#d3e4fa}.bcard.ebo{background:#d6e8cf}
-.ebo-c{background:#cfd1d8;color:#2c2c2e}
+.bcard.all{background:var(--sum)}.bcard.ebo{background:var(--soft)}
+.ebo-c{background:#ddd3c8;color:#2a1710}
 .ebo-c.ebo-LTL{background:#b4dfc0;color:#0b4a1c}.ebo-c.ebo-New{background:#b9d4fa;color:#003f8a}.ebo-c.ebo-Closed{background:#f8bfc0;color:#7d000b}.ebo-c.ebo-None{background:#ffd796;color:#5c2a00}
 .p-last,.ms-it .ms-nt{color:var(--dim)!important}
 .card-s,.note{font-size:12.5px}
 
-/* heading row: graphite, white text. The colour names are re-pointed inside it, so links, arrows and notes in a heading stay readable */
-table thead{--text:#fff;--t2:#fff;--t3:#e3e4e9;--muted:#fff;--dim:#dcdde3;--accent:#9ccbff;--blue:#9ccbff;--cyan:#8fdcf5;--purple:#dcb8f2;
-  --green:#9be3ae;--red:#ffb4b6;--amber:#ffd08a;--bd:#77787f;--bd2:#9a9ba3;--s1:#3a3a3c;--s2:#3a3a3c;--s3:#3a3a3c;--bg3:#3a3a3c}
+/* heading row: espresso with a cognac line under it, white text. The colour names are re-pointed inside it, so links, arrows and notes in a heading stay readable */
+table thead,.rep tr.tot,.data-tbl tr.tot,.grandtotal,.gtot,table thead tr.ttop{--text:#fff;--t2:#fff;--t3:#efe2d6;--muted:#fff;--dim:#efe2d6;--accent:#ffd0a3;--blue:#ffd0a3;--cyan:#b5e6fa;--purple:#e9ccf8;--pink:#ffc4d2;
+  --green:#b9f5c8;--red:#ffc9c4;--amber:#ffd9a0}
+table thead{--bd:#8d7566;--bd2:#a99282;--s1:#2a1710;--s2:#2a1710;--s3:#2a1710;--bg2:#2a1710;--bg3:#2a1710}
 table thead tr{background:var(--head)}
-table thead th,.data-tbl th,.data-tbl th.ob,.rep th{background-color:#3a3a3c!important;color:var(--muted);border-bottom-color:#77787f!important}
-table thead tr:first-child th:first-child{border-top-left-radius:9px}table thead tr:first-child th:last-child{border-top-right-radius:9px}
-table thead tr:first-child{background:transparent}
-.rep th{font-size:12px}
-.rep th .sub,.rep thead .card-s{font-size:11px;color:var(--dim)}
-.rep.two th.grp span.dl{border-bottom-color:#a9abb3}
-.rep.yoy th.band{background-color:#515157!important}
+table thead th,.data-tbl th,.data-tbl th.ob,.rep th{background-color:var(--head)!important;color:var(--muted);border-bottom-color:#8d7566!important;font-weight:600!important}
+table thead tr:last-child th,table thead th[rowspan]{border-bottom:3px solid #c98a4f!important}
+.rep th{font-size:12.5px;padding-top:10px;padding-bottom:10px}
+.rep th .sub,.rep thead .card-s{font-size:11.5px;color:var(--dim)}
+.rep.two th.grp span.dl{border-bottom-color:#c98a4f}
+.rep.yoy th.band{background-color:#472a1d!important}
 .rep.yoy th.hth:hover{color:#fff}
-table thead :is(input,select){color:#111113}
-.rep.dt thead tr.wkper th{background-color:#ffd38a!important;color:#111113}
-/* total line kept inside a heading (store and door lists) */
-table thead tr.ttop{--text:#111113;--muted:#3f3f44;--dim:#515156;--green:#0b5a22;--red:#a8000f;--accent:#0055b8;--blue:#0055b8}
-table thead tr.ttop th{background-color:var(--sum)!important;color:var(--text)}
-table thead tr.ttop th.up{color:var(--green)}table thead tr.ttop th.down{color:var(--red)}
+table thead :is(input,select){color:#2a1710}
+.rep.dt thead tr.wkper th{background-color:#f0c08f!important;color:#2a1710}
 
-/* body rows */
+/* body rows: white, with a line under each */
 .rep td,.data-tbl td{border-bottom-color:var(--line)}
-.rep tbody tr{background:#fff}
-.rep tbody tr:nth-child(even of :not(.lp,.ld,.l1,.l2,.l3,.l4,.l5,.tot,.ptot)){background:var(--row)}
+.rep tbody tr,.rep tbody tr:is(.l0,.l1,.l2,.l3,.l4,.l5,.lb,.lp,.ld,.ls){background:#fff}
 .rep tr.lb td,.rep td.pt,.rep td.br{background:inherit}
-.rep tbody tr:is(.lp,.ld,.l1,.l2,.l3,.l4,.l5) td:first-child{box-shadow:inset 4px 0 0 #2f7fdc}
-.rep tbody tr:is(.ld,.l2,.l3,.l4,.l5) td:first-child{box-shadow:inset 4px 0 0 #8db8ea}
+.rep tbody tr:is(.lp,.ld,.l1,.l2,.l3,.l4,.l5) td:first-child{box-shadow:inset 5px 0 0 var(--mark)}
+.rep tbody tr:is(.ld,.l2,.l3,.l4,.l5) td:first-child{box-shadow:inset 5px 0 0 #cf9a6e}
 .rep tr.ld td.tree,.rep tr.l2 td:first-child{color:var(--t2)}
-.rep tbody tr.ptot{background:#c6dbf5}
-.rep tbody tr.tot{background:var(--sum)}
-.rep tbody tr.tot td{border-top:2px solid var(--accent)}
+.rep tbody tr.ptot{background:var(--sum)}
 .rep td.ttl,.rep.yoy td.band{background-image:linear-gradient(var(--band),var(--band))}
-.rep tr.tot td.band,.rep tr.tot td.ttl{background-image:none!important}
 .rep td.ttl{background-color:transparent}.rep.yoy td.band{background-color:transparent}
 .rep td.z,.rep.sumx td.z{color:var(--dim)}
 .rep.two td.g0{border-left-color:var(--bd2)}
-.rep .sg{font-size:12px;font-weight:600}
+.rep .sg{font-size:12.5px;font-weight:600}
 .dt tr.bad td{background:#ffc9cc}
 table.rep tbody tr:not(.tot,.ptot):hover td{background-color:var(--hov)}
-.clubbar{background:#d3e4fa}
+.clubbar{background:var(--soft)}
 td[data-img]::after{opacity:.7}
+
+/* total: a solid cognac band, larger and bolder */
+.rep tbody tr.tot,table thead tr.ttop{background:var(--total)}
+.rep tbody tr.tot td,.data-tbl tbody tr.tot td:not(.gap),table thead tr.ttop th,.grandtotal td,.gtot td,.grandtotal td:first-child,.gtot td:first-child{background-color:var(--total)!important;background-image:none!important;color:var(--text)!important;font-weight:700!important;border-top:2px solid var(--head)!important}
+.rep tbody tr.tot td,.data-tbl tbody tr.tot td{font-size:14.5px;padding-top:9px;padding-bottom:9px}
+:is(.rep tbody tr.tot td,table thead tr.ttop th,.data-tbl tbody tr.tot td).up,:is(.rep tbody tr.tot,.data-tbl tbody tr.tot) .up{color:var(--green)!important}
+:is(.rep tbody tr.tot td,table thead tr.ttop th,.data-tbl tbody tr.tot td):is(.down,.neg,.od),:is(.rep tbody tr.tot,.data-tbl tbody tr.tot) :is(.down,.neg){color:var(--red)!important}
+.rep tbody tr.tot .poslink{color:#fff}
 
 /* growth: arrow as well as colour (class ga comes with a growth figure only) */
 .ga::before{font-size:.72em;margin-right:3px;vertical-align:.08em}
@@ -73,11 +114,25 @@ td[data-img]::after{opacity:.7}
 .ga.up::before{content:'\25B2'}.ga.down::before{content:'\25BC'}
 
 /* Factory, Buying, Inward Plan, OTB, Product list */
-.data-tbl tbody tr:nth-child(even of :not(.sub,.subrow,.tot)) td:not(.gap){background-color:var(--row)}
-.data-tbl tbody tr:is(.sub,.subrow) td:first-child{box-shadow:inset 4px 0 0 #2f7fdc}
-.data-tbl tbody tr.tot td:not(.gap){background-color:var(--sum);border-top:2px solid var(--accent)}
+.data-tbl tbody tr:is(.sub,.subrow) td:first-child{box-shadow:inset 5px 0 0 var(--mark)}
 .data-tbl tbody tr:not(.tot):hover td:not(.gap){background-color:var(--hov)}
 .data-tbl td.ob{background-image:linear-gradient(var(--band),var(--band))}
 .data-tbl th.gap{background-color:#fff!important}
-.subtotal td,.subtotal td:first-child{background:#c6dbf5;color:var(--text);border-top-color:var(--line)}
-.grandtotal td,.grandtotal td:first-child,.gtot td,.gtot td:first-child{background:var(--sum);color:var(--text);border-top:2px solid var(--accent)}
+.subtotal td,.subtotal td:first-child{background:var(--sum);color:var(--text);border-top-color:var(--line)}
+
+tr.tot{background:var(--total)!important}   /* phone cards: no white edge around the total */
+/* Buying Intelligence: total cells */
+td.gtc{background:var(--total)!important;color:#fff!important}
+td.gtc [style*="#0b5a22"]{color:#b9f5c8!important}td.gtc [style*="#a8000f"]{color:#ffc9c4!important}
+
+/* click a figure: its row and column light up (cell-mark.js). Dark edges keep it visible on a projector.
+   :not(#_) only makes these rules stronger than the row, total and hover colours above */
+tr.mk-r>td:not(#_),td.mk-c:not(#_),th.mk-c:not(#_){background-color:var(--hl)!important;background-image:none!important;color:#2a1710!important;
+  --text:#2a1710;--t2:#2a1710;--t3:#2a1710;--muted:#2a1710;--dim:#2a1710;--green:#07451a;--red:#8a000d;--amber:#5b2a0c;--accent:#5b2a0c;--blue:#5b2a0c}
+tr.mk-r>td:not(#_){border-top:2px solid var(--hl-d)!important;border-bottom:2px solid var(--hl-d)!important}
+.mk-c:not(#_){box-shadow:inset 2px 0 var(--hl-d),inset -2px 0 var(--hl-d)!important}
+:is(tr.mk-r>td,.mk-c):is(.up):not(#_),:is(tr.mk-r>td,.mk-c):not(#_) .up,:is(tr.mk-r>td,.mk-c):not(#_) [style*="#0b5a22"]{color:#07451a!important}
+:is(tr.mk-r>td,.mk-c):is(.down,.neg,.od):not(#_),:is(tr.mk-r>td,.mk-c):not(#_) :is(.down,.neg,[style*="#a8000f"]){color:#8a000d!important}
+:is(tr.mk-r>td,td.mk-c):not(#_) .poslink{color:#5b2a0c!important}
+td.mk-x:not(#_):not(#_){background-color:var(--hl-d)!important;font-weight:700!important}
+td.mk-x:not(#_):not(#_),td.mk-x:not(#_):not(#_) *{color:#fff!important}

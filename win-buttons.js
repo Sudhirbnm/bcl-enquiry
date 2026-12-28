@@ -11,7 +11,7 @@
 .win-btns .wb-x{background:#ff5f57}.win-btns .wb-f{background:#28c840}
 .win-btns svg{width:8px;height:8px;opacity:0;pointer-events:none}
 .win-btns:hover svg,.win-btns button:focus-visible svg{opacity:.75}
-.win-btns button:focus-visible{outline:2px solid #0071e3;outline-offset:2px}
+.win-btns button:focus-visible{outline:2px solid #8a4318;outline-offset:2px}
 .win-btns .s-in{display:none}.win-full .win-btns .s-in{display:block}.win-full .win-btns .s-out{display:none}
 @media(hover:none){.win-btns{gap:14px}.win-btns button{width:18px;height:18px}.win-btns svg{width:10px;height:10px;opacity:.75}}
 [data-winbar]{user-select:none}[data-winbar] :is(input,.card-s){user-select:text}

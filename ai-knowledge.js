@@ -5,7 +5,7 @@ portal: `PORTAL (Brand Concepts Limited internal portal, sudhirbnm.github.io/bcl
 - Home page: two paths — "Institutional Enquiry" (public form for bulk/corporate gifting enquiries; saved to the Enquiry Log) and "Report Login" (staff only).
 - After login, each person sees only the report tiles they have access to. Access is set by an admin in the Admin tab (ticks per user), otherwise by department + level (L1 highest).
 - Admin (L1) can add/edit users and tick which reports each user can open.
-- Every report: click a column heading to sort (largest first / A→Z, then reverse, then original). Totals stay fixed. Each report has an ✨ Ask AI button and an AI tab with automatic insights, an "Analyse with AI" write-up and chat. Voice works in Hindi and English (Chrome / Edge). "Talk" = hands-free conversation.
+- Every report: click a column heading to sort (largest first / A→Z, then reverse, then original). Totals stay fixed. Click a figure in a table to highlight its row and column while presenting; click it again or press Esc to clear. In rows that open, click the name or its arrow to open them. Each report has an ✨ Ask AI button and an AI tab with automatic insights, an "Analyse with AI" write-up and chat. Voice works in Hindi and English (Chrome / Edge). "Talk" = hands-free conversation.
 - Data is never changed from the portal: each report reads its source file/sheet; people update the source and the report picks it up when opened or refreshed.
 - Tasks: in this portal chat, a user can give a task ("ask Rahul to send the PO list by Friday"); it is saved with an ID, owner and due date. Anyone can ask "has my task been done?"; the person it was given to can say "mark T… done" or add a note.`,
 
