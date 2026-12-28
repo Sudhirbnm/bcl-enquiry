@@ -6,8 +6,8 @@
   const css=document.createElement('style');
   css.textContent=
     'th.ts-on{cursor:pointer;user-select:none;-webkit-user-select:none}'+
-    'th.ts-on:hover{color:var(--text,#1d1d1f)}'+
-    '.ts-ar{display:inline-block;width:.9em;margin-left:3px;font-size:.85em;opacity:0;color:var(--blue,#0071e3)}'+
+    'th.ts-on:hover{color:var(--text,#2a1710)}'+
+    '.ts-ar{display:inline-block;width:.9em;margin-left:3px;font-size:.85em;opacity:0;color:var(--blue,#8a4318)}'+
     'th.ts-on:hover .ts-ar{opacity:.45}'+
     'th.ts-act .ts-ar{opacity:1!important}';
   document.head.appendChild(css);

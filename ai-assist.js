@@ -15,38 +15,38 @@
   /* ───────── styles (macOS look) ───────── */
   const css = `
 .bai-fab{position:fixed;right:20px;bottom:20px;z-index:900;height:46px;padding:0 18px 0 14px;border-radius:23px;border:none;cursor:pointer;
-  background:#1d1d1f;color:#fff;font:600 14px -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;display:flex;align-items:center;gap:8px;
+  background:#2a1710;color:#fff;font:600 14px 'Figtree','Segoe UI',sans-serif;display:flex;align-items:center;gap:8px;
   box-shadow:0 6px 20px rgba(0,0,0,.22),0 1px 3px rgba(0,0,0,.2)}
 .bai-fab:hover{background:#000}
 .bai-fab .st{font-size:17px}
 .bai-ov{position:fixed;inset:0;background:rgba(0,0,0,.12);z-index:950;display:none}
-.bai-drawer{position:fixed;top:0;right:0;bottom:0;width:440px;max-width:100vw;z-index:960;background:#f5f5f7;display:none;flex-direction:column;
+.bai-drawer{position:fixed;top:0;right:0;bottom:0;width:440px;max-width:100vw;z-index:960;background:#e9e4de;display:none;flex-direction:column;
   box-shadow:-10px 0 40px rgba(0,0,0,.14);border-left:1px solid rgba(0,0,0,.08)}
 .bai-open .bai-ov{display:block}.bai-open .bai-drawer{display:flex}
 .bai-inline .bai-win{display:none}.bai-win .win-btns{margin-right:2px;vertical-align:middle}
 .bai-drawer.win-full :is(.bai-body,.bai-ft){padding-left:max(16px,calc(50% - 550px));padding-right:max(16px,calc(50% - 550px))}
 @media(max-width:760px){.bai-win{display:none}}
-.bai{display:flex;flex-direction:column;height:100%;min-height:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter','Segoe UI',Roboto,sans-serif;color:#1d1d1f;font-size:14px;letter-spacing:-.005em}
+.bai{display:flex;flex-direction:column;height:100%;min-height:0;font-family:'Figtree','Segoe UI',Roboto,sans-serif;color:#2a1710;font-size:14px;letter-spacing:-.005em}
 .bai-hd{display:flex;align-items:center;gap:10px;padding:14px 16px;background:rgba(255,255,255,.85);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
-.bai-hd .t{flex:1;min-width:0}.bai-hd .t b{display:block;font-size:15px;font-weight:600}.bai-hd .t span{font-size:12px;color:#6e6e73}
-.bai-ib{width:30px;height:30px;border-radius:50%;border:none;background:#e8e8ed;color:#1d1d1f;cursor:pointer;font-size:14px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
-.bai-ib:hover{background:#dcdce1}.bai-ib.on{background:#0071e3;color:#fff}
+.bai-hd .t{flex:1;min-width:0}.bai-hd .t b{display:block;font-size:15px;font-weight:600}.bai-hd .t span{font-size:12px;color:#54392c}
+.bai-ib{width:30px;height:30px;border-radius:50%;border:none;background:#ddd3c8;color:#2a1710;cursor:pointer;font-size:14px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.bai-ib:hover{background:#cfc1b3}.bai-ib.on{background:#8a4318;color:#fff}
 .bai-body{flex:1;overflow-y:auto;padding:14px 16px 6px;min-height:0}
 .bai-card{background:#fff;border-radius:14px;padding:14px 15px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 3px 12px rgba(0,0,0,.05)}
-.bai-card h4{font-size:13px;font-weight:600;color:#6e6e73;margin:0 0 8px}
+.bai-card h4{font-size:13px;font-weight:600;color:#54392c;margin:0 0 8px}
 .bai-ins{list-style:none;margin:0;padding:0}
 .bai-ins li{display:flex;gap:9px;padding:6px 0;border-top:1px solid #f0f0f3;line-height:1.4;font-size:13.5px}
 .bai-ins li:first-child{border-top:none}
-.bai-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:0 0 auto;background:#86868b}
-.bai-dot.warn{background:#ff3b30}.bai-dot.watch{background:#ff9500}.bai-dot.good{background:#34c759}.bai-dot.info{background:#0071e3}
-.bai-btn{background:#0071e3;color:#fff;border:none;border-radius:8px;padding:8px 14px;font:500 13px -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;cursor:pointer}
-.bai-btn:hover{background:#0077ed}.bai-btn:disabled{opacity:.5;cursor:default}
-.bai-btn.sec{background:#fff;color:#1d1d1f;border:1px solid #c7c7cc}
+.bai-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:0 0 auto;background:#6a5145}
+.bai-dot.warn{background:#ff3b30}.bai-dot.watch{background:#ff9500}.bai-dot.good{background:#34c759}.bai-dot.info{background:#8a4318}
+.bai-btn{background:#8a4318;color:#fff;border:none;border-radius:8px;padding:8px 14px;font:500 13px 'Figtree','Segoe UI',sans-serif;cursor:pointer}
+.bai-btn:hover{background:#6f3411}.bai-btn:disabled{opacity:.5;cursor:default}
+.bai-btn.sec{background:#fff;color:#2a1710;border:1px solid #96806f}
 .bai-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .bai-msg{margin:0 0 12px;display:flex}
 .bai-msg.u{justify-content:flex-end}
 .bai-msg .b{max-width:88%;padding:9px 13px;border-radius:16px;line-height:1.5;word-wrap:break-word;overflow-wrap:anywhere}
-.bai-msg.u .b{background:#0071e3;color:#fff;border-bottom-right-radius:5px}
+.bai-msg.u .b{background:#8a4318;color:#fff;border-bottom-right-radius:5px}
 .bai-msg.a .b{background:#fff;border-bottom-left-radius:5px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
 .bai-msg.e .b{background:#fff2f2;color:#d70015}
 .bai-msg .b p{margin:0 0 7px}.bai-msg .b p:last-child{margin:0}
@@ -59,29 +59,29 @@
 .bai-typing i:nth-child(2){animation-delay:.15s}.bai-typing i:nth-child(3){animation-delay:.3s}
 @keyframes baiB{0%,80%,100%{opacity:.3}40%{opacity:1}}
 .bai-sug{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
-.bai-sug button{background:#fff;border:1px solid #d2d2d7;border-radius:16px;padding:5px 11px;font:13px -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;color:#1d1d1f;cursor:pointer}
-.bai-sug button:hover{border-color:#0071e3;color:#0071e3}
+.bai-sug button{background:#fff;border:1px solid #96806f;border-radius:16px;padding:5px 11px;font:13px 'Figtree','Segoe UI',sans-serif;color:#2a1710;cursor:pointer}
+.bai-sug button:hover{border-color:#8a4318;color:#8a4318}
 .bai-ft{padding:10px 12px 12px;background:rgba(255,255,255,.85);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid rgba(0,0,0,.08)}
 .bai-row{display:flex;gap:8px;align-items:flex-end}
-.bai-in{flex:1;resize:none;border:1px solid #c7c7cc;border-radius:18px;padding:9px 14px;font:14px -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;max-height:120px;min-height:38px;outline:none;background:#fff;color:#1d1d1f}
-.bai-in:focus{border-color:#0071e3;box-shadow:0 0 0 4px rgba(0,113,227,.15)}
-.bai-send{width:38px;height:38px;border-radius:50%;border:none;background:#0071e3;color:#fff;font-size:17px;cursor:pointer;flex:0 0 auto}
-.bai-send:disabled{background:#c7c7cc}
-.bai-mic{width:38px;height:38px;border-radius:50%;border:1px solid #c7c7cc;background:#fff;cursor:pointer;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#1d1d1f}
+.bai-in{flex:1;resize:none;border:1px solid #96806f;border-radius:18px;padding:9px 14px;font:14px 'Figtree','Segoe UI',sans-serif;max-height:120px;min-height:38px;outline:none;background:#fff;color:#2a1710}
+.bai-in:focus{border-color:#8a4318;box-shadow:0 0 0 4px rgba(138,67,24,.15)}
+.bai-send{width:38px;height:38px;border-radius:50%;border:none;background:#8a4318;color:#fff;font-size:17px;cursor:pointer;flex:0 0 auto}
+.bai-send:disabled{background:#96806f}
+.bai-mic{width:38px;height:38px;border-radius:50%;border:1px solid #96806f;background:#fff;cursor:pointer;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#2a1710}
 .bai-mic.rec{background:#ff3b30;border-color:#ff3b30;color:#fff;animation:baiP 1.2s infinite}
 @keyframes baiP{0%{box-shadow:0 0 0 0 rgba(255,59,48,.45)}70%{box-shadow:0 0 0 10px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}
-.bai-opts{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#6e6e73}
-.bai-seg{display:inline-flex;background:#e8e8ed;border-radius:7px;padding:2px}
-.bai-seg button{border:none;background:none;border-radius:5px;padding:3px 9px;font:500 12px -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;color:#1d1d1f;cursor:pointer}
+.bai-opts{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#54392c}
+.bai-seg{display:inline-flex;background:#ddd3c8;border-radius:7px;padding:2px}
+.bai-seg button{border:none;background:none;border-radius:5px;padding:3px 9px;font:500 12px 'Figtree','Segoe UI',sans-serif;color:#2a1710;cursor:pointer}
 .bai-seg button.on{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.12)}
-.bai-talk{margin-left:auto;border:1px solid #c7c7cc;background:#fff;border-radius:14px;padding:4px 11px;font:500 12px -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;color:#1d1d1f;cursor:pointer}
+.bai-talk{margin-left:auto;border:1px solid #96806f;background:#fff;border-radius:14px;padding:4px 11px;font:500 12px 'Figtree','Segoe UI',sans-serif;color:#2a1710;cursor:pointer}
 .bai-talk.on{background:#34c759;border-color:#34c759;color:#fff}
-.bai-msg .bai-src{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #f0f0f3;font-size:12px;color:#6e6e73}
-.bai-src button{background:#fff;color:#1d1d1f;border:1px solid #c7c7cc;border-radius:7px;padding:4px 10px;font:500 12px -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;cursor:pointer}
+.bai-msg .bai-src{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #f0f0f3;font-size:12px;color:#54392c}
+.bai-src button{background:#fff;color:#2a1710;border:1px solid #96806f;border-radius:7px;padding:4px 10px;font:500 12px 'Figtree','Segoe UI',sans-serif;cursor:pointer}
 .bai-src button:disabled{opacity:.5}
-.bai-doing{display:block;font-size:12px;color:#6e6e73}
-.bai-note{font-size:12px;color:#86868b;text-align:center;padding:4px 0 10px}
-.bai-inline{height:calc(100vh - 210px);min-height:520px;max-width:980px;margin:0 auto;border-radius:16px;overflow:hidden;background:#f5f5f7;box-shadow:0 1px 2px rgba(0,0,0,.04),0 3px 12px rgba(0,0,0,.05);border:1px solid rgba(0,0,0,.06)}
+.bai-doing{display:block;font-size:12px;color:#54392c}
+.bai-note{font-size:12px;color:#6a5145;text-align:center;padding:4px 0 10px}
+.bai-inline{height:calc(100vh - 210px);min-height:520px;max-width:980px;margin:0 auto;border-radius:16px;overflow:hidden;background:#e9e4de;box-shadow:0 1px 2px rgba(0,0,0,.04),0 3px 12px rgba(0,0,0,.05);border:1px solid rgba(0,0,0,.06)}
 @media(max-width:760px){
   .bai-drawer{width:100vw;border-left:none}
   .bai-fab{right:14px;bottom:calc(14px + env(safe-area-inset-bottom));height:44px;padding:0 14px}
@@ -271,9 +271,9 @@
     const w = $('.bai-insw', node); if (!w) return;
     try {
       let list = CFG.insights ? await CFG.insights() : (visibleTables().length ? domInsights() : (SNAP ? SNAP.ins : []));
-      if (!list || !list.length) { w.innerHTML = '<div style="color:#86868b;font-size:13px">' + (CFG.portal ? 'No open tasks.' : 'Nothing stands out right now.') + '</div>'; return; }
+      if (!list || !list.length) { w.innerHTML = '<div style="color:#6a5145;font-size:13px">' + (CFG.portal ? 'No open tasks.' : 'Nothing stands out right now.') + '</div>'; return; }
       w.innerHTML = '<ul class="bai-ins">' + list.slice(0, 8).map(x => '<li><span class="bai-dot ' + (x.t || 'info') + '"></span><span>' + (x.html || esc(x.text)) + '</span></li>').join('') + '</ul>';
-    } catch (e) { w.innerHTML = '<div style="color:#86868b;font-size:13px">' + esc(e.message) + '</div>'; }
+    } catch (e) { w.innerHTML = '<div style="color:#6a5145;font-size:13px">' + esc(e.message) + '</div>'; }
   }
   const msgHtml = (k, text) => '<div class="bai-msg ' + k + '"><div class="b">' + (k === 'u' ? esc(text) : md(text)) + '</div></div>';
   function addMsg(k, text) {
