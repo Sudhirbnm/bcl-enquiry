@@ -83,7 +83,9 @@ const REM = (function () {
   const gr = o => o && o.l > 0 ? o.n / o.l - 1 : null;
   // compulsory: LY had a sale, the bigger of the two weeks is not very small, and the change is pct % or more either way
   const due = (o, w) => { const g = gr(o), r = D.rules; return g != null && w <= lastWeek() && Math.max(o.n, o.l) * 1e5 >= r.min && Math.abs(g) * 100 >= r.pct - 1e-6; };
-  const remarkOf = (l, w, fy) => IDX.get([fy || FY, w, l.party, l.loc, l.brand, l.dept, l.cat].join('\t'));
+  // an old email remark can be one for belts and wallets together: it shows on both lines until one of them gets its own
+  const BOTH = 'Belts + Wallets';
+  const remarkOf = (l, w, fy) => { const k = [fy || FY, w, l.party, l.loc, l.brand, l.dept].join('\t') + '\t'; return IDX.get(k + l.cat) || (l.cat === 'Belts' || l.cat === 'Wallets' ? IDX.get(k + BOTH) : undefined); };
   function lines(ws) {
     const S = new Map();
     ws.forEach(w => week(w).M.forEach((o, k) => { let l = S.get(k); if (!l) { l = lineOf(k); l.m = master(l); l.w = {}; S.set(k, l); } l.w[w] = o; }));
@@ -177,8 +179,10 @@ const REM = (function () {
     const c = {}; Object.keys(o.col).forEach(k => { const x = o.col[k]; if (x.stk || x.s) c[k] = [x.stk, x.s]; });
     return { salesUpTo: ENGINE.fmtD(F.end), stock: o.stk, sale8wk: o.s, sale8wkLY: o.l, mbq: m.mbq || '', grade: m.grade || '', newStyles: o.fresh.size, colours_stock_sale8wk: c };
   }
-  const markHtml = m => m && MARK[m] ? `<span class="rm-m ${MARK[m][2]}">${MARK[m][0]} ${MARK[m][1]}</span>` : '<span class="rm-m rm-q">Not checked yet</span>';
-  const checkHtml = r => markHtml(r.mark) + (r.check && r.check.length ? `<ul class="rm-c">${r.check.map(c => `<li><b class="${{ match: 'up', no: 'down' }[c.m] || ''}">${(MARK[c.m] || MARK.cant)[0]}</b> “${esc(c.q)}”: ${esc(c.t)}</li>`).join('')}</ul>` : '');
+  // remarks loaded from the old weekly emails have no check: the stock of those days is not kept
+  const old = r => /^Email/.test(r.source || '');
+  const markHtml = r => old(r) ? '<span class="rm-m rm-q">From email</span>' : MARK[r.mark] ? `<span class="rm-m ${MARK[r.mark][2]}">${MARK[r.mark][0]} ${MARK[r.mark][1]}</span>` : '<span class="rm-m rm-q">Not checked yet</span>';
+  const checkHtml = r => markHtml(r) + (r.check && r.check.length ? `<ul class="rm-c">${r.check.map(c => `<li><b class="${{ match: 'up', no: 'down' }[c.m] || ''}">${(MARK[c.m] || MARK.cant)[0]}</b> “${esc(c.q)}”: ${esc(c.t)}</li>`).join('')}</ul>` : '');
   const by = r => `<div class="card-s">${esc(r.by)}, ${esc(fd(r.at.slice(0, 10)))}</div>`;
 
   /* ───────── the Remarks tab ───────── */
@@ -315,7 +319,7 @@ const REM = (function () {
     run(FY, k, 'n'); if (kl) run(ly, kl, 'l');
     const L = { party, loc, brand: BRAND, dept: '' }, rem = (fy, w) => D.remarks.filter(r => r.fy === fy && +r.week === w && r.party === party && r.loc === loc && (!BRAND || r.brand === BRAND));
     const ev = p => evIn(L, p).map(e => `<div class="rm-ev">📌 ${esc(e.type)}${e.note ? ': ' + esc(e.note) : ''} (${esc(dates(e))}${!BRAND && e.brand ? ', ' + esc(e.brand) : ''})</div>`).join('');
-    const rh = r => `<div style="margin-top:4px"><b>${esc(BRAND ? '' : r.brand + ' · ')}${esc(lName(r))}</b> ${markHtml(r.mark)}<div class="rm-t">${esc(r.text)}</div>${r.check && r.check.length ? checkHtml(r).replace(/^<span.*?<\/span>/, '') : ''}${by(r)}</div>`;
+    const rh = r => `<div style="margin-top:4px"><b>${esc(BRAND ? '' : r.brand + ' · ')}${esc(lName(r))}</b> ${markHtml(r)}<div class="rm-t">${esc(r.text)}</div>${r.check && r.check.length ? checkHtml(r).replace(/^<span.*?<\/span>/, '') : ''}${by(r)}</div>`;
     let h = `<div class="md-h" data-winbar><div><div class="card-t">${WIN.bar('closeStores()')}${esc(loc)} · ${esc(party)}${BRAND ? ' · ' + esc(BRAND) : ''}</div><div class="card-s">Every week of FY ${esc(FY)}, newest first</div></div>
       <div class="rm-seg">${STORELIST && document.getElementById('md').classList.contains('on') ? '<button class="btn btn-sm" onclick="lsRedraw()">‹ Back to the list</button>' : ''}<button class="btn btn-sm" onclick="REM.eventFor()">+ Add event</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
       <div class="tw md-b" data-nosort><table class="rep dt"><thead><tr><th class="lbl">Week</th><th class="n">NSV ₹</th><th class="n">LY NSV ₹</th><th class="n">GOLY</th><th class="lbl">This year</th><th class="lbl">Same week last year</th></tr></thead><tbody>`;
@@ -360,7 +364,7 @@ const REM = (function () {
       const evs = f => { const p = full(f, w); return p ? [...new Set(S.flatMap(([a, b]) => evIn({ party: a, loc: b, brand: BRAND, dept: dp && dp.size === 1 ? [...dp][0] : '' }, p)))].filter(e => (!e.brand || okB(e.brand)) && (!e.dept || !dp || dp.has(e.dept))) : []; };
       const ev = (f, t) => evs(f).map(e => `<div class="rm-ev">📌 ${t}${esc(e.type)}${e.note ? ': ' + esc(e.note) : ''}</div>`).join('');
       return `<div class="rm-tw"><b>Week ${w}</b> <span class="card-s">${wkLbl(k, k.start(w), k.end(w))}</span>` + (R.length ? R.map(x => { const g = +x.ly > 0 ? x.nsv / x.ly - 1 : null;
-        return `<div class="rm-tr"><b>${esc((BRAND ? '' : x.brand + ' · ') + (many ? x.party + ' · ' : '') + lName(x))}</b>${g == null ? '' : ` <span class="${gCls(g)}">${fG(g)}</span>`} ${markHtml(x.mark)}<div class="rm-t">${esc(x.text)}</div><div class="card-s">${esc(x.by)}, ${esc(fd(x.at.slice(0, 10)))}</div></div>`; }).join('') : '<div class="card-s">No remark</div>') + ev(fy, '') + ev(prevFY(fy), '<b>Last year:</b> ') + '</div>';
+        return `<div class="rm-tr"><b>${esc((BRAND ? '' : x.brand + ' · ') + (many ? x.party + ' · ' : '') + lName(x))}</b>${g == null ? '' : ` <span class="${gCls(g)}">${fG(g)}</span>`} ${markHtml(x)}<div class="rm-t">${esc(x.text)}</div><div class="card-s">${esc(x.by)}, ${esc(fd(x.at.slice(0, 10)))}</div></div>`; }).join('') : '<div class="card-s">No remark</div>') + ev(fy, '') + ev(prevFY(fy), '<b>Last year:</b> ') + '</div>';
     }).join('');
   }
   let TIP = null, TIPAT = null, TIPT = 0;
@@ -374,14 +378,14 @@ const REM = (function () {
     TIP.style.left = Math.max(8, Math.min(q.left + 24, innerWidth - w - 8)) + 'px'; TIP.style.top = Math.max(8, up ? q.top - t - 4 : Math.min(q.bottom + 4, innerHeight - t - 8)) + 'px';
   }
   const tipCell = e => { const td = e.target.closest && e.target.closest('td'); return td && td.querySelector('.rm-h') ? td : null; };
-  document.addEventListener('mouseover', e => { const td = tipCell(e); if (td === TIPAT) return; tipHide(); if (td) { TIPAT = td; TIPT = setTimeout(() => tipShow(td), 150); } });
+  document.addEventListener('mousemove', e => { const td = tipCell(e); if (td === TIPAT) return; tipHide(); if (td) { TIPAT = td; TIPT = setTimeout(() => tipShow(td), 150); } });
   document.addEventListener('mouseleave', tipHide); document.addEventListener('click', tipHide, true); addEventListener('scroll', tipHide, true);
 
   function excel() {
     const { ws, ls } = weekRows(), k = K(), out = [];
     ls.forEach(l => ws.forEach(w => { const o = l.w[w], r = remarkOf(l, w); if (!o && !r) return; const g = gr(o);
       out.push({ Week: w, Dates: wkLbl(k, k.start(w), k.end(w)), Party: l.party, Location: l.loc, Brand: l.brand, Dept: l.dept, Category: l.cat, 'Sales person': whoOf(l), Role: l.m.role || '', Grade: l.m.grade || '', 'NSV (₹)': o ? Math.round(o.n * 1e5) : '', 'LY NSV (₹)': o ? Math.round(o.l * 1e5) : '', 'GOLY %': g == null ? '' : +(g * 100).toFixed(1),
-        Compulsory: due(o, w) ? 'Yes' : '', Remark: r ? r.text : '', Check: r ? (MARK[r.mark] || ['', 'Not checked yet'])[1] : '', 'Check figures': r && r.check ? r.check.map(c => c.q + ': ' + c.t).join('\n') : '', 'Filled by': r ? r.by : '',
+        Compulsory: due(o, w) ? 'Yes' : '', Remark: r ? r.text : '', Check: r ? old(r) ? 'From email' : (MARK[r.mark] || ['', 'Not checked yet'])[1] : '', 'Check figures': r && r.check ? r.check.map(c => c.q + ': ' + c.t).join('\n') : '', 'Filled by': r ? r.by : '',
         'Events this year': evIn(l, full(FY, w)).map(e => e.type + ' ' + dates(e) + ' ' + e.note).join('\n'), 'Events last year': evIn(l, full(lyFY(), w)).map(e => e.type + ' ' + dates(e) + ' ' + e.note).join('\n') }); }));
     if (!out.length) return toast('Nothing to download for these filters');
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(out), 'Remarks');
