@@ -2762,7 +2762,7 @@ function eboStoreHtml(c){
   const D1=eboSubDims(false),C1=eboSubCols('s'),R1=eboSubPick('fEs1Rows',D1),K1=eboSubColPick('fEs1Cols',C1);
   const rowsOf=(items,dims,d,kp,tot)=>{if(d>=dims.length)return'';const G=new Map();items.forEach(z=>{const v=String(dims[d][1](z)??'(blank)');if(!G.has(v))G.set(v,[]);G.get(v).push(z);});
     return[...G.entries()].map(([v,a])=>[v,a,eboAgg(a)]).sort((x,y)=>y[2].nsv-x[2].nsv||x[0].localeCompare(y[0])).map(([v,a,f])=>{const k=kp+'\t'+v,op=TGL.has(k),more=d+1<dims.length;
-      return`<tr class="l${d+2}"${more?` style="cursor:pointer" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="tree" style="padding-left:${18+(d+1)*16}px">${more?`<span class="xp">${op?'▾':'▸'}</span>`:''}${esc(v)}</td>${tot(f)}</tr>`+(op?rowsOf(a,dims,d+1,k,tot):'');}).join('');};
+      return`<tr class="l${d+2}"${more?` style="cursor:pointer" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"`:''}><td class="tree" style="padding-left:${18+(d+1)*16}px">${more?`<span class="xp">${op?'▾':'▸'}</span>`:''}${esc(v)}${dims[d][0]==='Store'?REM.mark(EBO_PARTY,v):''}</td>${tot(f)}</tr>`+(op?rowsOf(a,dims,d+1,k,tot):'');}).join('');};
   const xp=(k,on)=>on?`<span class="xp" style="cursor:pointer" data-k="${esc(k)}" onclick="event.stopPropagation();toggleRow(this.dataset.k)" title="Open the ${esc(R1.map(d=>d[0]).join(' › '))} under it">${TGL.has(k)?'▾':'▸'}</span>`:'';
   const c1=f=>eboSubCells(C1,K1,f,allT,hasS);
   const srow=(cls,lbl,a,f,click,k)=>`<tr class="${cls}"${click?` style="cursor:pointer" onclick="eboPick('${click}')" title="Show these stores above"`:''}><td class="tree">${k?xp(k,R1.length):''}${lbl}</td>${c1({...f,n:a})}</tr>`;
@@ -3078,7 +3078,7 @@ function yoyHtml(c,path){
     const line=(lbl,get,cls)=>`<tr class="${cls}"><td class="lbl">${lbl}</td>${keys.map((k,gi)=>ys.map((fy,i)=>cell(k,gi,i,get(fy),i?(get(ys[i-1])||null):undefined)).join('')).join('')}</tr>`;
     const walk=(k,d)=>{const name=names.get(k),ch=[...(kids.get(k)||[])].filter(live),open=YOY_OPEN.has(k),cl=d===0&&clubs[name];
       const tg=ch.length?`<a href="#" class="tg" onclick="yoyTog(${esc(JSON.stringify(k))});return false">${open?'▾':'▸'}</a>`:(dims.length>1?'<span class="tg"></span>':'');
-      const pl=dims[d]==='party'&&!cl?partyLast(name):'',lb=d>0?`${tg}${esc(name)}${pl}`:cl?`${tg}<span title="${esc(cl.join(', '))}">${esc(name)}</span> <a href="#" class="unclub" onclick="yoyUnclub(${esc(JSON.stringify(name))});return false" title="Show these rows separately again">✕ unclub</a><span class="sub">${esc(cl.join(', '))}</span>`
+      const pl=dims[d]==='party'&&!cl?partyLast(name):dims[d]==='loc'&&!cl?REM.mark(null,name):'',lb=d>0?`${tg}${esc(name)}${pl}`:cl?`${tg}<span title="${esc(cl.join(', '))}">${esc(name)}</span> <a href="#" class="unclub" onclick="yoyUnclub(${esc(JSON.stringify(name))});return false" title="Show these rows separately again">✕ unclub</a><span class="sub">${esc(cl.join(', '))}</span>`
         :`${tg}<label class="pick"><input type="checkbox" ${YOY_PICK.has(name)?'checked':''} onchange="yoyPick(${esc(JSON.stringify(name))},this.checked)"> ${esc(name)}${pl}</label>`;
       h+=line(`<span style="padding-left:${d*18}px;display:inline-block">${lb}</span>`,fy=>by[fy].get(k),(d?'l'+d+' ':'')+(cl?'clubbed':''));
       if(open)ch.sort(cmp).forEach(c=>walk(c,d+1));};

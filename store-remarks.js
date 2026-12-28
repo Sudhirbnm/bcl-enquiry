@@ -33,6 +33,8 @@ const REM = (function () {
 .rm-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end}
 .rm-form label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:var(--muted)}.rm-form .wide{grid-column:1/-1}
 .rm-note{border:0;background:none;cursor:pointer;font-size:13px;padding:0 3px;margin-left:4px;line-height:1;vertical-align:baseline}
+#rmTip{position:fixed;z-index:400;display:none;pointer-events:none;width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;background:#fff;color:var(--text);border:1px solid var(--bd2);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:10px 12px;font-size:12.5px;line-height:1.4;text-align:left}
+.rm-th{font-weight:600;margin-bottom:2px}.rm-tw{border-top:1px solid var(--bd2);padding-top:6px;margin-top:6px}.rm-tr{margin-top:4px}
 .rm-err{color:var(--red);font-size:12px}
 #remTbl td,#remFill td{vertical-align:top}#remTbl .rm-s{white-space:normal;min-width:170px;max-width:260px;text-align:left}
 @media(max-width:760px){#remFill,#remFill tbody,#remFill tr,#remFill td{display:block;width:auto!important;max-width:none!important;position:static!important;text-align:left!important}#remFill thead{display:none}
@@ -53,7 +55,7 @@ const REM = (function () {
     loading = call({ action: 'notes' }).then(j => { D = { events: j.events, remarks: j.remarks, rules: j.rules }; index(); })
       .catch(e => { err = e.message || 'The remarks could not be loaded'; })
       .then(() => {
-        loading = null; if (PAGE !== 'card' || HOME) return;
+        loading = null; if (TIPAT) tipShow(TIPAT); if (PAGE !== 'card' || HOME) return;
         const open = document.getElementById('md').classList.contains('on');
         if (open && STORELIST) lsRedraw(); else if (!open) render();
       });
@@ -321,14 +323,59 @@ const REM = (function () {
       h += `<tr style="vertical-align:top"><td class="lbl"><b>Week ${w}</b><div class="card-s">${wkLbl(k, k.start(w), k.end(w))}</div></td><td class="n">${n0(o.n * 1e5)}</td><td class="n">${n0(o.l * 1e5)}</td><td class="n ${gCls(g)}">${g == null ? '–' : fG(g)}</td><td class="rm-w" style="max-width:460px">${ev(full(FY, w))}${rem(FY, w).map(rh).join('')}</td><td class="rm-w" style="max-width:380px">${ev(full(ly, w))}${rem(ly, w).map(rh).join('')}</td></tr>`; }
     HIST = { party, loc }; const b = document.getElementById('mdBox'); b.innerHTML = h + '</tbody></table></div>'; b.classList.add('wide'); document.getElementById('md').classList.add('on');
   }
-  // the small mark beside a store that has an event or a remark; party is null where the row shows the location alone
-  function mark(party, loc) {
-    if (!ON()) return ''; if (!D) { load(); return ''; }
-    if (party == null) { const i = loc.lastIndexOf(' · '); if (i > 0 && STORES.has(loc.slice(i + 3) + '\t' + loc.slice(0, i))) { party = loc.slice(i + 3); loc = loc.slice(0, i); } else { const s = [...STORES].filter(x => x.slice(x.indexOf('\t') + 1) === loc); if (s.length !== 1) return ''; party = s[0].split('\t')[0]; } }
-    if (!STORES.has(party + '\t' + loc)) return '';
-    const ok = x => x.party === party && x.loc === loc && (!BRAND || !x.brand || x.brand === BRAND); if (!D.remarks.some(ok) && !D.events.some(ok)) return '';
-    return `<button type="button" class="rm-note" title="Events and remarks of this store" data-p="${esc(party)}" data-l="${esc(loc)}" onclick="event.stopPropagation();REM.open(this.dataset.p,this.dataset.l)">📝</button>`;
+  // Beside every store name in the reports: the 📝 of a store that has an event or a remark, and the hover box with its last 3 weeks.
+  // party is null where the row shows the location alone, or as "LOCATION · PARTY"
+  let LOCS = null;
+  function partiesOf(party, loc) {
+    if (party != null) return [[party, loc]];
+    if (!LOCS || LOCS.a !== SUM[FY] || LOCS.b !== SUM[lyFY()]) { const m = new Map(); [SUM[FY], SUM[lyFY()] || []].forEach(a => a.forEach(r => { const l = r[5] || ''; let x = m.get(l); if (!x) m.set(l, x = new Set()); x.add(r[0]); })); LOCS = { a: SUM[FY], b: SUM[lyFY()], m }; }
+    const i = loc.lastIndexOf(' · '), l = i > 0 ? loc.slice(0, i) : '', q = i > 0 ? loc.slice(i + 3) : '';
+    if (LOCS.m.has(l) && LOCS.m.get(l).has(q)) return [[q, l]];
+    return [...(LOCS.m.get(loc) || [])].map(x => [x, loc]);
   }
+  function mark(party, loc) {
+    if (!ON() || !loc || loc === '—') return ''; if (!D) load();
+    const S = partiesOf(party, loc); if (!S.length) return '';
+    const ok = x => S.some(([a, b]) => x.party === a && x.loc === b) && (!BRAND || !x.brand || x.brand === BRAND), hot = D && S.some(x => STORES.has(x.join('\t'))) && (D.remarks.find(ok) || D.events.find(ok));
+    return `<span class="rm-h" data-s="${esc(JSON.stringify(S))}"></span>` + (hot ? `<button type="button" class="rm-note" title="All weeks of this store" data-p="${esc(hot.party)}" data-l="${esc(hot.loc)}" onclick="event.stopPropagation();REM.open(this.dataset.p,this.dataset.l)">📝</button>` : '');
+  }
+
+  /* ───────── hover on a store name: its remarks of the last 3 weeks (Sumit, 2026-12-28) ───────── */
+  // up to the period on screen: the Weekly review's week, else the last week or month ticked in the filters; a running week has no remark yet
+  function upToWeek() {
+    const k = K(), last = lastWeek(); let w = last;
+    if (VIEW === 'wk' && WKX && WKX.P && WKX.P.cy && WKX.P.cy.fy === FY) w = k.wkOf(WKX.P.cy.b);
+    else if (VIEW === 'rem' && W1) w = W1;
+    else { const p = wkPicked(), m = monthSel(true).to; if (p) w = p[p.length - 1]; else if (m < 11) w = k.wkOf(k.mStart[m + 1] - 1); }
+    return Math.max(1, Math.min(w, last));
+  }
+  function last3() { const a = []; let fy = FY, w = upToWeek(); while (a.length < 3) { if (w < 1) { fy = prevFY(fy); const k = wkCal(fy); if (!k) break; w = k.weeks; } a.push([fy, w--]); } return a; }
+  const prevFY = fy => { const y = +fy.slice(0, 2), z = n => String(n).padStart(2, '0'); return z(y - 1) + '-' + z(y); };
+  function tipHtml(S) {
+    if (!D) return `<div class="card-s">${err ? 'The remarks could not be loaded: ' + esc(err) : 'Loading remarks…'}</div>`;
+    const pick = id => { const m = MS[id]; return m && m.sel.size && m.sel.size < m.vals.length ? m.sel : null; }, B = BRAND ? new Set([BRAND]) : pick('fBrand'), dp = pick('fDept');
+    const okB = b => B ? B.has(b) : brandOK(b), W = last3(), many = S.length > 1;
+    return `<div class="rm-th">${esc(S[0][1])}${many ? '' : ' · ' + esc(S[0][0])}</div>` + W.map(([fy, w]) => {
+      const k = wkCal(fy), R = D.remarks.filter(x => x.fy === fy && +x.week === w && okB(x.brand) && (!dp || dp.has(x.dept)) && S.some(([a, b]) => a === x.party && b === x.loc));
+      const evs = f => { const p = full(f, w); return p ? [...new Set(S.flatMap(([a, b]) => evIn({ party: a, loc: b, brand: BRAND, dept: dp && dp.size === 1 ? [...dp][0] : '' }, p)))].filter(e => (!e.brand || okB(e.brand)) && (!e.dept || !dp || dp.has(e.dept))) : []; };
+      const ev = (f, t) => evs(f).map(e => `<div class="rm-ev">📌 ${t}${esc(e.type)}${e.note ? ': ' + esc(e.note) : ''}</div>`).join('');
+      return `<div class="rm-tw"><b>Week ${w}</b> <span class="card-s">${wkLbl(k, k.start(w), k.end(w))}</span>` + (R.length ? R.map(x => { const g = +x.ly > 0 ? x.nsv / x.ly - 1 : null;
+        return `<div class="rm-tr"><b>${esc((BRAND ? '' : x.brand + ' · ') + (many ? x.party + ' · ' : '') + lName(x))}</b>${g == null ? '' : ` <span class="${gCls(g)}">${fG(g)}</span>`} ${markHtml(x.mark)}<div class="rm-t">${esc(x.text)}</div><div class="card-s">${esc(x.by)}, ${esc(fd(x.at.slice(0, 10)))}</div></div>`; }).join('') : '<div class="card-s">No remark</div>') + ev(fy, '') + ev(prevFY(fy), '<b>Last year:</b> ') + '</div>';
+    }).join('');
+  }
+  let TIP = null, TIPAT = null, TIPT = 0;
+  function tipHide() { clearTimeout(TIPT); TIPAT = null; if (TIP) TIP.style.display = 'none'; }
+  function tipShow(td) {
+    const h = td.querySelector('.rm-h'); if (!h) return;
+    if (!TIP) { TIP = document.createElement('div'); TIP.id = 'rmTip'; document.body.appendChild(TIP); }
+    TIP.innerHTML = tipHtml(JSON.parse(h.dataset.s)); TIP.style.display = 'block';
+    // beside the end of the name, below the row; above it when there is more room there
+    const q = td.getBoundingClientRect(), w = TIP.offsetWidth, t = TIP.offsetHeight, up = innerHeight - q.bottom < t + 12 && q.top > innerHeight - q.bottom;
+    TIP.style.left = Math.max(8, Math.min(q.left + 24, innerWidth - w - 8)) + 'px'; TIP.style.top = Math.max(8, up ? q.top - t - 4 : Math.min(q.bottom + 4, innerHeight - t - 8)) + 'px';
+  }
+  const tipCell = e => { const td = e.target.closest && e.target.closest('td'); return td && td.querySelector('.rm-h') ? td : null; };
+  document.addEventListener('mouseover', e => { const td = tipCell(e); if (td === TIPAT) return; tipHide(); if (td) { TIPAT = td; TIPT = setTimeout(() => tipShow(td), 150); } });
+  document.addEventListener('mouseleave', tipHide); document.addEventListener('click', tipHide, true); addEventListener('scroll', tipHide, true);
 
   function excel() {
     const { ws, ls } = weekRows(), k = K(), out = [];
