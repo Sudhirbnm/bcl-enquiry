@@ -34,9 +34,10 @@ body:has(.win-full) :is(.bai-fab,#vdBtn,.vd-pan){display:none!important}
     const h = e.target.closest('[data-winbar]'); if (!h || e.target.closest('button,input,select,label,a') || !h.querySelector('.wb-f')) return;
     const box = h.closest('[data-win]'); if (box) toggle(box);
   });
+  // a search box marked data-esc that holds text takes Esc first, to clear itself
   // first on the page to hear Esc, so the window's own "Esc closes" does not run while it is full screen
   window.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return; const box = document.querySelector('.win-full'); if (!box) return;
+    if (e.key !== 'Escape' || (e.target.matches && e.target.matches('[data-esc]') && e.target.value)) return; const box = document.querySelector('.win-full'); if (!box) return;
     e.stopImmediatePropagation(); e.preventDefault(); reset(box);
   }, true);
   window.WIN = { bar, reset };
