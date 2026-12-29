@@ -1127,7 +1127,28 @@ async function cachePut(k,v){try{const db=await idb();await new Promise(res=>{
 let USE_SAVED=true;
 // copies opened from a computer with the old “Open file…” button (removed, Sumit 2026-12-25) are deleted, so everyone reads Dropbox
 (async()=>{try{const db=await idb(),st=db.transaction(CACHE_STORE,'readwrite').objectStore(CACHE_STORE);['master','margin-local'].forEach(k=>st.delete(CACHE_VER+k));}catch(e){}})();
-async function savedInfo(){const r=await cacheGet(CACHE_VER+'refreshedAt');return r&&r.t?r.t:null;}
+async function savedInfo(){const r=await cacheGet(CACHE_VER+'refreshedAt');if(r&&r.t)noteTime(r.t);return r&&r.t?r.t:null;}
+function noteTime(t){try{localStorage.setItem('bcl_refreshed_secsale',t);}catch(e){}}   // shown on the portal's Data refresh button
+// opened unseen by the portal's Data refresh (index.html): get and save the newest files, draw nothing
+const BG=window.name==='bcl-refresh'&&window.parent!==window;
+async function bgRefresh(){
+  let msg={bclRefresh:1,ok:true};
+  try{
+    const bad=await bgFetch();
+    if(bad.length)msg={bclRefresh:1,ok:false,msg:'Could not read: '+bad.join(', ')};
+    else{const t=Date.now();await cachePut(CACHE_VER+'refreshedAt',{t});noteTime(t);}
+  }catch(e){console.error(e);msg={bclRefresh:1,ok:false,msg:e.message==='Failed to fetch'||e.message==='Load failed'?'Dropbox could not be reached':e.message};}
+  parent.postMessage(msg,location.origin);
+}
+async function bgFetch(){
+  USE_SAVED=false;FILES=await listFiles();
+  const secs=FILES.filter(f=>f.type==='secondary'&&f.fy);
+  if(!secs.length)throw new Error('No Secondary Billing links found in the relay');
+  const fy=homeFY(secs.map(f=>f.fy).sort().reverse());
+  const bad=await fetchFiles(FILES.filter(f=>f.type!=='secondary'||f.fy===fy),false);
+  await cachePut(CACHE_VER+'list2',{files:FILES,savedAt:Date.now()});
+  return bad;
+}
 function fmtWhen(t){const d=new Date(t);return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});}
 
 async function relay(params,base){
@@ -1176,7 +1197,7 @@ async function loadAll(refresh){
     if(!FY||!secs.some(f=>f.fy===FY))FY=homeFY(secs.map(f=>f.fy));   // opens on the current FY
     const want=FILES.filter(f=>f.type!=='secondary'||f.fy===FY||(refresh&&SUM[f.fy])).sort((a,b)=>(a.type==='secondary'?0:a.type==='stock'?1:2)-(b.type==='secondary'?0:b.type==='stock'?1:2));
     await fetchFiles(want,!had);
-    if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});if(had)toast('✓ Latest data from Dropbox loaded');}
+    if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});noteTime(Date.now());if(had)toast('✓ Latest data from Dropbox loaded');}
     else{const t=await savedInfo();toast(t?'Saved data from '+fmtWhen(t)+'. Press Refresh for the latest from Dropbox.':'Showing saved data. Press Refresh for the latest from Dropbox.');}
     pruneCosts();
     // Refresh keeps the filters, tab and week on screen (Sumit, 2026-12-14)
@@ -1230,13 +1251,14 @@ async function fetchFiles(files,showRows){
   files=files.filter(fileOK);
   if(showRows)ldRows(files);
   const checks=files.map((f,i)=>checkFile(f,i));checks.forEach(p=>p.catch(()=>{}));
-  const stale=[];
+  const stale=[],failed=[];
   for(let i=0;i<files.length;i++){
     // the margin file is optional: if it can't be read, the report still opens without Net Realisation
     if(files[i].type==='margin'||files[i].type==='cost'||files[i].type==='discount'||files[i].type==='location'||files[i].type==='images'||files[i].type==='budget'){try{const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
-      catch(e){console.error(e);ldRow(i,'Couldn’t read: '+e.message,'warn');toast('⚠ '+(files[i].type==='cost'?'Purchase file':files[i].type==='discount'?'Discount file':files[i].type==='location'?'Location Master':files[i].type==='images'?'Style Images file':files[i].type==='budget'?'Budget file':'Party margin file')+' not read: '+e.message);}continue;}
+      catch(e){console.error(e);failed.push(files[i].name);ldRow(i,'Couldn’t read: '+e.message,'warn');toast('⚠ '+(files[i].type==='cost'?'Purchase file':files[i].type==='discount'?'Discount file':files[i].type==='location'?'Location Master':files[i].type==='images'?'Style Images file':files[i].type==='budget'?'Budget file':'Party margin file')+' not read: '+e.message);}continue;}
     const g=await readFile(files[i],i,await checks[i]);if(g.stale)stale.push(g.name);store(g);}
   if(stale.length)toast('⚠ Showing saved copy for: '+stale.join(', '));
+  return stale.concat(failed);
 }
 // Stores the billing and stock files keep under another party (Sumit, 2026-12-25): RCR Indore is billed as FACTORY OUTLET but is a
 // regular EBO. Moved in every year, so LTL and Year on year compare the store with itself. Older files name it "BRAND CONCEPTS LIMITED,RCR,INDORE".
@@ -3816,7 +3838,8 @@ function dlUnmapped(){
 PEND=(()=>{try{const s=JSON.parse(sessionStorage.getItem(ST_KEY)||'null');return s&&!HOME&&s.brand===BRAND&&!!s.ebo===EBO?budNew(s):null;}catch(e){return null;}})();
 if(PEND){if(PEND.fy)FY=PEND.fy;if(PEND.wk)WK=PEND.wk;if(PEND.wkm)WKM=PEND.wkm;if(PEND.wkmo!=null)WKMO=PEND.wkmo;if(PEND.eossM)EOSS_M=PEND.eossM;if(PEND.eossD)EOSS_D=PEND.eossD;if(PEND.eossW!=null)EOSS_W=PEND.eossW;if(PEND.level)LEVEL=PEND.level;
   YOY_IN=!!PEND.yoyIn;BASE_OTHER=PEND.baseOther?new Set(PEND.baseOther):null;BASE_YOY=PEND.baseYoy?new Set(PEND.baseYoy):null;}
-if(window.VIEWDEF){VIEWDEF.register({key:()=>HOME?'cards':EBO?'ebo':'brand',scope:()=>HOME?'home':VIEW,get:viewState,
+if(BG)bgRefresh();
+else if(window.VIEWDEF){VIEWDEF.register({key:()=>HOME?'cards':EBO?'ebo':'brand',scope:()=>HOME?'home':VIEW,get:viewState,
   describe:()=>HOME?'column sequence':'tab, View by, Columns, Show level and column sequence (not Stores, the period, Party, Dept or Category picks)'});
 // no saved visit to put back: open in the admin's default view (tab only when the link names none)
 VIEWDEF.ready().then(()=>{

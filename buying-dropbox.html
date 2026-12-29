@@ -515,7 +515,26 @@ async function cachePut(k,v){try{const db=await idb();await new Promise(res=>{
 // Open from saved data: the page opens on the copies saved in this browser and only goes to Dropbox on Refresh
 // (or for a file it has never saved). USE_SAVED is false while a Refresh runs.
 let USE_SAVED=true;
-async function savedInfo(){const r=await cacheGet(CACHE_VER+'refreshedAt');return r&&r.t?r.t:null;}
+async function savedInfo(){const r=await cacheGet(CACHE_VER+'refreshedAt');if(r&&r.t)noteTime(r.t);return r&&r.t?r.t:null;}
+function noteTime(t){try{localStorage.setItem('bcl_refreshed_buying-dbx',t);}catch(e){}}   // shown on the portal's Data refresh button
+// opened unseen by the portal's Data refresh (index.html): get and save the newest files, draw nothing
+const BG=window.name==='bcl-refresh'&&window.parent!==window;
+async function bgRefresh(){
+  let msg={bclRefresh:1,ok:true};
+  try{
+    const bad=await bgFetch();
+    if(bad.length)msg={bclRefresh:1,ok:false,msg:'Could not read: '+bad.join(', ')};
+    else{const t=Date.now();await cachePut(CACHE_VER+'refreshedAt',{t});noteTime(t);}
+  }catch(e){console.error(e);msg={bclRefresh:1,ok:false,msg:e.message==='Failed to fetch'||e.message==='Load failed'?'Dropbox could not be reached':e.message};}
+  parent.postMessage(msg,location.origin);
+}
+async function bgFetch(){
+  const files=(await fileList(true)).files;
+  if(!files.some(f=>f.type==='master')||!files.some(f=>f.type==='purchase'))throw new Error('A file link is missing in the relay');
+  const checks=files.map((f,i)=>checkFile(f,i)),bad=[];checks.forEach(p=>p.catch(()=>{}));
+  for(let i=0;i<files.length;i++)if((await readFile(files[i],i,await checks[i])).stale)bad.push(files[i].name);
+  return bad;
+}
 function fmtWhen(t){const d=new Date(t);return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});}
 async function fileList(refresh){
   const k=CACHE_VER+'list';
@@ -585,7 +604,7 @@ async function loadAll(refresh){
     const stale=got.filter(g=>g.stale).map(g=>g.name);
     initDashboard(hadData);
     if(stale.length)showToast('⚠ Showing saved copy for: '+stale.join(', '));
-    else if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});showToast('✓ '+rawData.length.toLocaleString('en-IN')+' purchase lines loaded from Dropbox');}
+    else if(!USE_SAVED){await cachePut(CACHE_VER+'refreshedAt',{t:Date.now()});noteTime(Date.now());showToast('✓ '+rawData.length.toLocaleString('en-IN')+' purchase lines loaded from Dropbox');}
     else{const t=await savedInfo();showToast((t?'Saved data from '+fmtWhen(t):'Saved data')+'. Press Refresh for the latest from Dropbox.');}
   }catch(e){
     console.error(e);
@@ -2051,6 +2070,7 @@ function showToast(msg){
 }
 
 window.addEventListener('load',()=>{
+  if(BG){bgRefresh();return;}
   updateApiKeyStatus();
   loadAll();
 });

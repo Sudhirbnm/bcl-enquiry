@@ -7,6 +7,7 @@ portal: `PORTAL (Brand Concepts Limited internal portal, sudhirbnm.github.io/bcl
 - Admin (L1) can add/edit users and tick which reports each user can open.
 - Every report: click a column heading to sort (largest first / A→Z, then reverse, then original). Totals stay fixed. To highlight while presenting, move over a table: click the strip that shows above a column or beside a row to light it, click it again to clear; several can be lit together and Esc clears all. Each report has an ✨ Ask AI button and an AI tab with automatic insights, an "Analyse with AI" write-up and chat. Voice works in Hindi and English (Chrome / Edge). "Talk" = hands-free conversation.
 - Data is never changed from the portal: each report reads its source file/sheet; people update the source and the report picks it up when opened or refreshed.
+- Portal home has two buttons: App refresh (loads the newest version of Ganak, sign-in stays) and Data refresh (fetches the newest Dropbox files for Secondary Sale and Buying Intelligence, which otherwise open on data saved in the browser; the other reports fetch their data on every open). On a phone, Enquiry, Ask AI and People are in the bar at the bottom, and Sign out is under the initials at the top right.
 - Tasks: in this portal chat, a user can give a task ("ask Rahul to send the PO list by Friday"); it is saved with an ID, owner and due date. Anyone can ask "has my task been done?"; the person it was given to can say "mark T… done" or add a note.`,
 
 reports: {
