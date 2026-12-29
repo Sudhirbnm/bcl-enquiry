@@ -144,6 +144,7 @@ input[type=date]{color-scheme:light}
 .login-link{display:block;width:100%;margin-top:12px;background:none;border:none;color:var(--blue);font-size:13px;font-family:inherit;cursor:pointer}
 .login-link:hover{text-decoration:underline}
 .login-help{margin-top:10px;text-align:center;font-size:12px;color:var(--t3)}
+.pw-show,.lh-s{display:none}
 .login-note{display:none;background:rgba(138,67,24,.07);border-radius:var(--r2);padding:10px 14px;font-size:13px;color:var(--text);margin-bottom:14px;line-height:1.45}
 
 /* ── PORTAL ── */
@@ -231,10 +232,21 @@ input[type=date]{color-scheme:light}
   .logout-btn{font-size:14px}
   body.signed .topbar :is(.enq-btn,.logout-btn){display:none!important}
   .user-av{width:34px;height:34px;font-size:12.5px}.user-chip{cursor:pointer}
-  /* landing */
-  .home-wrap{min-height:calc(100vh - 116px);padding:120px 16px 20px;align-items:center;justify-content:flex-end;background-size:auto 46%;background-position:70% 0;background-repeat:no-repeat;background-color:var(--bg)}
-  .home-card{padding:28px 22px 24px;box-shadow:var(--shadow)}.home-logo{width:240px;margin-bottom:24px}
-  .brand-strip{height:64px}.bs-set{--bs:.8px}.bs-set img{margin:0 26px}
+  /* login (Sumit, 2026-12-29): photo over the whole screen, small window in the upper centre, white logos moving at the bottom */
+  body.on-home{padding-bottom:0;background:#2a1710;min-height:100vh;min-height:100svh}
+  #page-home.active{background:linear-gradient(#2a1710,rgba(42,23,16,.35) 60px,rgba(42,23,16,0) 200px,rgba(42,23,16,0) 74%,rgba(42,23,16,.92) 93%),#2a1710 url(img/photos/login-phone.jpg) 54% 0/cover}
+  .home-wrap{min-height:0;padding:26px 16px 24px;align-items:center;justify-content:flex-start;background:none}
+  .home-card{width:316px;padding:18px 16px 14px;border-radius:14px}.home-logo{width:164px;margin-bottom:14px}
+  .home-card .lf{margin-bottom:9px}.home-card .lf input{height:46px;padding:0 14px}
+  .lf.nl label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}   /* the box itself says Username / Password */
+  .pw{position:relative}.pw input{padding-right:62px!important}
+  .pw-show{display:block;position:absolute;right:0;top:0;height:46px;padding:0 14px;background:none;border:none;color:var(--blue);font-size:14px;font-weight:600;cursor:pointer}
+  .home-card .login-btn{height:46px;padding:0;margin-top:2px;font-size:16px;font-weight:600}
+  #signInStep{display:grid;grid-template-columns:auto auto;justify-content:stretch}#signInStep :is(.lf,.login-btn){grid-column:1/-1}
+  #signInStep .login-link{width:auto;margin:0;padding:12px 2px 4px;text-align:left;font-weight:500}
+  .login-help{margin:0;padding:12px 2px 4px;text-align:right;font-size:13px;color:var(--t2)}.lh-l{display:none}.lh-s{display:inline}
+  .brand-strip{height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:none}
+  .bs-set{--bs:.7px}.bs-set img{margin:0 22px;filter:grayscale(1) contrast(1.25) invert(1)}
   /* enquiry */
   .enq-wrap{padding:20px 16px 30px}
   .enq-hero h2{font-size:27px}.enq-hero p{font-size:14px}
@@ -308,12 +320,12 @@ input[type=date]{color-scheme:light}
   <div class="login-box">
     <div class="login-err" id="loginErr"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span id="loginErrText">Invalid username or password</span></div>
     <div class="login-note" id="loginNote"></div>
-    <div class="lf"><label>Username</label><input type="text" id="loginUser" placeholder="Your username" autocomplete="username"></div>
+    <div class="lf nl"><label for="loginUser">Username</label><input type="text" id="loginUser" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Your username" autocomplete="username"></div>
     <div id="signInStep">
-      <div class="lf"><label>Password</label><input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <div class="lf nl"><label for="loginPass">Password</label><div class="pw"><input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"><button type="button" class="pw-show" id="pwShow" onclick="showPass()">Show</button></div></div>
       <button class="login-btn" id="loginBtnEl" onclick="doLogin()">Sign In →</button>
       <button class="login-link" onclick="loginStep('change')">Change password</button>
-      <div class="login-help">Forgot your password? Ask Sumit for a new one.</div>
+      <div class="login-help"><span class="lh-l">Forgot your password? Ask Sumit for a new one.</span><span class="lh-s">Forgot? Ask Sumit</span></div>
     </div>
     <div id="newPassStep" style="display:none">
       <div class="lf" id="npOldRow"><label>Current password</label><input type="password" id="npOld" placeholder="••••••••" autocomplete="current-password"></div>
@@ -765,6 +777,14 @@ function loginStep(step){
   ['npOld','npPass','npPass2','loginPass'].forEach(id=>loginEl(id).value='');
   if(step!=='first')oldPass='';
 }
+// Show / Hide in the password box (phone)
+function showPass(on){
+  const p=loginEl('loginPass');if(on===undefined)on=p.type==='password';
+  p.type=on?'text':'password';loginEl('pwShow').textContent=on?'Hide':'Show';
+}
+// the phone login has no labels above its boxes, so the boxes name themselves
+(function(){const m=matchMedia('(max-width:760px)'),set=()=>{loginEl('loginUser').placeholder=m.matches?'Username':'Your username';loginEl('loginPass').placeholder=m.matches?'Password':'••••••••';};
+  set();m.addEventListener('change',()=>{set();showPass(false);});})();
 async function busy(btnId,text,fn){
   const btn=loginEl(btnId),was=btn.textContent;
   btn.textContent=text;btn.disabled=true;loginError('');
@@ -779,6 +799,7 @@ function signedIn(d){
 async function doLogin(){
   const username=loginEl('loginUser').value.trim(),password=loginEl('loginPass').value;
   if(!username||!password){loginError('Enter your username and password to continue');return;}
+  showPass(false);
   await busy('loginBtnEl','Signing in…',async()=>{
     const d=await account({action:'login',username,password});
     if(d.status==='ok')signedIn(d);
