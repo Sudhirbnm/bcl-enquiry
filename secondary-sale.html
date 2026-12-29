@@ -1412,16 +1412,18 @@ function msLabel(m){
 // put back as each filter is built. The brand cards page keeps its own fixed defaults.
 const ST_KEY='bcl_secsale_state';
 let PEND=null;
+// a filter on All is saved as All, not as its list: the list can be longer after the reload (another month, a new party) and the extra values must be ticked too
+const MS_ALL='\u0001all';
 function saveState(){
   if(HOME||PAGE!=='card')return;
-  const ms={};Object.keys(MS).forEach(id=>{if(id!=='fStyle')ms[id]=[...MS[id].sel];});
+  const ms={};Object.keys(MS).forEach(id=>{if(id!=='fStyle'){const m=MS[id];ms[id]=m.sel.size&&m.sel.size===m.vals.length&&!m.ordered&&!m.single&&!m.radio?[MS_ALL]:[...m.sel];}});
   const Y=styPick(),sty=MS.fStyle?(Y?{ex:Y.ex,list:Y.list,scope:MS.fStyle.scope}:undefined):PEND&&PEND.sty||undefined;
   // a filter not built yet in this visit keeps what was saved
   if(PEND&&PEND.ms)Object.keys(PEND.ms).forEach(id=>{if(!(id in ms))ms[id]=PEND.ms[id];});
   try{sessionStorage.setItem(ST_KEY,JSON.stringify({bud:1,sty,brand:BRAND,ebo:EBO,fy:FY,wk:WK,wkm:WKM,wkmo:WKMO,eossM:EOSS_M,eossD:EOSS_D,eossW:EOSS_W,level:LEVEL,ms,yoyIn:YOY_IN,baseOther:BASE_OTHER&&[...BASE_OTHER],baseYoy:BASE_YOY&&[...BASE_YOY]}));}catch(e){}
 }
 function msDraw(id){
-  if(PEND&&PEND.ms&&PEND.ms[id]&&MS[id]){const m=MS[id],v=PEND.ms[id].filter(x=>m.vals.includes(x));delete PEND.ms[id];
+  if(PEND&&PEND.ms&&PEND.ms[id]&&MS[id]){const m=MS[id],v=PEND.ms[id][0]===MS_ALL?m.vals.slice():PEND.ms[id].filter(x=>m.vals.includes(x));delete PEND.ms[id];
     if(v.length||m.emptyAll||m.ordered)m.sel=new Set(v);}
   const m=MS[id],el=document.getElementById(id);if(!el)return;const q=(el.querySelector('.ms-q')||{}).value||'',ol=el.querySelector('.ms-list'),sTop=ol?ol.scrollTop:0;
   const wasOpen=el.classList.contains('open');
