@@ -553,7 +553,10 @@ const ALL_REPORTS=[
   {id:'inward',title:'Inward Plan',desc:'Q2 pipeline by brand, vendor and payment.',icon:'package',dept:['Buying','Management'],level:['L1','L2','L3'],url:'inward-plan.html',tag:'Buying · Q2',ext:false},
   {id:'openpo',title:'Open PO',desc:'Every pending PO, by delivery month. Overdue first.',icon:'package',dept:['Buying','Management'],level:['L1','L2','L3'],url:'open-po.html',tag:'Buying · Open PO · Dropbox',ext:false},
   {id:'factory',title:'Factory Dashboard',desc:'Order book, production and dispatch. Live from the factory.',icon:'factory',dept:['Management','Buying'],level:['L1','L2','L3'],url:'factory.html',tag:'Factory · PP & PC',ext:false},
+  {id:'primary',title:'Primary Sale',desc:'Billing to parties by state and city. This year against last year.',icon:'chart',dept:[],level:[],url:'primary-sale.html',tag:'Sales · Billing',ext:false,owner:true},
 ];
+// owner: true = only in the portal owner's own login (Sumit, 2026-12-29); not offered in the access ticks either
+const reportsFor=u=>ALL_REPORTS.filter(r=>!r.owner||(u&&u.owner));
 
 const BRANDS=[
   {label:'Tommy Hilfiger',short:'TH'},{label:'United Colors of Benetton',short:'UCB'},
@@ -735,7 +738,7 @@ function portalAI(on){
   if(on&&!aiReady){aiReady=true;
     BCLAI.register({report:'Portal home',portal:true,tasks:true,get about(){return portalGuide();},
       context:()=>{const u=currentUser||{};const vis=[...document.querySelectorAll('#reportsGrid .tc-title')].map(e=>e.textContent.trim());
-        return 'Signed-in user: '+(u.name||'')+' ('+(u.username||'')+'), department '+(u.dept||'')+', level '+(u.level||'')+'.\nReports this user can open: '+(vis.join(', ')||'none')+'.\nAll reports in the portal: '+ALL_REPORTS.map(r=>r.title+' ('+r.url+')').join(', ')+'.';},
+        return 'Signed-in user: '+(u.name||'')+' ('+(u.username||'')+'), department '+(u.dept||'')+', level '+(u.level||'')+'.\nReports this user can open: '+(vis.join(', ')||'none')+'.\nAll reports in the portal: '+reportsFor(u).map(r=>r.title+' ('+r.url+')').join(', ')+'.';},
       insights:async()=>{const j=await BCLAI.relay({action:'tasks',scope:'all'});const me=(currentUser&&currentUser.username||'').toLowerCase();const today=new Date().toISOString().slice(0,10);
         return (j.tasks||[]).filter(t=>t.status!=='Done').map(t=>{const late=t.due_date&&t.due_date<today;const mine=String(t.assigned_by).toLowerCase()===me;
           return {t:late?'warn':t.status==='In progress'?'info':'watch',html:'<b>'+escA(t.task)+'</b><br><span style="color:#6e6e73;font-size:12px">'+escA(t.id)+' · '+(mine?'to '+escA(t.assigned_to):'from '+escA(t.assigned_by))+(t.due_date?' · due '+escA(t.due_date):'')+' · '+escA(t.status)+(late?' · overdue':'')+'</span>'};});},
@@ -751,7 +754,7 @@ function showPortal(user){
   const initials=user.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase();
   document.getElementById('welcomeName').textContent=user.name.split(' ')[0];
   const userTools=user.tools?user.tools.split(',').filter(t=>t&&!isLimit(t)):[];
-  const accessCount=user.isAdmin?ALL_REPORTS.length:
+  const accessCount=user.isAdmin?reportsFor(user).length:
     userTools.length?ALL_REPORTS.filter(r=>userTools.includes(r.id)).length:
     ALL_REPORTS.filter(r=>r.dept.includes(user.dept)&&r.level.includes(user.level)).length;
   document.getElementById('welcomeSub').textContent=accessCount+' tool'+(accessCount===1?'':'s')+' ready for you below.';
@@ -793,7 +796,7 @@ function buildReports(){
   grid.innerHTML='';
   // If user has specific tools assigned, use those; else fall back to dept/level
   const userTools=currentUser.tools?currentUser.tools.split(',').filter(t=>t&&!isLimit(t)):[];
-  const show=currentUser.isAdmin?ALL_REPORTS:
+  const show=currentUser.isAdmin?reportsFor(currentUser):
     userTools.length?ALL_REPORTS.filter(r=>userTools.includes(r.id)):
     ALL_REPORTS.filter(r=>r.dept.includes(currentUser.dept)&&r.level.includes(currentUser.level));
   if(!show.length){grid.innerHTML='<p class="no-reports">Nothing\u2019s been assigned to you yet — reach out to your admin to get set up.</p>';return;}
@@ -843,7 +846,7 @@ function renderUsers(us){
 
 function buildToolCheckboxes(selectedTools){
   const container=document.getElementById('mTools');
-  container.innerHTML=ALL_REPORTS.map(r=>`
+  container.innerHTML=ALL_REPORTS.filter(r=>!r.owner).map(r=>`
     <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:var(--s2);padding:5px 8px;border-radius:5px;border:1px solid var(--bd)">
       <input type="checkbox" value="${r.id}" ${selectedTools&&selectedTools.includes(r.id)?'checked':''} style="accent-color:var(--blue)">
       ${r.icon} ${r.title}

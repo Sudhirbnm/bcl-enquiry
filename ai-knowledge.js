@@ -35,6 +35,10 @@ openpo: `OPEN PO — every pending purchase order line not yet received, by expe
 Source: "Pending PO.xlsx" + Item Master on Dropbox (Open PO Relay). Fields: PO No, PO date, Vendor, Brand, Category, Channel / Buying for, EAN/BarCode, Style, Colour, Qty, Landed Rate, Amount, Currency, Delivery Date.
 Views: Brand View / Category View tree (brand → category → style), switch Qty or Value (₹ lakh), Month or Quarter buckets; "ND" = no delivery date; checks for amount mismatches. A user limited to certain brands sees only those brands, in Qty only: no rate, landed rate, amount or value, and no Data Check tab.`,
 
+primary: `PRIMARY SALE — BCL's own billing to parties (not store sale), taxable value in ₹ Lakhs net of returns, this year against last year for the same dates.
+Source: the "Primary Sale City State" Excel, loaded by the portal owner with "Load Excel" and kept in a private sheet; it is a copy, not live. Tabs: State, City, Party, Brand, Category, Channel; "Open by" picks what shows inside a row; filters for state, city, party, channel, brand and category.
+City = where the goods were billed or delivered, so marketplace and large-format warehouses show under the warehouse city. "Online to consumer" (Myntra, Amazon, own websites and so on) is kept outside the states because its state is not reliable. Value includes samples, spare parts and raw material bills.`,
+
 otb: `OTB PLANNER (Open-To-Buy) — how much stock to buy per brand/category for the coming quarters.
 Source: Google Sheet with tabs "Data Sheet" (Brand Remark, Brand, Type of Business, Department, Category, Stock Channel, Option, Opening / Sale / Inward for 3 quarters, Budget % per quarter, Ideal Stock Cover), "OTB CALC" and "Budget and Cover days Calc".
 Logic: closing stock = opening + inward − sale; stock cover (days/months) vs ideal cover; OTB = stock needed for ideal cover − (opening + planned inward). Tables by brand, by category and per new brand (Superdry, Off-White, Juicy Couture).`,

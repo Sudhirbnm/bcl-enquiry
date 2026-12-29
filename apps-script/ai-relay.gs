@@ -11,6 +11,9 @@
  * Also stores the store events and weekly store remarks of Secondary Sale › Remarks (in its own Google Sheet
  * "Ganak store remarks", made on the first save; Script property NOTES_SHEET): see the last part of this file. The page only talks to the note actions below, so the storage can move elsewhere.
  *
+ * Also keeps the Primary Sale figures (its own private Google Sheet "Ganak primary sale", Script property PRIMARY_SHEET):
+ * only the owner's login can load or read them. The last part of this file.
+ *
  * Setup: bound to a Google Sheet named "BCL AI Assistant".
  * Project Settings → Script properties:  ANTHROPIC_KEY = sk-ant-...
  * Deploy → Web app · Execute as: Me · Who has access: Anyone.
@@ -46,6 +49,8 @@ function handle(p) {
       case 'remarkClaims': return out(remarkClaims(p));
       case 'saveRemark': return out(saveRemark(p));
       case 'saveNoteRules': return out(saveNoteRules(p));
+      case 'primary': return out(readPrimary(p));
+      case 'savePrimary': return out(savePrimary(p));
       default:       return out({ status: 'error', message: 'Unknown action' });
     }
   } catch (err) { return out({ status: 'error', message: String(err.message || err) }); }
@@ -492,4 +497,44 @@ function remarkClaims(p) {
   if (j.stop_reason !== 'end_turn') throw new Error('The remark could not be read (' + j.stop_reason + ')');
   const c = JSON.parse(j.content.filter(b => b.type === 'text').map(b => b.text).join('')).claims;
   return { status: 'ok', claims: c.slice(0, 6).map(x => ({ quote: oneLine(x.quote, 200), kind: x.kind, colour: oneLine(x.colour, 30).toLowerCase() })) };
+}
+
+/* ───────── Primary Sale figures (Sumit, 2026-12-29) ─────────
+   The page turns the Excel into one packed text (gzip, base64) and the relay only stores it and hands it back, both for the portal owner only;
+   primaryUser() is the one place to open it to others. Every load is a new line and the last one counts, so an earlier load is never lost. */
+const PRIMARY_HEAD = ['Saved at', 'Saved by', 'File', 'Period', 'Pieces'];
+const PRIMARY_PIECE = 45000;      // a cell holds 50,000 letters
+function primaryUser(token) {
+  const u = auth(token);
+  if (!u.owner) throw new Error('Primary Sale is not open for this login');
+  return u;
+}
+function readPrimary(p) {
+  primaryUser(p.token);
+  const id = props().getProperty('PRIMARY_SHEET');
+  if (!id) return { status: 'ok', data: '' };
+  const sh = SpreadsheetApp.openById(id).getSheetByName('Loads'), r = sh ? sh.getLastRow() : 0;
+  if (r < 2) return { status: 'ok', data: '' };
+  const v = sh.getRange(r, 1, 1, sh.getLastColumn()).getValues()[0], n = Number(v[4]);
+  return { status: 'ok', at: String(v[0]), by: String(v[1]), file: String(v[2]), period: String(v[3]),
+    data: v.slice(5, 5 + n).map(x => String(x).slice(1)).join('') };
+}
+function savePrimary(p) {
+  const u = primaryUser(p.token), data = String(p.data || '');
+  if (!/^H4sI[A-Za-z0-9+\/]+=*$/.test(data)) return fail('The file could not be read');
+  if (data.length > 3000000) return fail('The file is too large to save');
+  const pieces = [];
+  for (let i = 0; i < data.length; i += PRIMARY_PIECE) pieces.push('~' + data.slice(i, i + PRIMARY_PIECE));   // ~ keeps a piece from being read as a formula
+  const at = nowText(), row = [at, u.n, oneLine(p.file, 150), oneLine(p.period, 150), String(pieces.length)].concat(pieces);
+  return withLock(() => {
+    const id = props().getProperty('PRIMARY_SHEET'), ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.create('Ganak primary sale');   // private to the relay's own Google account
+    if (!id) props().setProperty('PRIMARY_SHEET', ss.getId());
+    let sh = ss.getSheetByName('Loads');
+    if (!sh) { sh = ss.insertSheet('Loads'); sh.getRange(1, 1, 1, PRIMARY_HEAD.length).setValues([PRIMARY_HEAD]); sh.setFrozenRows(1); }
+    const r = sh.getLastRow() + 1;
+    if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 50);
+    if (row.length > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), row.length - sh.getMaxColumns());
+    sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+    return { status: 'ok', at: at };
+  });
 }
