@@ -4,7 +4,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Ganak</title>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -172,6 +172,29 @@ input[type=date]{color-scheme:light}
 .tc-ext{font-size:14px;color:var(--t3);margin-left:4px}
 .no-reports{color:var(--t2);font-size:14px;padding:20px 0}
 
+/* App refresh + Data refresh (Sumit, 2026-12-29) */
+.tools-top{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:14px}
+.tools-top .sec-label{margin:0}
+.rf{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rf-btn{background:var(--s1);border:1px solid var(--bd);border-radius:4px;color:var(--text);min-height:54px;min-width:206px;padding:7px 12px;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer}
+.rf-btn:hover,.rf-btn:focus-visible{border-color:var(--mark);box-shadow:0 0 0 1px var(--mark);outline:none}
+.rf-btn svg{color:var(--blue);flex:none}
+.rf-btn b{display:block;font-size:15px;font-weight:600;line-height:1.3}
+.rf-btn small{display:block;font-size:12px;color:var(--t2);line-height:1.3}
+.rf-btn.busy{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.rf-btn.busy svg{animation:spin 1.6s linear infinite}#rfData.busy svg{animation:none}
+.rs-p{font-size:15px;color:var(--t2);margin:-12px 0 12px;line-height:1.4}
+.rs-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--s3)}
+.rs-row b{display:block;font-size:15.5px;font-weight:600}
+.rs-row small{display:block;font-size:13px;color:var(--t2);line-height:1.35;margin-top:1px}
+.rs-st{font-size:14px;font-weight:600;white-space:nowrap;color:var(--t2);display:flex;align-items:center;gap:6px}
+.rs-st.ok{color:var(--green)}.rs-st.bad{color:var(--red)}.rs-st.run{color:var(--blue)}
+.rs-st.run::before{content:'';width:14px;height:14px;border:2.5px solid var(--s3);border-top-color:var(--blue);border-radius:50%;animation:spin .9s linear infinite}
+.rs-hide{width:100%;margin-top:12px;font-size:15px;padding:13px}
+.tc-chev,.d-s{display:none}
+/* phone only: bar at the bottom, menu under the initials */
+.pnav,.ume{display:none}
+
 /* admin */
 .admin-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
 .admin-hdr h3{font:400 26px/1.2 var(--title)}
@@ -203,8 +226,11 @@ input[type=date]{color-scheme:light}
   .topbar{height:52px;padding:0 16px;gap:12px}
   .ganak{font-size:20px}
   .site-name span#headerSub{display:none}
+  .topbar{height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}
   .user-chip{padding:2px;background:none}.user-name{display:none}
   .logout-btn{font-size:14px}
+  body.signed .topbar :is(.enq-btn,.logout-btn){display:none!important}
+  .user-av{width:34px;height:34px;font-size:12.5px}.user-chip{cursor:pointer}
   /* landing */
   .home-wrap{min-height:calc(100vh - 116px);padding:120px 16px 20px;align-items:center;justify-content:flex-end;background-size:auto 46%;background-position:70% 0;background-repeat:no-repeat;background-color:var(--bg)}
   .home-card{padding:28px 22px 24px;box-shadow:var(--shadow)}.home-logo{width:240px;margin-bottom:24px}
@@ -219,15 +245,38 @@ input[type=date]{color-scheme:light}
   .field input,.field select,.field textarea,.lf input,.mf input,.mf select{font-size:16px}
   .submit-btn{padding:14px}
   /* portal */
-  .portal-wrap{padding:18px 16px 24px}
-  .welcome-bar{gap:12px;flex-wrap:wrap;margin-bottom:18px}
-  .wb-text{flex:1 1 100%}.wb-text h3{font-size:30px}.wb-text p{font-size:15px}
-  .wb-badge{font-size:13px;padding:0}#adminTabsWrap{margin-left:auto}
-  .tools-grid{grid-template-columns:1fr 1fr;gap:12px}
-  .tool-card{min-height:0}.tc-pic{height:84px}
-  .tc-body{padding:12px 12px 14px}.tc-title{font-size:17px}
-  .tc-desc{font-size:13px;line-height:1.35}
+    .portal-wrap{padding:14px 16px 12px}
+  .welcome-bar{margin-bottom:12px}
+  .wb-text h3{font-size:26px}.wb-text p,.wb-badge,#adminTabsWrap{display:none!important}
+  /* "Slim list" (Sumit, 2026-12-29): one tool per row, all nine on one iPhone screen */
+  .tools-top{display:block;margin-bottom:12px}.tools-top .sec-label{display:none}
+  .rf-btn{min-width:0;padding:7px 10px}
+  .tools-grid{display:block;background:var(--s1);border-radius:4px;box-shadow:var(--shadow);overflow:hidden}
+  .tool-card{flex-direction:row;align-items:center;min-height:0;border-radius:0;box-shadow:none;border-top:1px solid var(--s3);
+    height:clamp(58px,calc((100vh - 316px - env(safe-area-inset-bottom) - env(safe-area-inset-top))/9),70px)}
+  .tool-card:first-child{border-top:none}
+  .tool-card:hover{box-shadow:none}.tool-card:active{background:var(--s2)}
+  .tool-card:focus-visible{box-shadow:0 0 0 2px var(--mark) inset}
+  .tc-pic{width:76px;height:auto;align-self:stretch}
+  .tc-body{padding:0 8px 0 12px;min-width:0}
+  .tc-title{font-size:18px;line-height:1.35;margin-bottom:0}.tc-desc{font-size:12.5px;line-height:1.3}
+  .tc-title,.tc-desc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .d-l{display:none}.d-s{display:inline}
+  .tc-chev{display:block;flex:none;color:var(--blue);margin-right:12px}
   .tc-foot{display:none}
+  .no-reports{padding:16px}
+  /* bottom bar */
+  body.signed{padding-bottom:calc(56px + env(safe-area-inset-bottom))}
+  body.signed .pnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:90;background:#fff;border-top:1px solid var(--hair);padding:6px 8px env(safe-area-inset-bottom)}
+  .pnav button{flex:1;height:50px;background:none;border:none;color:var(--t2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:500;cursor:pointer}
+  .pnav button.on{color:var(--blue);font-weight:700}
+  body.signed .bai-fab{display:none!important}
+  .ume.show{display:block;position:fixed;top:calc(50px + env(safe-area-inset-top));right:12px;z-index:120;background:#fff;border-radius:4px;box-shadow:var(--shadow-lg);min-width:200px;padding:14px 16px}
+  .ume b{display:block;font-size:15px}.ume small{display:block;font-size:13px;color:var(--t2);margin:2px 0 12px}
+  .ume button{width:100%;padding:11px;font-size:15px}
+  #refreshModal{align-items:flex-end;padding:0}
+  #refreshModal .modal-box{max-width:none;border-radius:12px 12px 0 0;padding:22px 20px calc(16px + env(safe-area-inset-bottom))}
+  body.signed .toast{bottom:calc(72px + env(safe-area-inset-bottom))}
   .admin-hdr{flex-wrap:wrap;gap:10px}
   .user-tbl{overflow-x:auto;-webkit-overflow-scrolling:touch}.user-tbl table{min-width:620px}
   .modal-box{padding:22px 18px;max-height:88vh;overflow-y:auto}
@@ -241,13 +290,15 @@ input[type=date]{color-scheme:light}
 <!-- TOPBAR -->
 <div class="topbar">
   <div class="site-name" onclick="switchTab('home')" title="Home"><b class="ganak">GANAK</b><span id="headerSub"></span></div>
-  <div class="user-chip" id="userChip">
+  <div class="user-chip" id="userChip" onclick="userMenu(event)">
     <div class="user-av" id="userAv">SJ</div>
     <span class="user-name" id="userChipName">Sumit Jain</span>
   </div>
   <button class="enq-btn" id="enqBtn" onclick="switchTab(document.body.classList.contains('on-enquiry')?'home':'enquiry')">Enquiry</button>
   <button class="logout-btn" id="logoutBtn" style="display:none" onclick="doLogout()">Sign out</button>
 </div>
+
+<div class="ume" id="userMenu"><b id="umName"></b><small id="umRole"></small><button class="m-cancel" onclick="doLogout()">Sign out</button></div>
 
 <!-- ══ LANDING: LOGIN ══ -->
 <div class="page active" id="page-home">
@@ -447,7 +498,13 @@ input[type=date]{color-scheme:light}
 
     <!-- TOOLS -->
     <div id="toolsView">
-      <div class="sec-label">Reports & Tools</div>
+      <div class="tools-top">
+        <div class="sec-label">Reports & Tools</div>
+        <div class="rf">
+          <button class="rf-btn" id="rfApp" onclick="appRefresh()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg><span><b>App refresh</b><small>Get the newest Ganak</small></span></button>
+          <button class="rf-btn" id="rfData" onclick="dataRefresh()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.7 3.4 3 7.500 3s7.500-1.300 7.500-3v-13"/><path d="M12 11v7m-3-2.800 3 3 3-3"/></svg><span><b>Data refresh</b><small></small></span></button>
+        </div>
+      </div>
       <div class="tools-grid" id="reportsGrid"></div>
     </div>
 
@@ -535,6 +592,22 @@ input[type=date]{color-scheme:light}
   </div>
 </div>
 
+<div class="modal-ov" id="refreshModal">
+  <div class="modal-box">
+    <h3 id="rsTitle"></h3>
+    <p class="rs-p" id="rsNote"></p>
+    <div id="rsRows"></div>
+    <button class="m-save rs-hide" id="rsHide" onclick="document.getElementById('refreshModal').classList.remove('show')"></button>
+  </div>
+</div>
+
+<nav class="pnav" id="pnav">
+  <button data-n="home" onclick="navTo('home')"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 3.500 21 11v9.500h-6v-6H9v6H3z"/></svg>Home</button>
+  <button data-n="enquiry" onclick="navTo('enquiry')"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.500"/><path d="m3.500 6.500 8.500 7 8.500-7"/></svg>Enquiry</button>
+  <button data-n="ai" id="navAI" onclick="BCLAI.open()"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.500 13 10l6.500 2-6.500 2-2 6.500L9 14l-6.500-2L9 10z"/><path d="M19 3v4m-2-2h4"/></svg>Ask AI</button>
+  <button data-n="people" id="navPeople" onclick="navTo('people')"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9.500" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.870"/><path d="M16 3.130a4 4 0 0 1 0 7.750"/></svg>People</button>
+</nav>
+
 <div class="toast" id="toast"><span class="tick">✓</span><span id="toastMsg"></span></div>
 
 <script src="win-buttons.js"></script>
@@ -545,15 +618,15 @@ const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxBOckKcP30K-vdg3THER8
 
 
 const ALL_REPORTS=[
-  {id:'catalogue',title:'Product Intelligence',desc:'Every SKU. Every colour. Every price. Instant.',icon:'folder',dept:['Sales-LFS','Sales-DND','Sales-EBO','Sales-Govt','Sales-Insti','Sales-Ecom','Buying','Management'],level:['L1','L2','L3'],url:'catalogue.html',tag:'All Brands · All Channels',ext:false},
-  {id:'buying-dbx',title:'Buying Intelligence · Dropbox',desc:'Every purchase, from the Purchase report on Dropbox. Ask anything.',icon:'chart',dept:['Buying','Management'],level:['L1','L2'],url:'buying-dropbox.html',tag:'Buying · GRN · Dropbox',ext:false},
-  {id:'enquiry-data',title:'Enquiry Log',desc:'Live enquiry log. Every lead, every status.',icon:'clipboard',dept:['Management','Sales-LFS','Sales-DND','Sales-EBO','Sales-Govt','Sales-Insti','Sales-Ecom'],level:['L1','L2'],url:'https://docs.google.com/spreadsheets/d/1gOTr8sAGYpbLbI-U5J4iBBmwafaf1RGKdUbl3wrgFrQ/edit',tag:'Sales · Management',ext:true},
-  {id:'otb',title:'OTB Planner',desc:'Know exactly what to buy — before you commit.',icon:'calc',dept:['Buying','Management'],level:['L1','L2','L3'],url:'otb.html',tag:'Buying · Planning',ext:false},
-  {id:'secsale',title:'Secondary Sale',desc:'Party, brand and department. Sale, stock, discount and ASP.',icon:'store',dept:['Sales-LFS','Sales-EBO','Management','Buying'],level:['L1','L2','L3'],url:'secondary-sale.html',tag:'Sales · Dropbox',ext:false},
-  {id:'inward',title:'Inward Plan',desc:'Q2 pipeline by brand, vendor and payment.',icon:'package',dept:['Buying','Management'],level:['L1','L2','L3'],url:'inward-plan.html',tag:'Buying · Q2',ext:false},
-  {id:'openpo',title:'Open PO',desc:'Every pending PO, by delivery month. Overdue first.',icon:'package',dept:['Buying','Management'],level:['L1','L2','L3'],url:'open-po.html',tag:'Buying · Open PO · Dropbox',ext:false},
-  {id:'factory',title:'Factory Dashboard',desc:'Order book, production and dispatch. Live from the factory.',icon:'factory',dept:['Management','Buying'],level:['L1','L2','L3'],url:'factory.html',tag:'Factory · PP & PC',ext:false},
-  {id:'primary',title:'Primary Sale',desc:'Billing to parties by state and city. This year against last year.',icon:'chart',dept:[],level:[],url:'primary-sale.html',tag:'Sales · Billing',ext:false,owner:true},
+  {id:'catalogue',title:'Product Intelligence',short:'Every SKU, colour and price',desc:'Every SKU. Every colour. Every price. Instant.',icon:'folder',dept:['Sales-LFS','Sales-DND','Sales-EBO','Sales-Govt','Sales-Insti','Sales-Ecom','Buying','Management'],level:['L1','L2','L3'],url:'catalogue.html',tag:'All Brands · All Channels',ext:false},
+  {id:'buying-dbx',title:'Buying Intelligence · Dropbox',short:'Every purchase, from the Purchase report',desc:'Every purchase, from the Purchase report on Dropbox. Ask anything.',icon:'chart',dept:['Buying','Management'],level:['L1','L2'],url:'buying-dropbox.html',tag:'Buying · GRN · Dropbox',ext:false},
+  {id:'enquiry-data',title:'Enquiry Log',short:'Every lead, every status',desc:'Live enquiry log. Every lead, every status.',icon:'clipboard',dept:['Management','Sales-LFS','Sales-DND','Sales-EBO','Sales-Govt','Sales-Insti','Sales-Ecom'],level:['L1','L2'],url:'https://docs.google.com/spreadsheets/d/1gOTr8sAGYpbLbI-U5J4iBBmwafaf1RGKdUbl3wrgFrQ/edit',tag:'Sales · Management',ext:true},
+  {id:'otb',title:'OTB Planner',short:'Know exactly what to buy',desc:'Know exactly what to buy — before you commit.',icon:'calc',dept:['Buying','Management'],level:['L1','L2','L3'],url:'otb.html',tag:'Buying · Planning',ext:false},
+  {id:'secsale',title:'Secondary Sale',short:'Sale, stock, discount and ASP',desc:'Party, brand and department. Sale, stock, discount and ASP.',icon:'store',dept:['Sales-LFS','Sales-EBO','Management','Buying'],level:['L1','L2','L3'],url:'secondary-sale.html',tag:'Sales · Dropbox',ext:false},
+  {id:'inward',title:'Inward Plan',short:'Q2 pipeline by brand and vendor',desc:'Q2 pipeline by brand, vendor and payment.',icon:'package',dept:['Buying','Management'],level:['L1','L2','L3'],url:'inward-plan.html',tag:'Buying · Q2',ext:false},
+  {id:'openpo',title:'Open PO',short:'Pending POs by month, overdue first',desc:'Every pending PO, by delivery month. Overdue first.',icon:'package',dept:['Buying','Management'],level:['L1','L2','L3'],url:'open-po.html',tag:'Buying · Open PO · Dropbox',ext:false},
+  {id:'factory',title:'Factory Dashboard',short:'Order book, production, dispatch',desc:'Order book, production and dispatch. Live from the factory.',icon:'factory',dept:['Management','Buying'],level:['L1','L2','L3'],url:'factory.html',tag:'Factory · PP & PC',ext:false},
+  {id:'primary',title:'Primary Sale',short:'Billing to parties by state and city',desc:'Billing to parties by state and city. This year against last year.',icon:'chart',dept:[],level:[],url:'primary-sale.html',tag:'Sales · Billing',ext:false,owner:true},
 ];
 // owner: true = only in the portal owner's own login (Sumit, 2026-12-29); not offered in the access ticks either
 const reportsFor=u=>ALL_REPORTS.filter(r=>!r.owner||(u&&u.owner));
@@ -579,7 +652,7 @@ function switchTab(tab){
   });
   document.getElementById('headerSub').textContent={home:'',enquiry:'Institutional Enquiry',portal:'Reports'}[tab];
   document.getElementById('enqBtn').textContent=tab==='enquiry'?(currentUser?'Reports':'Log in'):'Enquiry';
-  window.scrollTo(0,0);
+  window.scrollTo(0,0);navMark();
 }
 
 // ── ENQUIRY FORM ──
@@ -750,6 +823,7 @@ function portalAI(on){
 function showPortal(user){
   currentUser=user;
   try{sessionStorage.setItem('bcl_user',JSON.stringify({name:user.name,username:user.username,dept:user.dept,level:user.level,tools:user.tools||'',isAdmin:!!user.isAdmin,owner:!!user.owner}));}catch(e){}
+  document.body.classList.add('signed');
   switchTab('portal');
   const initials=user.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase();
   document.getElementById('welcomeName').textContent=user.name.split(' ')[0];
@@ -765,12 +839,18 @@ function showPortal(user){
   document.getElementById('userChipName').textContent=user.name.split(' ')[0];
   document.getElementById('logoutBtn').style.display='block';
   document.getElementById('adminTabsWrap').style.display=user.isAdmin?'block':'none';
+  document.getElementById('umName').textContent=user.name;
+  document.getElementById('umRole').textContent=user.dept+' · '+user.level;
+  document.getElementById('navPeople').style.display=user.isAdmin?'':'none';
   buildReports();
   portalAI(true);
+  let tok=null;try{tok=sessionStorage.getItem('bcl_ai_token');}catch(e){}
+  document.getElementById('navAI').style.display=tok&&window.BCLAI?'':'none';
+  rfButton();
 }
 
 function doLogout(){
-  currentUser=null;users=[];
+  currentUser=null;users=[];rfStop();document.body.classList.remove('signed');
   try{sessionStorage.removeItem('bcl_user');sessionStorage.removeItem('bcl_ai_token');Object.keys(sessionStorage).filter(k=>k.startsWith('bai_hist_')).forEach(k=>sessionStorage.removeItem(k));}catch(e){}
   portalAI(false);
   switchTab('home');
@@ -789,16 +869,20 @@ function switchPTab(tab){
     document.getElementById(t+'View').style.display=t===tab?'block':'none';
   });
   if(tab==='admin')loadUsers();
+  navMark();
 }
 
+// If user has specific tools assigned, use those; else fall back to dept/level
+function myReports(){
+  const userTools=currentUser.tools?currentUser.tools.split(',').filter(t=>t&&!isLimit(t)):[];
+  return currentUser.isAdmin?reportsFor(currentUser):
+    userTools.length?ALL_REPORTS.filter(r=>userTools.includes(r.id)):
+    ALL_REPORTS.filter(r=>r.dept.includes(currentUser.dept)&&r.level.includes(currentUser.level));
+}
 function buildReports(){
   const grid=document.getElementById('reportsGrid');
   grid.innerHTML='';
-  // If user has specific tools assigned, use those; else fall back to dept/level
-  const userTools=currentUser.tools?currentUser.tools.split(',').filter(t=>t&&!isLimit(t)):[];
-  const show=currentUser.isAdmin?reportsFor(currentUser):
-    userTools.length?ALL_REPORTS.filter(r=>userTools.includes(r.id)):
-    ALL_REPORTS.filter(r=>r.dept.includes(currentUser.dept)&&r.level.includes(currentUser.level));
+  const show=myReports();
   if(!show.length){grid.innerHTML='<p class="no-reports">Nothing\u2019s been assigned to you yet — reach out to your admin to get set up.</p>';return;}
   show.forEach((r,i)=>{
     const a=document.createElement('a');
@@ -806,12 +890,112 @@ function buildReports(){
     a.className='tool-card';
     a.innerHTML=`
       <div class="tc-pic" style="background-image:url(img/photos/${r.id}.jpg)"></div>
-      <div class="tc-body"><div class="tc-title">${r.title}${r.ext?' <span class="tc-ext">↗</span>':''}</div>
-      <div class="tc-desc">${r.desc}</div></div>
-      <div class="tc-foot"><span>${r.tag}</span><b>${r.ext?'Open':'Open'} ›</b></div>`;
+      <div class="tc-body"><div class="tc-title">${r.title}${r.ext?' <span class="tc-ext">↗\uFE0E</span>':''}</div>
+      <div class="tc-desc"><span class="d-l">${r.desc}</span><span class="d-s">${r.short}</span></div></div>
+      <div class="tc-foot"><span>${r.tag}</span><b>${r.ext?'Open':'Open'} ›</b></div><svg class="tc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>`;
     grid.appendChild(a);
   });
 }
+
+// ── PHONE: bottom bar and the menu under the initials ──
+function navTo(n){
+  if(n==='enquiry'){switchTab('enquiry');return;}
+  switchTab('portal');switchPTab(n==='people'?'admin':'tools');
+}
+function navMark(){
+  const on=document.body.classList.contains('on-enquiry')?'enquiry':document.getElementById('adminView').style.display==='block'?'people':'home';
+  document.querySelectorAll('#pnav button').forEach(b=>b.classList.toggle('on',b.dataset.n===on));
+}
+function userMenu(e){if(matchMedia('(max-width:760px)').matches){e.stopPropagation();document.getElementById('userMenu').classList.toggle('show');}}
+document.addEventListener('click',()=>document.getElementById('userMenu').classList.remove('show'));
+
+// ── APP REFRESH ── fetch every page and script of Ganak past the browser's saved copies, then reload; the sign-in stays
+async function appRefresh(){
+  const btn=document.getElementById('rfApp');
+  if(btn.classList.contains('busy'))return;
+  if(rfRun){showToast('Wait for the data refresh to finish');return;}
+  btn.classList.add('busy');btn.querySelector('b').textContent='Refreshing…';
+  const get=u=>fetch(u,{cache:'reload'}).then(r=>{if(!r.ok)throw new Error(u);return r;});
+  const all=(async()=>{
+    const pages=[location.pathname,...myReports().filter(r=>!r.ext).map(r=>r.url)],files=new Set();
+    await Promise.all(pages.map(async(p,i)=>{
+      try{const t=await(await get(p)).text();for(const m of t.matchAll(/(?:src|href)="([^":]+\.(?:js|css))"/g))files.add(m[1]);}
+      catch(e){if(!i)throw e;}   // only the home page itself must arrive
+    }));
+    await Promise.all([...files].map(f=>get(f).catch(()=>{})));
+  })();
+  try{
+    await Promise.race([all,new Promise((_,no)=>setTimeout(()=>no(new Error('slow')),30000))]);
+    try{sessionStorage.setItem('bcl_app_refreshed','1');}catch(e){}
+    location.reload();
+  }catch(e){
+    btn.classList.remove('busy');btn.querySelector('b').textContent='App refresh';
+    showToast('Couldn’t reach Ganak. Check your internet and try again.');
+  }
+}
+
+// ── DATA REFRESH ── only these reports open on data saved in this browser; the rest fetch theirs on every open.
+// Each is opened unseen with name "bcl-refresh": it takes the newest files from Dropbox, saves them and posts back.
+const SAVED_REPORTS={secsale:'Sale, stock, budget and other files','buying-dbx':'Purchase report and Item Master'};
+let rfRun=null;
+const rfList=()=>myReports().filter(r=>SAVED_REPORTS[r.id]);
+function rfWhen(t){
+  const d=new Date(t),h=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+  return(d.toDateString()===new Date().toDateString()?'today':d.toLocaleDateString('en-IN',{day:'numeric',month:'short'}))+', '+h;
+}
+function rfButton(){
+  if(!currentUser)return;
+  const b=document.getElementById('rfData'),run=rfRun;
+  b.classList.toggle('busy',!!run);
+  b.querySelector('b').textContent=run?'Refreshing…':'Data refresh';
+  let s='Reports are always new';
+  if(run)s=run.rows.filter(x=>x.st!=='wait'&&x.st!=='run').length+' of '+run.rows.length+' done';
+  else{
+    // the oldest of the reports' own times; a report never opened here fetches fresh data anyway
+    const t=rfList().map(r=>{try{return+localStorage.getItem('bcl_refreshed_'+r.id)||0;}catch(e){return 0;}}).filter(Boolean);
+    if(rfList().length)s=t.length?'Last: '+rfWhen(Math.min(...t)):'Get the newest figures';
+  }
+  b.querySelector('small').textContent=s;
+}
+function rfSheet(rows,done){
+  const bad=rows.some(x=>x.st==='bad');
+  document.getElementById('rsTitle').textContent=!done?'Refreshing data':bad?'Not everything was refreshed':'Data is up to date';
+  document.getElementById('rsNote').textContent=!done?'Keep this screen open until it finishes. It can take a minute or more.':bad?'Reports marked in red still show their last saved data.':'Your reports now open on the newest data.';
+  const st={wait:['','Waiting'],run:['run','Reading'],ok:['ok','✓ Updated'],bad:['bad','Not updated']};
+  document.getElementById('rsRows').innerHTML=rows.map(x=>`<div class="rs-row"><span><b>${escA(x.r.title)}</b><small>${escA(x.msg||SAVED_REPORTS[x.r.id])}</small></span><span class="rs-st ${st[x.st][0]}">${st[x.st][1]}</span></div>`).join('')+
+    `<div class="rs-row"><span><b>${rows.length?'All other reports':'All your reports'}</b><small>They fetch the newest data each time you open them</small></span><span class="rs-st ok">✓ Always new</span></div>`;
+  document.getElementById('rsHide').textContent=done?'Done':'Hide';
+}
+async function dataRefresh(){
+  const box=document.getElementById('refreshModal');
+  if(rfRun){box.classList.add('show');return;}
+  if(document.getElementById('rfApp').classList.contains('busy'))return;
+  const run={rows:rfList().map(r=>({r,st:'wait'})),stop:null,off:false};
+  if(!run.rows.length){rfSheet([],true);box.classList.add('show');return;}
+  rfRun=run;box.classList.add('show');
+  for(const x of run.rows){
+    x.st='run';rfSheet(run.rows,false);rfButton();
+    const res=await rfOne(x.r,run);
+    if(run.off)return;
+    x.st=res.ok?'ok':'bad';x.msg=res.ok?'':res.msg;
+  }
+  rfRun=null;rfSheet(run.rows,true);rfButton();
+  if(!box.classList.contains('show'))showToast(run.rows.some(x=>x.st==='bad')?'Some data was not refreshed. Tap Data refresh to try again.':'Data is up to date');
+}
+function rfOne(r,run){
+  return new Promise(res=>{
+    const f=document.createElement('iframe');
+    f.name='bcl-refresh';f.setAttribute('aria-hidden','true');f.tabIndex=-1;
+    f.style.cssText='position:fixed;left:-2000px;top:0;width:1200px;height:800px;border:0;visibility:hidden';
+    const end=o=>{clearTimeout(t);removeEventListener('message',on);f.remove();run.stop=null;res(o);};
+    const on=e=>{if(e.source===f.contentWindow&&e.origin===location.origin&&e.data&&e.data.bclRefresh)end(e.data);};
+    const t=setTimeout(()=>end({ok:false,msg:'It took too long. Please try again.'}),300000);
+    run.stop=()=>end({ok:false});
+    addEventListener('message',on);
+    f.src=r.url;document.body.appendChild(f);
+  });
+}
+function rfStop(){if(rfRun){rfRun.off=true;if(rfRun.stop)rfRun.stop();rfRun=null;}document.getElementById('refreshModal').classList.remove('show');}
 
 // ── ADMIN ──
 async function loadUsers(){
@@ -965,6 +1149,9 @@ buildDD();
 
 // Coming back from a report in the same tab: stay signed in
 try{const s=JSON.parse(sessionStorage.getItem('bcl_user')||'null');if(s&&s.name)showPortal(s);}catch(e){}
+try{if(sessionStorage.getItem('bcl_app_refreshed')){sessionStorage.removeItem('bcl_app_refreshed');showToast('This is the newest Ganak');}}catch(e){}
+// back from a report without a reload: its data time may have changed
+addEventListener('pageshow',()=>rfButton());
 
 </script>
 </body>
