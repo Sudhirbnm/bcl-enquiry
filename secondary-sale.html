@@ -1414,10 +1414,11 @@ const ST_KEY='bcl_secsale_state';
 let PEND=null;
 function saveState(){
   if(HOME||PAGE!=='card')return;
-  const ms={};Object.keys(MS).forEach(id=>{ms[id]=[...MS[id].sel];});
+  const ms={};Object.keys(MS).forEach(id=>{if(id!=='fStyle')ms[id]=[...MS[id].sel];});
+  const Y=styPick(),sty=MS.fStyle?(Y?{ex:Y.ex,list:Y.list,scope:MS.fStyle.scope}:undefined):PEND&&PEND.sty||undefined;
   // a filter not built yet in this visit keeps what was saved
   if(PEND&&PEND.ms)Object.keys(PEND.ms).forEach(id=>{if(!(id in ms))ms[id]=PEND.ms[id];});
-  try{sessionStorage.setItem(ST_KEY,JSON.stringify({bud:1,brand:BRAND,ebo:EBO,fy:FY,wk:WK,wkm:WKM,wkmo:WKMO,eossM:EOSS_M,eossD:EOSS_D,eossW:EOSS_W,level:LEVEL,ms,yoyIn:YOY_IN,baseOther:BASE_OTHER&&[...BASE_OTHER],baseYoy:BASE_YOY&&[...BASE_YOY]}));}catch(e){}
+  try{sessionStorage.setItem(ST_KEY,JSON.stringify({bud:1,sty,brand:BRAND,ebo:EBO,fy:FY,wk:WK,wkm:WKM,wkmo:WKMO,eossM:EOSS_M,eossD:EOSS_D,eossW:EOSS_W,level:LEVEL,ms,yoyIn:YOY_IN,baseOther:BASE_OTHER&&[...BASE_OTHER],baseYoy:BASE_YOY&&[...BASE_YOY]}));}catch(e){}
 }
 function msDraw(id){
   if(PEND&&PEND.ms&&PEND.ms[id]&&MS[id]){const m=MS[id],v=PEND.ms[id].filter(x=>m.vals.includes(x));delete PEND.ms[id];
@@ -1426,7 +1427,7 @@ function msDraw(id){
   const wasOpen=el.classList.contains('open');
   const shown=m.vals.filter(v=>!q||v.toLowerCase().includes(q.toLowerCase()));
   const allOn=shown.length>0&&shown.every(v=>m.sel.has(v)),nc=m.vals.length>12?Math.min(m.noneAll?2:3,Math.ceil(m.vals.length/12)):1,nt=m.note||null;
-  el.innerHTML=`<button type="button" class="ms-btn${m.sel.size<m.vals.length&&!(m.noneAll&&!m.sel.size)?' part':''}" onclick="msToggle('${id}',event)" title="${m.noneAll&&m.sel.size===m.vals.length?'':esc([...m.sel].join(', '))}">${esc(msLabel(m))}</button>
+  el.innerHTML=`<button type="button" class="ms-btn${m.sel.size<m.vals.length&&!(m.noneAll&&!m.sel.size)?' part':''}" onclick="msToggle('${id}',event)" title="${m.noneAll&&(m.ex||!m.sel.size)?(styPick()&&id==='fStyle'?'Left out: '+esc(styPick().list.join(', ')):''):esc([...m.sel].join(', '))}">${esc(msLabel(m))}</button>
     <div class="ms-pan${nc>1?' wide':''}" onclick="event.stopPropagation()"${nc>1?` style="width:${nc*(nt?225:190)+20}px"`:''}>
       ${m.vals.length>8?`<input class="ms-q" placeholder="Search…" value="${esc(q)}" oninput="msDraw('${id}')">`:''}
       ${m.single||m.radio?'':`<label class="ms-it ms-all"><input type="checkbox" ${allOn?'checked':''} onchange="msAll('${id}',this.checked)"><span>Select all${q?' (shown)':''}</span></label>`}
@@ -1436,16 +1437,16 @@ function msDraw(id){
   {const nl=el.querySelector('.ms-list');if(nl&&sTop)nl.scrollTop=sTop;}   // ticking keeps the list where it was
   if(wasOpen){el.classList.add('open');const s=el.querySelector('.ms-q');if(s&&q){s.focus();s.setSelectionRange(q.length,q.length);}}
 }
-function msToggle(id,ev){ev.stopPropagation();const el=document.getElementById(id),o=el.classList.contains('open');msClose();if(!o){el.classList.add('open');const s=el.querySelector('.ms-q');if(s)s.focus();}}
+function msToggle(id,ev){ev.stopPropagation();let el=document.getElementById(id);const o=el.classList.contains('open');msClose();if(!o){const m=MS[id];if(m&&m.noneAll&&!m.ex&&!m.sel.size){m.sel=new Set(m.vals);m.ex=true;msDraw(id);}el=document.getElementById(id);el.classList.add('open');const s=el.querySelector('.ms-q');if(s)s.focus();}}
 // ticking boxes only updates the filter; the report redraws once you pause (0.7 s) or close the list, not on every tick
 let MS_T=null;
 function msLater(){clearTimeout(MS_T);MS_T=setTimeout(()=>{MS_T=null;render();},700);}
 function msFlush(){if(MS_T){clearTimeout(MS_T);MS_T=null;render();}}
 function msClose(){document.querySelectorAll('.ms.open').forEach(e=>e.classList.remove('open'));msFlush();}
 function msShown(id){const m=MS[id],el=document.getElementById(id),q=((el.querySelector('.ms-q')||{}).value||'').toLowerCase();return m.vals.filter(v=>!q||v.toLowerCase().includes(q));}
-function msPick(id,i,on){const m=MS[id];if(m.radio){m.sel=new Set([m.vals[i]]);msDraw(id);msClose();render();return;}if(m.single)m.sel=on?new Set([m.vals[i]]):new Set();else on?m.sel.add(m.vals[i]):m.sel.delete(m.vals[i]);msDraw(id);msLater();}
-function msAll(id,on){const m=MS[id];msShown(id).forEach(v=>on?m.sel.add(v):m.sel.delete(v));msDraw(id);msLater();}
-function msOnly(id){const m=MS[id];m.sel=new Set(msShown(id));msDraw(id);msLater();}
+function msPick(id,i,on){const m=MS[id];if(m.radio){m.sel=new Set([m.vals[i]]);msDraw(id);msClose();render();return;}if(m.single)m.sel=on?new Set([m.vals[i]]):new Set();else on?m.sel.add(m.vals[i]):m.sel.delete(m.vals[i]);msEx(id);msDraw(id);msLater();}
+function msAll(id,on){const m=MS[id];msShown(id).forEach(v=>on?m.sel.add(v):m.sel.delete(v));msEx(id);msDraw(id);msLater();}
+function msOnly(id){const m=MS[id];m.sel=new Set(msShown(id));msEx(id,true);msDraw(id);msLater();}
 document.addEventListener('click',msClose);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')msClose();});
 
@@ -2311,7 +2312,7 @@ function styleHtml(c,path){
   const kids=new Map();sub.forEach(x=>{const k=x.code.split('\t')[0];if(!kids.has(k))kids.set(k,[]);kids.get(k).push(x);});
   const subK=m=>{const k=sty(m),v=m?(hasColor?(m[7]||'(no colour)'):(m[3]||'(no style code)')):'';return k+'\t'+v;};
   const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,sub,path,tot:{},hasColor,hasS,sty,subK,byQ:STY_BY==='qty',o:{from,to,months,days,cut:o.cut,only:ONLY},c};
-  if(!sold.length&&!st.length&&!msPicked('fSeason')&&!msPicked('fStyle'))return'';
+  if(!sold.length&&!st.length&&!msPicked('fSeason')&&!styPick())return'';
   if(sold.length&&!sold.some(x=>x.code!=='(NO STYLE)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE NAME / STYLE CODE column, so styles can’t be shown.</p></div>`;
   let cum=0,n80=0;sold.forEach(x=>{cum+=x.nsv;x.cum=tot?cum/tot:0;if(x.cum-x.nsv/tot<0.8)n80++;});
   // top / bottom N styles ranked by NSV or Sale Qty (Sumit, 2026-12-20): N = 10, 20, 30, 50 or 100; share and Cum. % follow the same measure
@@ -2342,7 +2343,7 @@ function styleHtml(c,path){
     <div class="card-s" style="margin:6px 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span><b>Top ${N} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl}</span>
       <span style="display:inline-flex;align-items:center;gap:5px">Rank by <span class="seg small"><button class="${by==='nsv'?'active':''}" onclick="styBy('nsv')">NSV</button><button class="${byQ?'active':''}" onclick="styBy('qty')">Qty</button>${hasS?`<button class="${by==='st'?'active':''}" onclick="styBy('st')">Sell-through</button>`:''}</span></span>
       <span class="fl" style="flex:none;flex-direction:row;align-items:center;gap:5px" title="The seasons (Item Master SEASON) of the items that sold for the other filters">Season <div class="ms" id="fSeason"></div></span>
-      <span class="fl" style="flex:none;flex-direction:row;align-items:center;gap:5px" title="The styles that sold for the other filters. Tick one or more; none ticked = all styles">Style <div class="ms" id="fStyle" style="width:170px"></div></span>
+      <span class="fl" style="flex:none;flex-direction:row;align-items:center;gap:5px" title="The styles that sold for the other filters. All are ticked: search a style and untick it to leave it out. For just a few: search, then Only these">Style <div class="ms" id="fStyle" style="width:170px"></div></span>
       <label style="display:inline-flex;align-items:center;gap:5px;margin-left:auto">Show top <select class="plain" onchange="styN(this.value)">${[10,20,30,50,100].map(n=>`<option value="${n}"${n===STY_N?' selected':''}>${n}</option>`).join('')}</select></label></div>
     <div class="tw" data-nosort><table class="rep">${th(true)}<tbody>${topTot()}${top.map((x,i)=>row(x,i+1,true)).join('')||`<tr><td colspan="20" style="text-align:center;padding:18px;color:var(--muted)">No data for these filters${styPickTxt()}. Change a pick above.</td></tr>`}</tbody></table></div>`;
   if(bot.length)h+=`<div class="card-s" style="margin:12px 0 4px"><b>Bottom ${bot.length} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl} (styles with a sale; lowest first)</div>
@@ -2452,16 +2453,26 @@ function styStores(code,cum){
     cols:shownCols(['qty','nsv2',X.byQ?'shareQ':'share',...(cum?['cum']:[]),'disc','stk','st','asp','gp','gpp'])};LTOP=0;LQ='';drawStores();
 }
 const styName=m=>m?((m[4]||m[3]||'(no style)').trim().toUpperCase()):ENGINE.UNMAPPED;
-function styKeep(noStyle){const k=keepFn(),S=msPicked('fSeason'),Y=noStyle?null:msPicked('fStyle');if(!S&&!Y)return k;
+function styKeep(noStyle){const k=keepFn(),S=msPicked('fSeason'),Y=noStyle?null:styPick();if(!S&&!Y)return k;
   return(p,b,d,m)=>(!k||k(p,b,d,m))&&(!S||S.has(seasonOf(m)))&&(!Y||Y.has(styName(m)));}
-const styPickTxt=()=>{const t=[['fSeason','season'],['fStyle','style']].filter(([id])=>msPicked(id)).map(([id,n])=>n+' '+esc([...msPicked(id)].join(', ')));return t.length?' ('+t.join(' · ')+')':'';};
-// Style name filter (Sumit, 2026-12-29): the styles sold for the other filters, Season included. The list is long, so it starts with
-// nothing ticked = all styles: search, then tick. A style picked stays in the list even when nothing sold in it; another brand starts afresh.
+const styPickTxt=()=>{const t=[],S=msPicked('fSeason'),Y=styPick();if(S)t.push('season '+esc([...S].join(', ')));if(Y)t.push((Y.ex?'without style ':'style ')+esc(Y.list.slice(0,5).join(', ')+(Y.list.length>5?' +'+(Y.list.length-5):'')));return t.length?' ('+t.join(' · ')+')':'';};
+// Style name filter (Sumit, 2026-12-29): the styles sold for the other filters, Season included; all ticked by default, so one style can be
+// searched and unticked. ex = unticked from "all": everything but those styles counts, also styles that come into the list later (another
+// month, FY …) and those with only returns or stock. Otherwise (Only these, or ticked after clearing all) just the ticked ones count.
+// A style unticked or picked stays in the list even when nothing sold in it; another brand starts afresh.
+function styPick(){const m=MS.fStyle;if(!m)return null;
+  if(!m.ex)return!m.sel.size?null:{ex:false,list:[...m.sel],has:n=>m.sel.has(n)};
+  const out=new Set(m.vals.filter(v=>!m.sel.has(v)));return!out.size?null:{ex:true,list:[...out],has:n=>!out.has(n)};}
 function styFilter(o){
-  const sc=EBO+'\t'+BRAND,old=MS.fStyle&&MS.fStyle.scope===sc?MS.fStyle:null,picked=old&&old.sel.size&&old.sel.size<old.vals.length?old.sel:null;
+  const sc=EBO+'\t'+BRAND,old=MS.fStyle&&MS.fStyle.scope===sc?MS.fStyle:null,sv=PEND&&PEND.sty;if(PEND){delete PEND.sty;if(PEND.ms)delete PEND.ms.fStyle;}
+  const P=old?styPick():sv&&sv.scope===sc?{ex:sv.ex,list:sv.list}:null;
   const v=new Set(ENGINE.styles(SUM[FY],null,MASTER,{...o,keep:styKeep(true),keyOf:m=>{const k=styName(m);return[k,k];}}).filter(x=>x.nsv>0).map(x=>x.code));
-  if(picked)picked.forEach(x=>v.add(x));
-  MS.fStyle={vals:[...v].sort((a,b)=>a.localeCompare(b)),sel:new Set(picked||[]),emptyAll:true,noneAll:true,scope:sc};msDraw('fStyle');}
+  if(P)P.list.forEach(x=>v.add(x));
+  const vals=[...v].sort((a,b)=>a.localeCompare(b)),L=new Set(P?P.list:[]),none=old&&!old.ex&&!old.sel.size;   // cleared, about to tick: stays clear
+  MS.fStyle={vals,sel:new Set(none?[]:!P?vals:vals.filter(x=>L.has(x)!==P.ex)),ex:none?false:P?P.ex:true,emptyAll:true,noneAll:true,scope:sc,
+    labelFn(){const n=this.vals.length-this.sel.size;return this.ex?(n===1?'All except '+this.vals.find(x=>!this.sel.has(x)):'All except '+n+' styles'):this.sel.size===1?[...this.sel][0]:this.sel.size+' of '+this.vals.length+' selected';}};msDraw('fStyle');}
+// after a tick: all ticked = "all" again, none ticked = picking from scratch
+function msEx(id,only){const m=MS[id];if(!m.noneAll)return;if(m.sel.size===m.vals.length)m.ex=true;else if(only||!m.sel.size)m.ex=false;}
 // one total of several style rows: the figures add up, a store that sold several of them counts once
 function styTotal(rows,code){
   const T={code,name:'',posN:0},P=new Map();rows.forEach(x=>{['qty','nsv','mrp','nsvM','ly','lyQ','gp','gpNR','nsvC','stk'].forEach(f=>{T[f]=(T[f]||0)+(x[f]||0);});if(x.posQ)x.posQ.forEach((q,pk)=>P.set(pk,(P.get(pk)||0)+q));});
