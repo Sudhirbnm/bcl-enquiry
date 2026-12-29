@@ -225,6 +225,7 @@ table.rep{border-collapse:separate;border-spacing:0;width:100%;font-variant-nume
   .fl{flex:1 1 45%}
   .ms-btn{min-width:0;max-width:none}
   .ms-pan{min-width:100%}
+  #fStyle .ms-pan{position:fixed;left:4vw;top:auto;margin-top:4px}
   .fl-actions{margin-left:0;width:100%}
   .main{padding:4px 10px 30px;width:auto}
   .card{padding:12px}
@@ -1029,7 +1030,7 @@ const ENGINE=(function(){
           if(!x){x={code,name:kn[1],brand,dept,qty:0,nsv:0,mrp:0,nsvM:0,ly:0,lyQ:0,gp:0,gpNR:0,nsvC:0,nr:0,nsvMg:0,stk:0,pos:new Map(),eans:new Set(),sea:new Map()};S.set(code,x);}
           x.stk+=q;(x.sq||(x.sq=new Map())).set(ean,(x.sq.get(ean)||0)+q);if(m&&m[8]&&!x.sea.has(m[8]))x.sea.set(m[8],0);}}
     }
-    const out=[...S.values()].map(x=>{let p=0;x.pos.forEach(q=>{if(q>0)p++;});x.posN=p;x.eanN=x.eans.size;x.topE=topOf(x.eq)||topOf(x.sq);delete x.eq;delete x.sq;x.seasons=[...x.sea].sort((a,b)=>b[1]-a[1]||String(a[0]).localeCompare(String(b[0]))).map(e=>e[0]);delete x.pos;delete x.eans;delete x.sea;return x;});
+    const out=[...S.values()].map(x=>{let p=0;x.pos.forEach(q=>{if(q>0)p++;});x.posN=p;x.eanN=x.eans.size;x.topE=topOf(x.eq)||topOf(x.sq);delete x.eq;delete x.sq;if(opt.keepPos)x.posQ=x.pos;x.seasons=[...x.sea].sort((a,b)=>b[1]-a[1]||String(a[0]).localeCompare(String(b[0]))).map(e=>e[0]);delete x.pos;delete x.eans;delete x.sea;return x;});
     return out.sort((a,b)=>b.nsv-a.nsv||a.code.localeCompare(b.code));
   }
   // ---- EBO review (Sumit, 2026-12-20): every EBO store, line by line (Brand × Dept), month by month ----
@@ -1424,8 +1425,8 @@ function msDraw(id){
   const m=MS[id],el=document.getElementById(id);if(!el)return;const q=(el.querySelector('.ms-q')||{}).value||'',ol=el.querySelector('.ms-list'),sTop=ol?ol.scrollTop:0;
   const wasOpen=el.classList.contains('open');
   const shown=m.vals.filter(v=>!q||v.toLowerCase().includes(q.toLowerCase()));
-  const allOn=shown.length>0&&shown.every(v=>m.sel.has(v)),nc=m.vals.length>12?Math.min(3,Math.ceil(m.vals.length/12)):1,nt=m.note||null;
-  el.innerHTML=`<button type="button" class="ms-btn${m.sel.size<m.vals.length?' part':''}" onclick="msToggle('${id}',event)" title="${esc([...m.sel].join(', '))}">${esc(msLabel(m))}</button>
+  const allOn=shown.length>0&&shown.every(v=>m.sel.has(v)),nc=m.vals.length>12?Math.min(m.noneAll?2:3,Math.ceil(m.vals.length/12)):1,nt=m.note||null;
+  el.innerHTML=`<button type="button" class="ms-btn${m.sel.size<m.vals.length&&!(m.noneAll&&!m.sel.size)?' part':''}" onclick="msToggle('${id}',event)" title="${m.noneAll&&m.sel.size===m.vals.length?'':esc([...m.sel].join(', '))}">${esc(msLabel(m))}</button>
     <div class="ms-pan${nc>1?' wide':''}" onclick="event.stopPropagation()"${nc>1?` style="width:${nc*(nt?225:190)+20}px"`:''}>
       ${m.vals.length>8?`<input class="ms-q" placeholder="Search…" value="${esc(q)}" oninput="msDraw('${id}')">`:''}
       ${m.single||m.radio?'':`<label class="ms-it ms-all"><input type="checkbox" ${allOn?'checked':''} onchange="msAll('${id}',this.checked)"><span>Select all${q?' (shown)':''}</span></label>`}
@@ -1550,7 +1551,7 @@ function homeFY(list){const c=curFY();return list.includes(c)?c:list.slice().sor
 // never part of it, so each tab keeps its own Stores default (Summary opens on All).
 // The View by · rows / View by · columns / Columns pickers show only in the owner's login (Sumit, 2026-12-25); everyone else
 // always gets the owner's saved default for them (or the built-in one), whatever their last visit or a link had.
-const VD_SKIP=new Set(['fMonth','fWeek','fYears','fBrand','fParty','fDept','fCat','fSeason','fDisc','fBase']);
+const VD_SKIP=new Set(['fMonth','fWeek','fYears','fBrand','fParty','fDept','fCat','fSeason','fDisc','fBase','fStyle']);
 const VD_LOCK=['fYoyDim','fYoyCols','fSumRows','fCatRows','fPerfRows','fZoneRows','fEboRows','fEboCol','fSumMet'];
 const VD_OWNER=OWNER;   // the owner check above (Margin master tab uses it too)
 if(!VD_OWNER){const st=document.createElement('style');st.textContent=VD_LOCK.map(id=>'#fl'+id.slice(1)).join(',')+'{display:none!important}';document.head.appendChild(st);}
@@ -1908,7 +1909,7 @@ function drawStores(){
   const e=STORELIST,{all,rows,cols,tot,base,oth,othT}=storeView(e),c=e.c||{},cl=c.closed?'LY ':'';
   const per='FY '+FY+' · '+monthSel().label,cell=(k,n)=>tdCls(STC[k].td(n,base,c),'n'),th=h=>h.replace(/^<td/,'<th').replace(/td>$/,'th>');
   let h=`<div class="md-h" data-winbar><div><div class="card-t">${WIN.bar('closeStores()')}${e.sty?'Stores':'Active POS'} · ${esc(e.path)}${c.ltl?' · '+c.ltl+' stores':''}</div>
-    <div class="card-s">${lsCount(rows.length,all.length,'stores')}${e.sty?` (<b>${e.sty.sell}</b> selling, <b>${e.sty.ns}</b> not selling: stores in these filters that sold other items but not this one)`:''} · ${esc(per)} · NSV in ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
+    <div class="card-s">${lsCount(rows.length,all.length,'stores')}${e.sty?` (<b>${e.sty.sell}</b> selling, <b>${e.sty.ns}</b> not selling: stores in these filters that sold other items but not ${e.sty.many?'these':'this one'})`:''} · ${esc(per)} · NSV in ₹ Lakhs · tick the columns you want in the Excel</div><div class="card-s" id="stNote" style="color:var(--red)"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${lsTopBox('stores')}</div></div>
     <div><button class="btn btn-sm" id="stDl" onclick="dlStores()">${stDlLabel(e)}</button>${stCanFile()?' <button class="btn btn-sm" onclick="shareStores()" title="Share the Excel (ticked columns) to WhatsApp, Outlook, Teams…">↗ Share Excel</button>':''} <button class="btn btn-sm" onclick="waStores()" title="Send the Excel (ticked columns) on WhatsApp">WhatsApp with Excel</button> <button class="btn btn-sm" onclick="mailStores()" title="Download an Outlook draft with the Excel (ticked columns) attached: open it, add To and press Send">✉ Email with Excel</button> <button class="btn btn-sm" onclick="closeStores()">Close</button></div></div>
     <div class="tw md-b"><table class="rep dt"><thead>${stPickRow(e)}<tr class="ttop"><th class="lbl"></th><th class="lbl">Total</th><th class="lbl">${rows.length.toLocaleString('en-IN')} stores${oth?' + no net sale':''}</th>${cols.map(k=>th(cell(k,tot))).join('')}</tr>
@@ -2304,13 +2305,13 @@ function styleHtml(c,path){
   const hasColor=Object.values(MASTER.map).some(m=>m[7]);
   styFilterBar({from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),only:ONLY});
   const o={from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),keep:styKeep(),only:ONLY,...gpOpt(),...stkOpt()},hasS=!!STOCK&&(stkPos()||!c.ltl);
-  const sty=m=>m?((m[4]||m[3]||'(no style)').trim().toUpperCase()):ENGINE.UNMAPPED;
-  const st=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m);return[k,k];}});
+  const sty=styName;
+  const st=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keepPos:true,keyOf:m=>{const k=sty(m);return[k,k];}});
   const sub=ENGINE.styles(SUM[FY],ly,MASTER,{...o,keyOf:m=>{const k=sty(m),v=m?(hasColor?(m[7]||'(no colour)'):(m[3]||'(no style code)')):'';return[k+'\t'+v,v];}});
   const kids=new Map();sub.forEach(x=>{const k=x.code.split('\t')[0];if(!kids.has(k))kids.set(k,[]);kids.get(k).push(x);});
   const subK=m=>{const k=sty(m),v=m?(hasColor?(m[7]||'(no colour)'):(m[3]||'(no style code)')):'';return k+'\t'+v;};
-  const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,sub,path,hasColor,hasS,sty,subK,byQ:STY_BY==='qty',o:{from,to,months,days,cut:o.cut,only:ONLY},c};
-  if(!sold.length&&!st.length&&!msPicked('fSeason'))return'';
+  const sold=st.filter(x=>x.nsv>0),tot=sold.reduce((a,x)=>a+x.nsv,0);STYLES={st,sub,path,tot:{},hasColor,hasS,sty,subK,byQ:STY_BY==='qty',o:{from,to,months,days,cut:o.cut,only:ONLY},c};
+  if(!sold.length&&!st.length&&!msPicked('fSeason')&&!msPicked('fStyle'))return'';
   if(sold.length&&!sold.some(x=>x.code!=='(NO STYLE)'&&x.code!==ENGINE.UNMAPPED))return`<div class="card"><div class="card-t">Style performance</div><p class="note">The Item Master has no STYLE NAME / STYLE CODE column, so styles can’t be shown.</p></div>`;
   let cum=0,n80=0;sold.forEach(x=>{cum+=x.nsv;x.cum=tot?cum/tot:0;if(x.cum-x.nsv/tot<0.8)n80++;});
   // top / bottom N styles ranked by NSV or Sale Qty (Sumit, 2026-12-20): N = 10, 20, 30, 50 or 100; share and Cum. % follow the same measure
@@ -2322,7 +2323,14 @@ function styleHtml(c,path){
   const N=Math.min(STY_N,rk.length),top=rk.slice(0,N),bot=rk.length>N?rk.slice(-Math.min(STY_N,rk.length-N)).reverse():[],mLbl=by==='st'?'Sell-through':byQ?'Sale Qty':'NSV';
   const cells=(x,showCum,cumV)=>{const d=x.mrp>0?1-x.nsvM/x.mrp:null;
     return`<td>${fQ(x.qty)}</td><td>${fL2(x.nsv)}</td><td>${totV?(val(x)/totV*100).toFixed(1)+'%':'–'}</td>${showCum?`<td>${cumV==null?'':Math.round(cumV*100)+'%'}</td>`:''}
-      <td>${fP(d)}</td><td class="pos"><a class="poslink" href="javascript:void 0" onclick="event.stopPropagation();styStores(${esc(JSON.stringify(x.code))},${showCum?1:0})" title="Stores selling and not selling this ${x.code.includes('\t')?'colour':'style'}">${fQ(x.posN)}</a></td>${hasS?`<td>${fQ(x.stk)}</td><td>${stv(x)==null?'–':Math.round(stv(x)*100)+'%'}</td>`:''}<td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}`;};
+      <td>${fP(d)}</td><td class="pos"><a class="poslink" href="javascript:void 0" onclick="event.stopPropagation();styStores(${esc(JSON.stringify(x.code))},${showCum?1:0})" title="Stores selling and not selling ${x.codes?'these styles':'this '+(x.code.includes('\t')?'colour':'style')}">${fQ(x.posN)}</a></td>${hasS?`<td>${fQ(x.stk)}</td><td>${stv(x)==null?'–':Math.round(stv(x)*100)+'%'}</td>`:''}<td>${x.qty?fR(x.nsv*1e5/x.qty):'–'}</td>${gp2(x.gp,x.gpNR)}`;};
+  // total rows (Sumit, 2026-12-29), first under the headings so a list of 100 needs no scrolling: the whole sale for these filters, returns and
+  // stock of styles with no net sale included, so it agrees with the other tabs,
+  // and, when the list stops at the top N, those N. The ratios come from the totals; POS selling counts each store once.
+  const totRow=(id,rows,label,cls,showCum)=>{const T=styTotal(rows,id);T.n=id==='=all'?rk.length:rows.length;STYLES.tot[id]=T;
+    return`<tr class="${cls}"><td></td><td class="lbl">${label}</td><td></td>${cells(T,showCum,totV?(id==='=all'?rk:rows).reduce((a,x)=>a+Math.max(0,val(x)),0)/totV:null)}</tr>`;};
+  const nSt=n=>n.toLocaleString('en-IN')+' style'+(n===1?'':'s');
+  const topTot=()=>!rk.length?'':totRow('=all',st,`Total · ${rk.length>1?'all ':''}${nSt(rk.length)}`,'tot',true)+(N<rk.length?totRow('=top',top,`Top ${nSt(N)}`,'ptot',true):'');
   const row=(x,i,showCum)=>{const k='sty\t'+x.code,op=TGL.has(k),ks=(kids.get(x.code)||[]).filter(y=>y.nsv||y.ly||y.stk);
     let h=`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td>${i}</td><td class="lbl"${imgAt(x.topE,false,x.name)}><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)} <span class="sg">${ks.length} ${hasColor?'colour':'code'}${ks.length===1?'':'s'}${seaTxt(x)?' · '+esc(seaTxt(x)):''}</span></td><td class="lbl">${esc(x.dept)}</td>${cells(x,showCum,x.cumR)}</tr>`;
     if(op)ks.forEach(y=>{const ys=y.seasons&&y.seasons.join(',')!==(x.seasons||[]).join(',')?seaTxt(y):'';h+=`<tr class="lp"><td></td><td class="lbl" style="padding-left:30px"${imgAt(y.topE,hasColor,x.name+(hasColor?' · '+y.name:''))}>${esc(y.name)}${ys?` <span class="sg">${esc(ys)}</span>`:''}</td><td class="lbl">${esc(y.dept)}</td>${cells(y,showCum,null)}</tr>`;});
@@ -2333,13 +2341,14 @@ function styleHtml(c,path){
     <div><button class="btn btn-sm" onclick="dlStyles()">⬇ Excel (all styles)</button></div></div>
     <div class="card-s" style="margin:6px 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span><b>Top ${N} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl}</span>
       <span style="display:inline-flex;align-items:center;gap:5px">Rank by <span class="seg small"><button class="${by==='nsv'?'active':''}" onclick="styBy('nsv')">NSV</button><button class="${byQ?'active':''}" onclick="styBy('qty')">Qty</button>${hasS?`<button class="${by==='st'?'active':''}" onclick="styBy('st')">Sell-through</button>`:''}</span></span>
-      <span class="fl" style="flex-direction:row;align-items:center;gap:5px" title="The seasons (Item Master SEASON) of the items that sold for the other filters">Season <div class="ms" id="fSeason"></div></span>
-      <label style="display:inline-flex;align-items:center;gap:5px">Show top <select class="plain" onchange="styN(this.value)">${[10,20,30,50,100].map(n=>`<option value="${n}"${n===STY_N?' selected':''}>${n}</option>`).join('')}</select></label></div>
-    <div class="tw" data-nosort><table class="rep">${th(true)}<tbody>${top.map((x,i)=>row(x,i+1,true)).join('')||`<tr><td colspan="20" style="text-align:center;padding:18px;color:var(--muted)">No data for these filters${msPicked('fSeason')?' (season '+esc([...msPicked('fSeason')].join(', '))+')':''}. Change a pick above.</td></tr>`}</tbody></table></div>`;
+      <span class="fl" style="flex:none;flex-direction:row;align-items:center;gap:5px" title="The seasons (Item Master SEASON) of the items that sold for the other filters">Season <div class="ms" id="fSeason"></div></span>
+      <span class="fl" style="flex:none;flex-direction:row;align-items:center;gap:5px" title="The styles that sold for the other filters. Tick one or more; none ticked = all styles">Style <div class="ms" id="fStyle" style="width:170px"></div></span>
+      <label style="display:inline-flex;align-items:center;gap:5px;margin-left:auto">Show top <select class="plain" onchange="styN(this.value)">${[10,20,30,50,100].map(n=>`<option value="${n}"${n===STY_N?' selected':''}>${n}</option>`).join('')}</select></label></div>
+    <div class="tw" data-nosort><table class="rep">${th(true)}<tbody>${topTot()}${top.map((x,i)=>row(x,i+1,true)).join('')||`<tr><td colspan="20" style="text-align:center;padding:18px;color:var(--muted)">No data for these filters${styPickTxt()}. Change a pick above.</td></tr>`}</tbody></table></div>`;
   if(bot.length)h+=`<div class="card-s" style="margin:12px 0 4px"><b>Bottom ${bot.length} of ${rk.length.toLocaleString('en-IN')} styles</b> by ${mLbl} (styles with a sale; lowest first)</div>
-    <div class="tw" data-nosort><table class="rep">${th(false)}<tbody>${bot.map((x,i)=>row(x,rk.length-i,false)).join('')}</tbody></table></div>`;
+    <div class="tw" data-nosort><table class="rep">${th(false)}<tbody>${totRow('=bot',bot,`Total · bottom ${nSt(bot.length)}`,'tot',false)}${bot.map((x,i)=>row(x,rk.length-i,false)).join('')}</tbody></table></div>`;
   const dead=st.filter(x=>!(x.nsv>0)&&x.ly>0).length,idle=hasS?st.filter(x=>!(x.nsv>0)&&x.stk>0):[],idleQ=idle.reduce((a,x)=>a+x.stk,0);
-  h+=`<p class="note" style="margin-top:8px">${dead?dead.toLocaleString('en-IN')+' styles sold last year (same days) but have no sale now. ':''}${hasS?'Stock Qty = current stock (latest stock file)'+(c.ltl?' in the '+c.ltl+' stores':'')+'. ':''}${idle.length?idle.length.toLocaleString('en-IN')+' styles hold '+fQ(idleQ)+' pcs of stock with no sale in the period. ':''}${hasS?'Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty), for the months and stores picked; ranked by sell-through, the % and Cum. % columns are of NSV. ':''}${STOCK?'':'Stock position by style will be added once the stock file is connected. '}Season (beside Rank by): only the seasons of items that sold for the other filters. % of NSV / Qty and Cum. % are of the whole sale for the other filters (the Season pick left out), so a season's styles show their share of the total. Click a POS selling number for the stores selling and not selling that style. The Excel download has every style and every ${hasColor?'colour':'style code'} with LY figures.</p></div>`;
+  h+=`<p class="note" style="margin-top:8px">${dead?dead.toLocaleString('en-IN')+' styles sold last year (same days) but have no sale now. ':''}${hasS?'Stock Qty = current stock (latest stock file)'+(c.ltl?' in the '+c.ltl+' stores':'')+'. ':''}${idle.length?idle.length.toLocaleString('en-IN')+' styles hold '+fQ(idleQ)+' pcs of stock with no sale in the period. ':''}${hasS?'Sell-through = Sale Qty ÷ (Sale Qty + current Stock Qty), for the months and stores picked; ranked by sell-through, the % and Cum. % columns are of NSV. ':''}${STOCK?'':'Stock position by style will be added once the stock file is connected. '}Season (beside Rank by): only the seasons of items that sold for the other filters. % of NSV / Qty and Cum. % are of the whole sale for the other filters (the Season and Style picks left out), so the styles picked show their share of the total. The total row is the whole sale for these filters, not only the styles listed, with the returns and stock of styles that have no net sale, so it agrees with the other tabs; its Disc%, Sell-through, ASP and GP% are worked out from the totals and its POS selling counts each store once. Click a POS selling number for the stores selling and not selling that style. The Excel download has every style and every ${hasColor?'colour':'style code'} with LY figures.</p></div>`;
   return h;
 }
 let STY_BY='nsv',STY_N=20;
@@ -2410,6 +2419,7 @@ let STY_TOT=null;
 function styFilterBar(o){
   STY_TOT=null;if(!styOn())return;
   const all=ENGINE.styles(SUM[FY],null,MASTER,{...o,keep:keepFn(),keyOf:m=>{const k=seasonOf(m);return[k,k];}});
+  styFilter(o);
   STY_TOT={nsv:all.reduce((a,x)=>a+Math.max(0,x.nsv),0),qty:all.reduce((a,x)=>a+Math.max(0,x.qty),0)};
   const v=new Set(all.filter(x=>x.qty>0||x.nsv>0).map(x=>x.code));
   const old=MS.fSeason;if(old&&old.sel.size&&old.sel.size<old.vals.length)old.sel.forEach(x=>v.add(x));
@@ -2419,7 +2429,7 @@ function styFilterBar(o){
 // POS selling (Sumit, 2026-12-20): the stores that sold this style / colour, then the stores in these filters
 // (months, stores, party, dept, category… Season left out) that sold something but not this style
 function styStores(code,cum){
-  const X=STYLES;if(!X)return;const isSub=code.includes('\t'),kf=isSub?X.subK:X.sty,o=X.o,cut=o.cut||{mi:11,dom:31},mp=MASTER.map,k0=keepFn(),k1=styKeep(),only=o.only;
+  const X=STYLES;if(!X)return;const G=X.tot[code]||null,isSub=code.includes('\t'),kf=G?(m=>G.codes.has(X.sty(m))?code:''):isSub?X.subK:X.sty,o=X.o,cut=o.cut||{mi:11,dom:31},mp=MASTER.map,k0=keepFn(),k1=styKeep(),only=o.only;
   const inM=mi=>!(o.months?!o.months.has(mi):(o.from!=null&&(mi<o.from||mi>o.to)));
   const P=new Map(),scope=new Map(),get=pk=>{let r=P.get(pk);if(!r){r={qty:0,nsv:0,mrp:0,nsvM:0,gp:0,gpNR:0,nsvC:0,stk:0};P.set(pk,r);}return r;};
   for(const r of SUM[FY]){const mi=r[2];if(o.days?!o.days.has(mi*32+(r[6]||1)):(!inM(mi)||(!cut.monthOnly&&mi>cut.mi)||(mi===cut.mi&&(r[6]||1)>cut.dom)))continue;
@@ -2437,11 +2447,25 @@ function styStores(code,cum){
   P.forEach((x,pk)=>{if(x.qty>0)rows.push(tup(pk,x));});
   const sell=rows.length;
   scope.forEach((q,pk)=>{if(q>0&&!(P.has(pk)&&P.get(pk).qty>0)){ns++;rows.push(tup(pk,P.get(pk)));}});
-  const name=isSub?code.replace('\t',' › '):code;
-  STORELIST={n:{stores:rows,pos:sell},path:X.path+' · '+name,c:{ltl:X.c.ltl,hasLY:false},sty:{name,sell,ns},fig:(isSub?X.sub:X.st).find(x=>x.code===code),
+  const name=G?(code==='=all'?'':code==='=top'?'Top ':'Bottom ')+G.n.toLocaleString('en-IN')+' style'+(G.n===1?'':'s'):isSub?code.replace('\t',' › '):code;
+  STORELIST={n:{stores:rows,pos:sell},path:X.path+' · '+name,c:{ltl:X.c.ltl,hasLY:false},sty:{name,sell,ns,many:!!G&&G.n>1},fig:G||(isSub?X.sub:X.st).find(x=>x.code===code),
     cols:shownCols(['qty','nsv2',X.byQ?'shareQ':'share',...(cum?['cum']:[]),'disc','stk','st','asp','gp','gpp'])};LTOP=0;LQ='';drawStores();
 }
-function styKeep(){const k=keepFn(),S=msPicked('fSeason');if(!S)return k;return(p,b,d,m)=>(!k||k(p,b,d,m))&&S.has(seasonOf(m));}
+const styName=m=>m?((m[4]||m[3]||'(no style)').trim().toUpperCase()):ENGINE.UNMAPPED;
+function styKeep(noStyle){const k=keepFn(),S=msPicked('fSeason'),Y=noStyle?null:msPicked('fStyle');if(!S&&!Y)return k;
+  return(p,b,d,m)=>(!k||k(p,b,d,m))&&(!S||S.has(seasonOf(m)))&&(!Y||Y.has(styName(m)));}
+const styPickTxt=()=>{const t=[['fSeason','season'],['fStyle','style']].filter(([id])=>msPicked(id)).map(([id,n])=>n+' '+esc([...msPicked(id)].join(', ')));return t.length?' ('+t.join(' · ')+')':'';};
+// Style name filter (Sumit, 2026-12-29): the styles sold for the other filters, Season included. The list is long, so it starts with
+// nothing ticked = all styles: search, then tick. A style picked stays in the list even when nothing sold in it; another brand starts afresh.
+function styFilter(o){
+  const sc=EBO+'\t'+BRAND,old=MS.fStyle&&MS.fStyle.scope===sc?MS.fStyle:null,picked=old&&old.sel.size&&old.sel.size<old.vals.length?old.sel:null;
+  const v=new Set(ENGINE.styles(SUM[FY],null,MASTER,{...o,keep:styKeep(true),keyOf:m=>{const k=styName(m);return[k,k];}}).filter(x=>x.nsv>0).map(x=>x.code));
+  if(picked)picked.forEach(x=>v.add(x));
+  MS.fStyle={vals:[...v].sort((a,b)=>a.localeCompare(b)),sel:new Set(picked||[]),emptyAll:true,noneAll:true,scope:sc};msDraw('fStyle');}
+// one total of several style rows: the figures add up, a store that sold several of them counts once
+function styTotal(rows,code){
+  const T={code,name:'',posN:0},P=new Map();rows.forEach(x=>{['qty','nsv','mrp','nsvM','ly','lyQ','gp','gpNR','nsvC','stk'].forEach(f=>{T[f]=(T[f]||0)+(x[f]||0);});if(x.posQ)x.posQ.forEach((q,pk)=>P.set(pk,(P.get(pk)||0)+q));});
+  P.forEach(q=>{if(q>0)T.posN++;});T.codes=new Set(rows.map(x=>x.code));return T;}
 function styBy(v){STY_BY=v;render();}
 function styN(v){STY_N=Math.max(1,+v||20);render();}
 function dlStyles(){
@@ -2450,7 +2474,7 @@ function dlStyles(){
     'Disc%':x.mrp>0?+((1-x.nsvM/x.mrp)*100).toFixed(1):'','POS selling':x.posN,...(STYLES.hasS?{'Stock Qty.':Math.round(x.stk||0),'Sell-through %':x.qty>0&&x.qty+(x.stk||0)>0?+(x.qty/(x.qty+(x.stk||0))*100).toFixed(1):''}:{}),'NSV ASP (₹)':x.qty?Math.round(x.nsv*1e5/x.qty):'',...gpXl(x.gp,x.gpNR),'EANs sold':x.eanN});
   const lv=STYLES.hasColor?'Colour':'Style code';
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.st.map((x,i)=>({'#':i+1,Style:x.name,Season:(x.seasons||[]).join(', '),Brand:x.brand,Dept:x.dept,...line(x)}))),'Styles');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.st.map((x,i)=>({'#':i+1,Style:x.name,Season:(x.seasons||[]).join(', '),Brand:x.brand,Dept:x.dept,...line(x)})).concat([{'#':'',Style:'Total',Season:'',Brand:'',Dept:'',...line(styTotal(STYLES.st,'')),'EANs sold':STYLES.st.reduce((a,x)=>a+x.eanN,0)}])),'Styles');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(STYLES.sub.map(x=>({Style:x.code.split('\t')[0],[lv]:x.name,Season:(x.seasons||[]).join(', '),Brand:x.brand,Dept:x.dept,...line(x)}))),'Style by '+lv.toLowerCase());
   XLSX.writeFile(wb,'BCL_Style_Performance_'+STYLES.path.replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
@@ -2733,7 +2757,11 @@ function renderView(c){
   else if(VIEW==='eoss')h=eossHtml(c,path)||msg('No EOSS sale','Nothing sold in '+esc(path)+' in December or January for these filters.');
   else if(VIEW==='rem')h=REM.html(c,path);
   else if(VIEW==='yoy')h=yoyHtml(c,path)||msg('No sale for these filters','Nothing sold in '+esc(path)+' for these filters in any year.');
-  document.getElementById('view').innerHTML=h;notesDown();if(MS.fSeason&&document.getElementById('fSeason'))msDraw('fSeason');eboSubDraw();
+  // Season and Style sit inside the card: a list that is open stays open, with its search and scroll, when a tick redraws the report
+  const op=['fSeason','fStyle'].map(id=>document.getElementById(id)).find(e=>e&&e.classList.contains('open')),was=op&&{id:op.id,q:(op.querySelector('.ms-q')||{}).value||'',top:(op.querySelector('.ms-list')||{}).scrollTop||0};
+  document.getElementById('view').innerHTML=h;notesDown();['fSeason','fStyle'].forEach(id=>{if(MS[id]&&document.getElementById(id))msDraw(id);});eboSubDraw();
+  if(was&&MS[was.id]&&document.getElementById(was.id)){const el=document.getElementById(was.id);el.classList.add('open');const i=el.querySelector('.ms-q');
+    if(i&&was.q){i.value=was.q;msDraw(was.id);}else if(i)i.focus();const l=el.querySelector('.ms-list');if(l)l.scrollTop=was.top;}
 }
 
 /* ── EBO STORES (Sumit, 2026-12-20): a page of its own, like a brand, for party EBO (all brands) ──
