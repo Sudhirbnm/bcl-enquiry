@@ -113,9 +113,15 @@ body.ph .md-b .ph-l .tt,body.ph .modal .ph-l .tt{bottom:0}
 .ph-l .dg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 10px}.ph-l .dg small{display:block;font:400 12.5px/1.3 var(--font);color:var(--t2)}.ph-l .dg div{font-weight:600;font-size:15.5px;overflow-wrap:anywhere}.ph-l .dg .lo div{font-size:12.5px;line-height:1.55}.ph-l .dg .w{grid-column:1/-1;font-weight:500}
 .ph-l .gh{font:600 13px var(--font);margin:12px 0 5px;padding-top:8px;border-top:1px solid var(--bd)}.ph-l .gh:first-child{margin-top:4px;border:0;padding-top:0}
 .ph-l .ob{display:flex;align-items:center;gap:6px;min-height:44px;margin-bottom:-10px;font:600 15px var(--font);color:var(--accent)}
+.ph-l .gt{padding:0 0 0 5px}.ph-l .gt .ob,.ph-l .gt .dg{margin:8px 12px 4px}.ph-l .gs{overflow-x:auto}
+.ph-l .gs table{width:100%;border-collapse:collapse;table-layout:fixed;font:500 13px/1.25 var(--num);font-variant-numeric:tabular-nums}.ph-l .gs table.g6{min-width:430px}.ph-l .gs table.g7{min-width:490px}
+.ph-l .gs :is(td,th){text-align:right;vertical-align:top;padding:7px 3px;border:0;border-bottom:1px solid #ddd3c8;white-space:nowrap;background:none;text-transform:none;letter-spacing:0}.ph-l .gs td:not(.up,.down,.neg,.od,.badv,.c-red,.c-amber,.c-green){color:var(--text)}.ph-l .gs .yh :is(td,th){font:600 12.5px var(--num);color:var(--t2);border-bottom-color:var(--bd2)}
+.ph-l .gs tr>:first-child{width:76px;text-align:left;white-space:normal;padding-left:7px;font:600 13px/1.25 var(--font);color:var(--text);position:sticky;left:0;background:#f1ece6}.ph-l .gs tbody tr:last-child>*{border-bottom:0}
+.ph-l .gs tr>.z{font-weight:700;background:#fff;border-left:2px solid var(--mark);padding-right:6px}.ph-l .gs .yh>.z{color:var(--text);font-weight:700}.ph-l .gs .chg{font-size:11.5px}.ph-l .gs .gr td{font-size:12px}.ph-l .gs .fl :is(td,th){padding-right:12px}.ph-l .gs .fl tr>:first-child{width:64px;font-family:var(--num)}.ph-l .gs .fl .yh>*{white-space:normal;vertical-align:bottom;font-size:12px}
 .ph-l .fw{padding:10px 12px;border-bottom:1px solid #ddd3c8;font:500 14px var(--font)}.ph-l .mr{display:block;width:100%;min-height:46px;font:600 15px var(--font);color:var(--accent);border-bottom:1px solid #ddd3c8}
 .ph-l :is(.up,.c-green){color:var(--green)}.ph-l :is(.down,.neg,.od,.badv,.c-red,.v.red){color:var(--red)}.ph-l .c-amber{color:var(--amber)}.ph-l .sg,.ph-l .chg{font-size:12.5px}.ph-l .chg{display:block;font-weight:500;white-space:nowrap}.ph-l .sg.st{display:inline-block;width:0;overflow:visible}.ph-l :is(.c,.dg) .poslink{color:inherit}
 .ph-cap{padding:0 12px 6px;font:500 13px var(--font);color:var(--t2)}
+@media(max-width:400px){.ph-l .gs table{font-size:12px}.ph-l .gs :is(td,th){padding-left:2px;padding-right:3px}.ph-l .gs tr>:first-child{width:62px;font-size:12px}.ph-l .gs tr>.z{padding-right:5px}.ph-l .gs .chg{font-size:11px}}
 /* the table itself: only the name column stays in place */
 body.ph .rep :is(th,td).pos{position:static;width:48px;min-width:48px;max-width:48px;padding-left:6px;padding-right:6px}
 body.ph .rep :is(th,td).tree{left:0;min-width:118px;max-width:150px;white-space:normal}
@@ -264,8 +270,13 @@ body.ph .md{padding:0}body.ph .md-box.card{padding-top:calc(12px + env(safe-area
     // last year's figure stands small under this year's
     const m = pick[0]; if (m && fig.length > 3) { const ly = fig.find(c => c !== m && !pick.includes(c) && (/^last year$/i.test(c.last) && c.group === m.group && /^this year$/i.test(m.last) || /^ly nsv$/i.test(c.last) && /^nsv$/i.test(m.last))); if (ly) pair.set(m, ly); }
     pick.sort((a, b) => a.x - b.x); if (m && pair.size) pick = [m, ...pick.filter(c => c !== m)];
-    const label = c => { let s = /^this year$/i.test(c.last) && c.group ? c.group : c.last || c.group; if (t.matches('.yoy') && YR.test(s) && c.group) s = c.group; if (/^(goly|growth)$/i.test(c.group) && !/goly|growth/i.test(s)) s = c.group + ' ' + s; return s.replace(/\s*\(₹L\/month\)/, '').replace(/^NSV$/, 'NSV ₹L'); };
-    return { t, n, cols, nm, up, pos, rk, side, pick, pair, cap, label, det: rest.filter(c => !pick.includes(c) && !side.slice(0, 2).includes(c) && ![...pair.values()].includes(c)), body, ttop: $$('thead tr.ttop', t) };
+    // the same headings (years) under every figure: an opened row shows them as one small table, figures down, years across
+    let grid = null; const gm = new Map(); rest.forEach(c => { if (c.group) gm.has(c.group) ? gm.get(c.group).push(c) : gm.set(c.group, [c]); });
+    const g1 = ([...gm.values()][0] || []).length, gl = [...gm.values()].map(a => a.slice(0, g1)), sg = a => a.map(c => c.last).join('|');
+    if (gl.length && gl[0].length > 1 && gl[0].length < 8 && YR.test(gl[0][0].last) && gl[0].every((c, i, a) => YR.test(c.last) || (i === a.length - 1 && /^total$/i.test(c.last))) && gl.every(a => sg(a) === sg(gl[0]))) grid = gl;
+    if (t.dataset.phCap) cap = t.dataset.phCap;
+    const label = c => { let s = /^this year$/i.test(c.last) && c.group ? c.group : c.last || c.group; if (t.matches('.yoy') && YR.test(s) && c.group) s = c.group.replace(/ \((growth|change, pts)\)$/, ''); if (/^(goly|growth)$/i.test(c.group) && !/goly|growth/i.test(s)) s = c.group + ' ' + s; return s.replace(/\s*\(₹L\/month\)/, '').replace(/^NSV$/, 'NSV ₹L'); };
+    return { t, n, cols, nm, up, pos, rk, side, pick, pair, cap, label, grid, gridLast: t.matches('.yoy'), det: rest.filter(c => !pick.includes(c) && !side.slice(0, 2).includes(c) && ![...pair.values()].includes(c)), body, ttop: $$('thead tr.ttop', t) };
   }
   // the figure as the table shows it, with its colour
   function cellHtml(c) { if (!c) return ''; const q = c.cloneNode(true); $$('.mk-g', q).forEach(e => e.remove()); $$('[id]', q).forEach(e => e.removeAttribute('id')); return q.innerHTML.trim(); }
@@ -278,7 +289,8 @@ body.ph .md{padding:0}body.ph .md-box.card{padding-top:calc(12px + env(safe-area
     $$('.xp,.tg,.tog,input,.mk-g,.arrow', q).forEach(e => e.remove());
     const link = $('a,button,[onclick]', q); return { t: clean(q.textContent), h: link ? q.innerHTML : '', s };
   }
-  const sigOf = (t, m) => (t.id || '') + '|' + m.cols.map(c => c.group + c.last).join('|').slice(0, 300);
+  const brief = s => s.replace(/^Discount %/, 'Discount').replace(/\s*\((growth|change, pts)\)/, '').replace(/ Value \(₹L\)/, ' ₹L').replace(/\((₹L?)(, NSV)?\)/, '$1').replace(/\s*\(.*\)$/, '');
+  const sigOf = (t, m) => (t.id || '') + '|' + [...new Set(m.cols.map(c => c.group.replace(/ \((growth|change, pts)\)$/, '') + (YR.test(c.last) ? '' : c.last)))].join('|').slice(0, 300);
 
   function draw(w) {
     const t = w.t, m = model(t); if (!m || !m.pick.length) { w.bad = true; return; }
@@ -308,9 +320,16 @@ body.ph .md{padding:0}body.ph .md-box.card{padding-top:calc(12px + env(safe-area
         // a group of one line (This Year / Last Year) keeps its name on the figures
         const one = [...GR.values()].every(a => a.length < 3) && GR.size > 1;
         const item = (c, lb) => { const e = at(r, c), x = txt(e), wide = c.text && x.length > 24; return `<span class="${wide ? 'w' : /\S{12}/.test(x) ? 'lo' : ''}"><small>${esc(lb)}</small><div class="${cellCls(e)}"${cellSty(e)}>${cellHtml(e)}</div></span>`; };
-        const short = c => c.group ? c.group + ' ' + c.last.replace(/^this year$/i, 'TY').replace(/^last year$/i, 'LY') : c.last;
-        q += `<div class="dt">` + (one ? `<div class="dg">${det.map(c => item(c, short(c))).join('')}</div>` : [...GR].map(([y, a]) => `${y ? `<div class="gh">${esc(y)}</div>` : ''}<div class="dg">${a.map(c => item(c, c.last || c.group)).join('')}</div>`).join('')) +
-          (pc && $('a', pc) ? `<button type="button" class="ob" data-p="${j}">See the ${esc(pt)} ${pt === '1' ? 'store' : 'stores'} ${IC.rt}</button>` : '') + (drill ? `<button type="button" class="ob" data-d="${j}">Open ${esc(nt)} ${IC.rt}</button>` : '') + '</div>';
+        const short = c => c.group && c.last ? c.group + ' ' + c.last.replace(/^this year$/i, 'TY').replace(/^last year$/i, 'LY') : c.last || c.group;
+        if (m.grid && m.grid.some(g => g.some(c => txt(at(r, c))))) {
+          // figures down, years across; few figures over many years (Buying) stand the other way round, so nothing has to be swiped
+          const g0 = m.grid[0], flip = g0.length > 5 && m.grid.length < 4, z = i => m.gridLast && i === g0.length - 1 ? ' z' : '', yr = c => esc(c.last.replace(/^FY /, ''));
+          const td = (c, k) => { const e = at(r, c); return `<td class="${cellCls(e)}${k}"${cellSty(e)}>${cellHtml(e) || '–'}</td>`; }, more = det.filter(c => !m.grid.some(g => g.includes(c)));
+          const hd = flip ? m.grid.map(g => `<th scope="col">${esc(g[0].group.replace(/ \+ GOLY%/i, ''))}</th>`).join('') : g0.map((c, i) => `<th scope="col" class="${z(i)}">${yr(c)}</th>`).join('');
+          const rowsH = flip ? g0.map((c, i) => `<tr><th scope="row">${yr(c)}</th>${m.grid.map(g => td(g[i], '')).join('')}</tr>`).join('') : m.grid.map(g => `<tr><th scope="row">${esc(brief(g[0].group))}</th>${g.map((c, i) => td(c, z(i))).join('')}</tr>`).join('');
+          q += `<div class="dt gt"><div class="gs"><table class="${flip ? 'fl' : 'g' + g0.length}${/\(growth\)/.test(g0[0].group) ? ' gr' : ''}" data-nomark><tbody><tr class="yh"><td></td>${hd}</tr>${rowsH}</tbody></table></div>` + (more.length ? `<div class="dg">${more.map(c => item(c, c.last || c.group)).join('')}</div>` : '');
+        } else q += `<div class="dt">` + (one ? `<div class="dg">${det.map(c => item(c, short(c))).join('')}</div>` : [...GR].map(([y, a]) => `${y ? `<div class="gh">${esc(y)}</div>` : ''}<div class="dg">${a.map(c => item(c, c.last || c.group)).join('')}</div>`).join(''));
+        q += (pc && $('a', pc) ? `<button type="button" class="ob" data-p="${j}">See the ${esc(pt)} ${pt === '1' ? 'store' : 'stores'} ${IC.rt}</button>` : '') + (drill ? `<button type="button" class="ob" data-d="${j}">Open ${esc(nt)} ${IC.rt}</button>` : '') + '</div>';
       }
       if (grand && r.matches('.ttop')) tail += q; else h += q;
     });

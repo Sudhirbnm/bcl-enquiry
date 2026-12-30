@@ -3288,8 +3288,11 @@ function yoyHtml(c,path){
     return`<td class="${cls.join(' ')}">${t}</td>`;};
   const fOn=ck=>ck==='lbl'?!!F.lbl:!!F.num[ck],sOn=ck=>S&&S.c===ck?(S.d>0?' ▲':' ▼'):'';
   const hb=ck=>`<span class="hf${fOn(ck)?' on':''}">${fOn(ck)?'⛃':'▾'}</span>`;
+  // the phone list says in words that a year still running is set against full years
+  const lastFY=ys[L],cN=ENGINE.cutOf(UPTO[lastFY]),part=!(cN.mi===11&&cN.dom>=31)&&!months&&!WY&&!modes.includes('LTL');
+  const phCap=L<1?'FY '+lastFY:part?`FY ${lastFY} up to ${cN.dom} ${ENGINE.FY_MONTHS[cN.mi]} · change from full FY ${ys[L-1]}`:`FY ${lastFY} · change from the year before`;
   const table=()=>{
-    let h=`<div class="tw" data-nosort><table class="rep yoy"><thead><tr><th class="lbl hth" rowspan="2" onclick="yoyPop(event,'lbl')" title="Sort or filter">${esc(dimTs.join(' › '))}${sOn('lbl')} ${hb('lbl')}</th>${keys.map((k,gi)=>`<th colspan="${ys.length}" class="grp g0${gi%2?' band':''}">${M[k].t}${G&&M[k].kind==='p'?' (change, pts)':G?' (growth)':''}</th>`).join('')}</tr>
+    let h=`<div class="tw" data-nosort><table class="rep yoy" data-ph-cap="${esc(phCap)}"><thead><tr><th class="lbl hth" rowspan="2" onclick="yoyPop(event,'lbl')" title="Sort or filter">${esc(dimTs.join(' › '))}${sOn('lbl')} ${hb('lbl')}</th>${keys.map((k,gi)=>`<th colspan="${ys.length}" class="grp g0${gi%2?' band':''}">${M[k].t}${G&&M[k].kind==='p'?' (change, pts)':G?' (growth)':''}</th>`).join('')}</tr>
       <tr class="yrs">${keys.map((k,gi)=>ys.map((fy,i)=>`<th class="hth ${i===0?'g0':''}${gi%2?' band':''}${i===L?' last':''}" onclick="yoyPop(event,'${k}|${esc(fy)}')" title="Sort or filter">FY ${esc(fy)}${sOn(k+'|'+fy)} ${hb(k+'|'+fy)}</th>`).join('')).join('')}</tr></thead><tbody>`;
     const line=(lbl,get,cls)=>`<tr class="${cls}"><td class="lbl">${lbl}</td>${keys.map((k,gi)=>ys.map((fy,i)=>cell(k,gi,i,get(fy),i?(get(ys[i-1])||null):undefined)).join('')).join('')}</tr>`;
     const walk=(k,d)=>{const name=names.get(k),ch=[...(kids.get(k)||[])].filter(live),open=YOY_OPEN.has(k),cl=d===0&&clubs[name];
