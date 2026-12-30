@@ -3615,10 +3615,12 @@ function eossHtml(c,path){
   const stH=hasS?`<th class="n" rowspan="2" title="${isV?'Stock at MRP less the offer in the EOSS offer file; flat offer = flat price × qty; B1G1 = 50% off':'Current stock (pieces)'}. Stock is in the band of this season’s offer file, not a sale discount.">${isV?'Stock Value ₹ Lac':'Stock'}</th>`:'';
   const live=n=>(isV?n.sv:n.sq)||P.some(([k])=>Math.abs(isV?n.v[k]||0:n.q[k]||0)>(isV?5e-4:0));   // a band with nothing to show in this mode is left out
   const blk=(g,X)=>{const rows=[...X.values()].filter(live).sort((a,b)=>eossOrd(a.b)-eossOrd(b.b)),T=rows.reduce(add,tot0());
+    // on the phone's list: this year's running month (or week), the same time last year, and the growth (data-ph, phone-view.js)
+    const hg=(!WM&&GR.slice().reverse().find(x=>!x[3]&&T.q[x[1]]>0))||GR[0]||[],ph=on=>on?' data-ph="1"':'';
     const tr=(n,lbl,cls)=>{const v=val(n),cy=k=>v(k)||0;
       return`<tr${cls?` class="${cls}"`:''}><td class="lbl">${esc(lbl)}</td>${P.map(([k])=>`<td class="n">${isCy(k)?'<b>'+f(v(k))+'</b>':f(v(k))}</td>`).join('')}${GR.map(([,a,b,no])=>gr(no?null:cy(a),v(b))).join('')}${hasS?`<td class="n">${isV?fL(n.sv)+(n.nv?'<span class="sg st" title="'+fQ(n.nv)+' pieces with an offer that has no price rule are valued at MRP">*</span>':''):fQ(n.sq)}</td>`:''}</tr>`;};
     return`<div class="tw" style="margin-bottom:14px"><table class="rep dt"><thead><tr><th class="lbl"></th><th class="n" colspan="${P.length}" style="text-align:center">${isV?'NSV ₹ Lac':'Sale Qty'}</th>${GR.length?`<th class="n" colspan="${GR.length}" style="text-align:center">${WM?'Growth':'GOLY'}</th>`:''}${stH}</tr>
-      <tr><th class="lbl" style="font-size:13px;text-transform:none">${esc(g)}</th>${P.map(([,,,l])=>`<th class="n">${l}</th>`).join('')}${GR.map(([l])=>`<th class="n">${l}</th>`).join('')}</tr></thead><tbody>
+      <tr><th class="lbl" style="font-size:13px;text-transform:none">${esc(g)}</th>${P.map(([k,,,l])=>`<th class="n"${ph(k===hg[1]||k===hg[2])}>${l}</th>`).join('')}${GR.map(x=>`<th class="n"${ph(x===hg)}>${x[0]}</th>`).join('')}</tr></thead><tbody>
       ${rows.map(n=>tr(n,n.b)).join('')}${tr(T,'Total','tot')}</tbody></table></div>`;};
   const gs=[...D.entries()],gq=X=>[...X.values()].reduce((s,n)=>s+P.reduce((a,[k])=>a+(isCy(k)||k==='dly'||k==='ly'?n.q[k]||0:0),0)+n.sq,0);
   gs.sort((a,b)=>{const o=x=>{const i=EOSS_SLG.findIndex(([,l])=>l===x);return i<0?(x==='Other'?50:10):i;};
@@ -3897,6 +3899,7 @@ VIEWDEF.ready().then(()=>{
 <script src="secondary-ask.js"></script>
 <script src="win-buttons.js"></script>
 <script src="top-strip.js"></script>
+<script src="phone-view.js"></script>
 <script src="ai-knowledge.js"></script>
 <script src="ai-assist.js"></script>
 <script>
