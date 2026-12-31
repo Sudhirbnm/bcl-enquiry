@@ -102,6 +102,11 @@ a{color:inherit;text-decoration:none}
 .btn-clear:hover{background:none;text-decoration:underline}
 
 .main{padding:16px 20px 40px;max-width:1500px;margin:0 auto}
+.fg-find{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-bottom:12px}
+.fg-find input{flex:0 1 380px;min-width:0;background:#fff;border:1px solid var(--bd2);color:var(--text);font:inherit;font-size:16px;padding:9px 12px;border-radius:8px;outline:none}
+.fg-find input:focus{border-color:var(--accent)}
+.fg-find span{font-size:13px;color:var(--text)}
+html.mob .fg-find input{flex:1 1 100%}
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
 .kpi{background:var(--s1);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
 .kpi-label{font-size:12px;color:var(--muted)}
@@ -456,7 +461,7 @@ const ENGINE=(function(){
 /* ═════════════════ UI ═════════════════ */
 let M=null,FUL=null,VIEW='book',fetchedAt=null;
 const F={book:{ctype:[],brand:[]},prod:{brand:[]},ful:{orderNo:[],customer:[],ctype:[],style:[],remark:[],status:[]},
-  fg:{ean:'',brand:[],style:[],line:[],flag:[]},pipe:{ctype:[],brand:[]}};
+  fg:{q:'',brand:[],style:[],line:[],flag:[]},pipe:{ctype:[],brand:[]}};
 const ok=(sel,v)=>!sel||!sel.length||sel.includes(v);
 const OPEN={book:{},prod:{}};
 let PSORT={k:'mtd',d:-1};
@@ -704,39 +709,29 @@ function renderFul(){
 }
 
 /* ---- 4. FG Ready ---- */
+/* Sumit 2026-12-31: only the item list with its own search box; no KPI cards, no PP / PC summary */
 function renderFG(){
-  const f=F.fg;
-  const prods=Object.values(M.product);
-  filterBar(`<input type="search" placeholder="Search EAN" value="${esc(f.ean)}" onchange="setF('ean',this.value.trim())">`+
-    sel('brand','Brands',uniq(prods.map(p=>p.brand)))+sel('style','Styles',uniq(prods.map(p=>p.style)))+
+  const f=F.fg,prods=Object.values(M.product);
+  filterBar(sel('brand','Brands',uniq(prods.map(p=>p.brand)))+sel('style','Styles',uniq(prods.map(p=>p.style)))+
     sel('line','PP/PC',uniq(prods.map(p=>p.line)))+sel('flag','Flags',['Stock at factory','Dispatch > Production','Balanced']));
-  const byLine={};let notInOrder=0;
-  M.production.forEach(p=>{const pr=M.product[p.ean];if(!pr){notInOrder+=p.qty;return;}(byLine[pr.line]=byLine[pr.line]||{p:0,d:0}).p+=p.qty;});
-  M.dispatch.forEach(d=>{const pr=M.product[d.ean];if(pr)(byLine[pr.line]=byLine[pr.line]||{p:0,d:0}).d+=d.qty;});
-  const lines=Object.keys(byLine).sort((a,b)=>(a==='PP'?0:a==='PC'?1:2)-(b==='PP'?0:b==='PC'?1:2));
-  // EANs with more dispatched than produced are left out of this page's FG figures (Sumit, 2026-12-31)
-  const fgLine={};prods.forEach(p=>{fgLine[p.line]=(fgLine[p.line]||0)+Math.max(0,(M.prodEan[p.ean]||0)-(M.dispEan[p.ean]||0));});
-  const tfg=lines.reduce((s,l)=>s+(fgLine[l]||0),0);
-  const tp=lines.reduce((s,l)=>s+byLine[l].p,0),td=lines.reduce((s,l)=>s+byLine[l].d,0);
-  const excess=M.orders.filter(o=>o.flag==='Excess Dispatch').length;
-  const textEan=M.orders.filter(o=>!/^\d+$/.test(o.ean)).length;
-  let h=kpis([['Total produced',kQty(tp)],['Dispatched',kQty(td)],['FG ready at factory',kQty(tfg),'good'],
-    ['Production not in Order sheet',kQty(notInOrder),notInOrder?'warn':''],['Excess dispatch lines',n0(excess),excess?'warn':''],['Order lines with text EAN',n0(textEan),textEan?'warn':'']]);
-  let s='<table class="data-tbl"><thead><tr><th class="l">Line</th><th data-ph="1">FG Ready at Factory</th></tr></thead><tbody>';
-  lines.forEach(l=>{s+=`<tr><td class="l">${esc(l)}</td><td>${n0(fgLine[l]||0)}</td></tr>`;});
-  s+=`<tr class="tot"><td class="l">Total</td><td>${n0(tfg)}</td></tr></tbody></table>`;
-  h+='<div style="max-width:380px">'+card(s)+'</div>';
-  const list=prods.map(p=>{const pr=M.prodEan[p.ean]||0,di=M.dispEan[p.ean]||0,fg=pr-di;
+  const r=fgList();
+  $('view').innerHTML=`<div class="fg-find"><input id="fgQ" type="search" autocomplete="off" spellcheck="false" placeholder="Search style, EAN, brand, colour…" aria-label="Search the list" value="${esc(f.q)}" oninput="fgSearch(this.value)"><span id="fgN">${r.note}</span></div><div id="fgBox">${r.html}</div>`;
+}
+function fgSearch(v){F.fg.q=v.trim();const r=fgList();$('fgN').innerHTML=r.note;$('fgBox').innerHTML=r.html;mobilize();headTotals();}   // the box itself is not redrawn, so typing goes on
+function fgList(){
+  const f=F.fg,words=f.q.toLowerCase().split(/\s+/).filter(Boolean);
+  // EANs with more dispatched than produced are left out of this page (Sumit, 2026-12-31), unless their flag is picked
+  const list=Object.values(M.product).map(p=>{const pr=M.prodEan[p.ean]||0,di=M.dispEan[p.ean]||0,fg=pr-di;
       return {...p,pr,di,fg,flag:fg>0?'Stock at factory':fg<0?'Dispatch > Production':'Balanced'};})
-    .filter(r=>r.pr+r.di!==0&&(r.fg>=0||[].concat(f.flag).includes('Dispatch > Production'))&&(!f.ean||r.ean.includes(f.ean))&&(ok(f.brand,r.brand))&&(ok(f.style,r.style))&&(ok(f.line,r.line))&&(ok(f.flag,r.flag)))
+    .filter(r=>r.pr+r.di!==0&&(r.fg>=0||[].concat(f.flag).includes('Dispatch > Production'))&&(ok(f.brand,r.brand))&&(ok(f.style,r.style))&&(ok(f.line,r.line))&&(ok(f.flag,r.flag)))
+    .filter(r=>{const t=[r.style,r.ean,r.brand,r.color,r.size].join(' ').toLowerCase();return words.every(w=>t.includes(w));})
     .sort((a,b)=>b.fg-a.fg);
   let t='<table class="data-tbl" data-m="0||1,3,4,5"><thead><tr><th class="l">EAN</th><th class="l">Brand</th><th class="l">Style</th><th class="l">Color</th><th class="l">Size</th><th class="l">PP/PC</th><th data-ph="1">FG Ready at Factory</th><th class="l">Flag</th></tr></thead><tbody>';
-  if(!list.length)t+='<tr><td colspan="8" class="empty">No EANs match these filters.</td></tr>';
+  if(!list.length)t+='<tr><td colspan="8" class="empty">Nothing matches this search and these filters.</td></tr>';
   list.forEach(r=>{const fc=r.flag==='Dispatch > Production'?'c-red':r.flag==='Stock at factory'?'c-amber':'';
     t+=`<tr><td class="l">${esc(r.ean)}</td><td class="l">${esc(r.brand)}</td><td class="l">${esc(r.style)}</td><td class="l">${esc(r.color)}</td><td class="l">${esc(r.size)}</td><td class="l">${esc(r.line)}</td>
       <td>${n0(r.fg)}</td><td class="l ${fc}">${r.flag}</td></tr>`;});
-  t+='</tbody></table>';
-  $('view').innerHTML=h+card(t);
+  return {html:card(t+'</tbody></table>'),note:list.length.toLocaleString('en-IN')+' items · '+list.reduce((s,r)=>s+r.fg,0).toLocaleString('en-IN')+' pcs'};
 }
 
 /* ---- 5. Pipeline ---- */
@@ -846,7 +841,7 @@ function shCols(){
 }
 function shAll(on){$('shCols').querySelectorAll('input').forEach(i=>i.checked=on);}
 function shFilt(){const f=F[VIEW]||{};return Object.keys(f).filter(k=>f[k]&&f[k].length).map(k=>{const v=[].concat(f[k]);
-  const lbl=(MSO[k]&&document.querySelector('.ms[data-k="'+k+'"] .ms-btn'))?document.querySelector('.ms[data-k="'+k+'"] .ms-btn').title:k==='ean'?'EAN':k;
+  const lbl=(MSO[k]&&document.querySelector('.ms[data-k="'+k+'"] .ms-btn'))?document.querySelector('.ms[data-k="'+k+'"] .ms-btn').title:k==='q'?'Search':k;
   return lbl+': '+v.join(', ');}).join(' · ');}
 /* the picked rows and columns as plain values */
 function shData(){
@@ -920,7 +915,7 @@ function aiContext(){
   real.id='view__ai';tmp.id='view';const cap={book:8000,prod:14000,ful:30000,fg:12000,pipe:5000};let out=['Data as of '+$('asOfVal').textContent+'. Today: '+ENGINE.fmtDate(M.t)+'.',
     'User is looking at: '+VIEW_NAMES[keep]+'.'];
   try{for(const v of ['book','prod','ful','fg','pipe']){VIEW=v;({book:renderBook,prod:renderProd,ful:renderFul,fg:renderFG,pipe:renderPipe})[v]();
-    out.push('## '+VIEW_NAMES[v]+' (filters: '+filtText(v)+')\n'+viewText(tmp,cap[v]));}}
+    out.push('## '+VIEW_NAMES[v]+' (filters: '+filtText(v)+')\n'+viewText(tmp,cap[v])+(v==='fg'?'\nTotal of this list: '+tmp.querySelector('#fgN').textContent:''));}}
   catch(e){out.push('(error reading views: '+e.message+')');}
   finally{VIEW=keep;tmp.remove();real.id='view';fb.innerHTML=fbH;fb.style.display=fbD;}
   return out.join('\n\n');
@@ -943,7 +938,7 @@ function aiInsights(){
   const cm=M.orders.reduce((a,o)=>{a.mob+=o.mob;if(o.bucket===0)a.rem+=o.pending;return a;},{mob:0,rem:0});
   if(cm.mob>0){const pct=Math.round((cm.mob-cm.rem)/cm.mob*100);I.push({t:pct>=60?'good':'watch',html:`This month: <b>${pct}% dispatched</b> (${fmt(cm.mob-cm.rem)} of ${fmt(cm.mob)}); ${fmt(cm.rem)} pcs remaining.`});}
   const ex=M.orders.filter(o=>o.flag==='Excess Dispatch').length,tx=M.orders.filter(o=>!/^\d+$/.test(o.ean)).length;
-  if(ex||tx)I.push({t:'watch',html:`Data check: ${ex?ex+' lines dispatched more than ordered':''}${ex&&tx?'; ':''}${tx?tx+' order lines with a text EAN':''} (see FG Ready).`});
+  if(ex||tx)I.push({t:'watch',html:`Data check: ${ex?ex+' lines dispatched more than ordered':''}${ex&&tx?'; ':''}${tx?tx+' order lines with a text EAN':''}`});
   const pp=M.discussion.filter(d=>!['Converted to PO','Dropped'].includes(d.status)&&d.date!=null&&d.date<M.bom);
   if(pp.length)I.push({t:'watch',html:`${pp.length} orders in discussion are past their tentative date (${fmt(pp.reduce((s,d)=>s+d.qty,0))} pcs) — confirm or drop.`});
   return I;
