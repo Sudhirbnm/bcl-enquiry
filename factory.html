@@ -723,10 +723,10 @@ function renderFG(){
 function fgSearch(v){F.fg.q=v.trim();const r=fgList();$('fgN').innerHTML=r.note;$('fgBox').innerHTML=r.html;mobilize();headTotals();}   // the box itself is not redrawn, so typing goes on
 function fgList(){
   const f=F.fg,words=f.q.toLowerCase().split(/\s+/).filter(Boolean);
-  // EANs with more dispatched than produced are left out of this page (Sumit, 2026-12-31), unless their flag is picked
+  // only EANs with FG at the factory: nil and negative ones are left out (Sumit, 2026-12-31), unless their flag is picked
   const list=Object.values(M.product).map(p=>{const pr=M.prodEan[p.ean]||0,di=M.dispEan[p.ean]||0,fg=pr-di;
       return {...p,pr,di,fg,flag:fg>0?'Stock at factory':fg<0?'Dispatch > Production':'Balanced'};})
-    .filter(r=>r.pr+r.di!==0&&(r.fg>=0||[].concat(f.flag).includes('Dispatch > Production'))&&(ok(f.brand,r.brand))&&(ok(f.style,r.style))&&(ok(f.line,r.line))&&(ok(f.flag,r.flag)))
+    .filter(r=>r.pr+r.di!==0&&(r.fg>0||[].concat(f.flag).includes(r.flag))&&(ok(f.brand,r.brand))&&(ok(f.style,r.style))&&(ok(f.line,r.line))&&(ok(f.flag,r.flag)))
     .filter(r=>{const t=[r.ean,r.brand,r.style,r.color,r.size,r.line,r.flag].join(' ').toLowerCase();return words.every(w=>t.includes(w));})
     .sort((a,b)=>b.fg-a.fg);
   const items=list.length.toLocaleString('en-IN')+' items',pcs=list.reduce((s,r)=>s+r.fg,0).toLocaleString('en-IN');   // total of the rows listed: follows the search and the filters
