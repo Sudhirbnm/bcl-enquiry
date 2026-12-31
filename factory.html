@@ -330,6 +330,9 @@ const ENGINE=(function(){
     return null;
   }
   function eanTxt(v){if(v==null)return'';if(typeof v==='number')return Number.isInteger(v)?String(v):String(v);return String(v).trim();}
+  // style, colour and size names are typed in more than one way (Graphite - B, GRAPHITE - B): one Proper spelling, so they count as one (Sumit, 2026-12-31)
+  // codes stay in capitals: HL01, TCE, -FO
+  function name(v){return txt(v).replace(/\s+/g,' ').replace(/[A-Za-z0-9']+/g,w=>/\d/.test(w)||/^(TCE|FO)$/i.test(w)?w.toUpperCase():w[0].toUpperCase()+w.slice(1).toLowerCase());}
   function proper(s){return s.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());}
 
   function readSheet(XLSX,wb,name,marker){
@@ -348,7 +351,7 @@ const ENGINE=(function(){
 
     const orders=readSheet(XLSX,wb,'Order','EAN Code').map(r=>({
       customer:txt(r['Customer Name']),ean:eanTxt(r['EAN Code']),line:txt(r['PP/PC']).toUpperCase(),
-      ctype:txt(r['Customer Type']),brand:txt(r['Brand']),style:txt(r['Style']),color:txt(r['Color']),size:txt(r['Size']),
+      ctype:txt(r['Customer Type']),brand:txt(r['Brand']),style:name(r['Style']),color:name(r['Color']),size:name(r['Size']),
       qty:num(r['Qty']),orderNo:txt(r['Order No']),od:dateS(r['Order Date']),due:dateS(r['Committed Delivery Date (at PO)']),
       status:txt(r['Status'])?proper(txt(r['Status'])):'Open'
     })).filter(o=>o.ean!==''&&o.qty!=null).map((o,i)=>(o.ix=i+1,o));
@@ -359,7 +362,7 @@ const ENGINE=(function(){
       .filter(d=>d.ean!==''&&d.qty!=null);
     const discussion=readSheet(XLSX,wb,'Order In Discussion','Tentative Delivery Date').map(r=>({
       customer:txt(r['Customer Name']),ctype:txt(r['Customer Type']),line:txt(r['PP/PC']).toUpperCase(),brand:txt(r['Brand']),
-      style:txt(r['Style']),qty:num(r['Qty']),date:dateS(r['Tentative Delivery Date']),status:txt(r['Status'])||'In Discussion'
+      style:name(r['Style']),qty:num(r['Qty']),date:dateS(r['Tentative Delivery Date']),status:txt(r['Status'])||'In Discussion'
     })).filter(d=>d.qty!=null);
     const ctypes=[];readSheet(XLSX,wb,'Lists','Customer Type').forEach(r=>{const v=txt(r['Customer Type']);if(v&&!ctypes.includes(v))ctypes.push(v);});
     [...orders,...discussion].forEach(o=>{if(o.ctype&&!ctypes.includes(o.ctype))ctypes.push(o.ctype);});
