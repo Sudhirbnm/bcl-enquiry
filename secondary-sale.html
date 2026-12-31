@@ -988,7 +988,8 @@ const ENGINE=(function(){
   function joinSets(list){
     if(list.length===1)return list[0];
     const o=new Set(),n=new Map();list.forEach(s=>s.forEach(k=>{o.add(k);n.set(k,(n.get(k)||0)+1);}));
-    o.lim=new Map();list.forEach(s=>s.lim&&s.lim.forEach((l,k)=>{if(n.get(k)===1)o.lim.set(k,l);}));return o;
+    o.lim=new Map();list.forEach(s=>s.lim&&s.lim.forEach((l,k)=>{if(n.get(k)===1)o.lim.set(k,l);}));
+    o.parts=list;return o;   // parts: a door counts when it counts in one of the classes (doorOn)
   }
   // opt.shareAll (every page but EBO, Sumit 2026-12-25): the classes share out every sale, so LTL + New + Closed = All. The months of an
   // LTL line before its start month are New (set.lim), and so are lines that sold only before it or had only returns.
@@ -3738,7 +3739,10 @@ function dlEoss(){const X=EOSSX;if(!X)return;const aoa=[];
   XLSX.writeFile(wb,'BCL_EOSS_'+String(X.path).replace(/[^A-Za-z0-9]+/g,'_')+'_'+String(X.dept).replace(/[^A-Za-z0-9]+/g,'_')+'_FY'+FY+(X.wk?'_Week'+X.wk:'')+'_'+(X.isV?'Value':'Qty')+'.xlsx');}
 // stores in a class (Party + Location), whether the class is kept per brand + dept or per store
 // a line that is in the class for part of the year counts only in a period that touches those months
-function doorOn(s,p){const l=s.lim,d=s.door;if(!l&&!d)return()=>true;
+function doorOn(s,p){
+  // several classes together (Active, All): the same doors as LTL + New + Closed, so a New line with only returns is no door here too
+  if(s.parts){const F=s.parts.map(x=>[x,doorOn(x,p)]);return k=>F.some(([x,on])=>x.has(k)&&on(k));}
+  const l=s.lim,d=s.door;if(!l&&!d)return()=>true;
   const K=p&&wkCal(p.fy),mOf=i=>{let m=11;while(m>0&&K.mStart[m]>i)m--;return m;},a=K?mOf(p.a):0,b=K?mOf(p.b):11;
   return k=>{const x=l&&l.get(k);return d?a<d.get(k):!x||(b>=x[0]&&a<x[1]);};}
 function doorCount(s,p){const u=new Set(),on=doorOn(s,p);s.forEach(k=>{if(!on(k))return;const p=String(k).split('\t');u.add(p[0]+'\t'+(p[1]||''));});return u.size;}
@@ -3815,7 +3819,7 @@ function gradeSets(){
   const nw=()=>{const s=new Set();s.byBrand=true;return s;},all=nw(),by=new Map([...GRADES,GRADE_X].map(g=>[g,nw()]));
   const base=ONLY||(WKST&&!EBO?(()=>{const j=ENGINE.joinSets(WKST.sets);if(!j.byBrand&&WKST.sets[0].byBrand)j.byBrand=true;return j;})():null);
   const put=k=>{if(all.has(k))return;all.add(k);const [p,l,b,d]=k.split('\t');by.get(gradeOf(p,l,b,d)).add(k);};
-  if(base&&base.byBrand){base.forEach(put);[all,...by.values()].forEach(s=>{s.lim=base.lim;s.door=base.door;});}
+  if(base&&base.byBrand){base.forEach(put);[all,...by.values()].forEach(s=>{s.lim=base.lim;s.door=base.door;s.parts=base.parts;});}
   else{   // stores classed as a whole (EBO page) or not at all: their lines with a sale this year or last year up to the same day
     const mp=(MASTER&&MASTER.map)||{},k0=keepFn(),U=ENGINE.UNMAPPED,cut=ENGINE.cutOf(UPTO[FY]);
     [[FY,0],[lyFY(),1]].forEach(([fy,ly])=>{for(const r of SUM[fy]||[]){if(!(r[3]>0)||(ly&&(r[2]>cut.mi||(r[2]===cut.mi&&(r[6]||1)>cut.dom))))continue;
