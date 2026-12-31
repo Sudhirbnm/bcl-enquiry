@@ -107,6 +107,14 @@ a{color:inherit;text-decoration:none}
 .fg-find input:focus{border-color:var(--accent)}
 .fg-find span{display:none;font-size:13px;color:var(--text)}
 html.mob .fg-find span{display:inline}   /* phone cards have no total row */
+.fg-by{display:none}
+html.mob .fg-by{display:flex;align-items:center;gap:6px;overflow-x:auto;margin-bottom:12px;font-size:13px;white-space:nowrap}
+.fg-by button{flex:none;background:#fff;border:1px solid var(--bd2);color:var(--text);font:inherit;padding:7px 11px;border-radius:6px}
+.fg-by button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.data-tbl th.gby{cursor:pointer}
+.data-tbl th.gby .ts-ar{display:none}
+.data-tbl th.gby::after{content:'+';display:inline-block;width:1.15em;margin-left:6px;border:1px solid currentColor;border-radius:3px;font-size:11px;line-height:1.1;text-align:center;opacity:.7}
+.data-tbl th.gon::after{content:'−';background:#fff;color:#2a1710;opacity:1}
 .data-tbl tr.ttop th{height:38px;box-sizing:border-box;font-size:13px;font-variant-numeric:tabular-nums}
 .data-tbl tr.ttop+tr th{top:38px}
 html.mob .fg-find input{flex:1 1 100%}
@@ -718,9 +726,26 @@ function renderFG(){
   filterBar(sel('brand','Brands',uniq(prods.map(p=>p.brand)))+sel('style','Styles',uniq(prods.map(p=>p.style)))+
     sel('line','PP/PC',uniq(prods.map(p=>p.line)))+sel('flag','Flags',['Stock at factory','Dispatch > Production','Balanced']));
   const r=fgList();
-  $('view').innerHTML=`<div class="fg-find"><input id="fgQ" type="search" autocomplete="off" spellcheck="false" placeholder="Search style, EAN, brand, colour, size…" aria-label="Search the list" value="${esc(f.q)}" oninput="fgSearch(this.value)"><span id="fgN">${r.note}</span></div><div id="fgBox">${r.html}</div>`;
+  $('view').innerHTML=`<div class="fg-find"><input id="fgQ" type="search" autocomplete="off" spellcheck="false" placeholder="Search style, EAN, brand, colour, size…" aria-label="Search the list" value="${esc(f.q)}" oninput="fgSearch(this.value)"><span id="fgN">${r.note}</span></div>
+    <div class="fg-by"><b>Group by</b>${FG_COLS.map(([k,h])=>`<button type="button" data-g="${k}" class="${FGG===k?'on':''}">${h}</button>`).join('')}</div><div id="fgBox">${r.html}</div>`;
 }
-function fgSearch(v){F.fg.q=v.trim();const r=fgList();$('fgN').innerHTML=r.note;$('fgBox').innerHTML=r.html;mobilize();headTotals();}   // the box itself is not redrawn, so typing goes on
+/* a click on one of these headings groups the list by it, a second click brings the item list back (Sumit, 2026-12-31) */
+const FG_COLS=[['brand','Brand'],['style','Style'],['color','Color'],['size','Size'],['line','PP/PC']];
+const FG_SIDE={brand:['style','color'],style:['color','size'],color:['style','size'],size:['style','color'],line:['brand','style']};   // phone: what stands under the name
+let FGG='';const FGOPEN=new Set();
+function fgGroup(k){FGG=FGG===k?'':k;FGOPEN.clear();fgDraw(true);}
+function fgDraw(top){
+  const w=document.querySelector('#fgBox .tbl-wrap'),y=w&&!top?w.scrollTop:0,r=fgList();hideTip();
+  $('fgN').innerHTML=r.note;$('fgBox').innerHTML=r.html;document.querySelectorAll('.fg-by button').forEach(b=>b.classList.toggle('on',b.dataset.g===FGG));
+  mobilize();headTotals();const n=document.querySelector('#fgBox .tbl-wrap');if(n)n.scrollTop=y;
+}
+$('view').addEventListener('click',e=>{
+  if(VIEW!=='fg')return;
+  const b=e.target.closest('th[data-g],.fg-by button');
+  if(b){if(e.target.closest('.vd-ar'))return;e.stopPropagation();fgGroup(b.dataset.g);return;}   // not a sort: table-sort.js listens further up
+  const g=e.target.closest('tr[data-gk]');if(g){const k=g.dataset.gk;FGOPEN.has(k)?FGOPEN.delete(k):FGOPEN.add(k);fgDraw();}
+});
+function fgSearch(v){F.fg.q=v.trim();fgDraw(true);}   // the box itself is not redrawn, so typing goes on
 function fgList(){
   const f=F.fg,words=f.q.toLowerCase().split(/\s+/).filter(Boolean);
   // only EANs with FG at the factory: nil and negative ones are left out (Sumit, 2026-12-31), unless their flag is picked
@@ -730,11 +755,26 @@ function fgList(){
     .filter(r=>{const t=[r.ean,r.brand,r.style,r.color,r.size,r.line,r.flag].join(' ').toLowerCase();return words.every(w=>t.includes(w));})
     .sort((a,b)=>b.fg-a.fg);
   const items=list.length.toLocaleString('en-IN')+' items',pcs=list.reduce((s,r)=>s+r.fg,0).toLocaleString('en-IN');   // total of the rows listed: follows the search and the filters
-  let t=`<table class="data-tbl" data-m="0||1,3,4,5"><thead><tr class="ttop"><th class="l">Total</th><th class="l">${items}</th><th></th><th></th><th></th><th></th><th>${pcs}</th><th></th></tr><tr><th class="l">EAN</th><th class="l">Brand</th><th class="l">Style</th><th class="l">Color</th><th class="l">Size</th><th class="l">PP/PC</th><th data-ph="1">FG Ready at Factory</th><th class="l">Flag</th></tr></thead><tbody>`;
+  const gi=FG_COLS.findIndex(c=>c[0]===FGG),side=FG_SIDE[FGG]||[];
+  const gth=([k,h])=>`<th class="l gby${FGG===k?' tree gon':''}" data-g="${k}"${side.includes(k)?' data-ph="2"':''} title="${FGG===k?'Click to see the item list again':'Click to group by '+h}">${h}</th>`;
+  let t=`<table class="data-tbl" data-m="${FGG?gi+1:0}||${FGG?'':'1,3,4,5'}"><thead><tr class="ttop"><th class="l">Total</th><th class="l">${items}</th><th></th><th></th><th></th><th></th><th>${pcs}</th><th></th></tr><tr><th class="l">EAN</th>${FG_COLS.map(gth).join('')}<th data-ph="1">FG Ready at Factory</th><th class="l">Flag</th></tr></thead><tbody>`;
   if(!list.length)t+='<tr><td colspan="8" class="empty">Nothing matches this search and these filters.</td></tr>';
-  list.forEach(r=>{const fc=r.flag==='Dispatch > Production'?'c-red':r.flag==='Stock at factory'?'c-amber':'';
-    t+=`<tr><td class="l">${esc(r.ean)}</td><td class="l">${esc(r.brand)}</td><td class="l">${esc(r.style)}</td><td class="l">${esc(r.color)}</td><td class="l">${esc(r.size)}</td><td class="l">${esc(r.line)}</td>
-      <td>${n0(r.fg)}</td><td class="l ${fc}">${r.flag}</td></tr>`;});
+  const flagTd=v=>`<td class="l ${v==='Dispatch > Production'?'c-red':v==='Stock at factory'?'c-amber':''}">${v}</td>`;
+  const row=(r,cls)=>`<tr${cls}><td class="l">${esc(r.ean)}</td>${FG_COLS.map(([k])=>`<td class="l">${esc(r[k])}</td>`).join('')}<td>${n0(r.fg)}</td>${flagTd(r.flag)}</tr>`;
+  if(!FGG)list.forEach(r=>{t+=row(r,'');});
+  else{
+    // the file spells names in more than one way (Graphite - B, GRAPHITE - B): one group, under the commonest spelling
+    const norm=v=>String(v||'').trim().replace(/\s+/g,' ').toUpperCase(),G=new Map();
+    list.forEach(r=>{const k=norm(r[FGG]);G.has(k)?G.get(k).push(r):G.set(k,[r]);});
+    const common=a=>{const n={};a.forEach(v=>{n[v]=(n[v]||0)+1;});return Object.keys(n).sort((x,y)=>n[y]-n[x])[0];};
+    const many={brand:'brands',style:'styles',color:'colors',size:'sizes',line:'lines'};
+    [...G].map(([k,a])=>({k,a,fg:a.reduce((s,r)=>s+r.fg,0)})).sort((x,y)=>y.fg-x.fg).forEach(({k,a,fg})=>{
+      const open=FGOPEN.has(k),flags=uniq(a.map(r=>r.flag));
+      t+=`<tr class="grp" data-gk="${esc(k)}"><td class="l">${a.length} item${a.length>1?'s':''}</td>${FG_COLS.map(([c])=>{const n=new Set(a.map(r=>norm(r[c]))).size;
+        return c===FGG?`<td class="l"><span class="tog">${open?'−':'+'}</span>${esc(common(a.map(r=>r[c]))||'(blank)')}</td>`:`<td class="l">${n>1?n+' '+many[c]:esc(common(a.map(r=>r[c])))}</td>`;}).join('')}<td>${n0(fg)}</td>${flagTd(flags.length===1?flags[0]:'')}</tr>`;
+      if(open)a.forEach(r=>{t+=row(r,' class="sub"');});
+    });
+  }
   return {html:card(t+'</tbody></table>'),note:items+' · '+pcs+' pcs'};
 }
 
@@ -916,12 +956,13 @@ function aiContext(){
   if(!M)return 'No factory data loaded yet.';
   const real=$('view'),fb=$('filterBar'),fbH=fb.innerHTML,fbD=fb.style.display,keep=VIEW;
   const tmp=document.createElement('div');tmp.style.cssText='position:absolute;left:-99999px;top:0;width:1400px';document.body.appendChild(tmp);
+  const gKeep=FGG;FGG='';   // the AI reads the items, not the groups
   real.id='view__ai';tmp.id='view';const cap={book:8000,prod:14000,ful:30000,fg:12000,pipe:5000};let out=['Data as of '+$('asOfVal').textContent+'. Today: '+ENGINE.fmtDate(M.t)+'.',
     'User is looking at: '+VIEW_NAMES[keep]+'.'];
   try{for(const v of ['book','prod','ful','fg','pipe']){VIEW=v;({book:renderBook,prod:renderProd,ful:renderFul,fg:renderFG,pipe:renderPipe})[v]();
     out.push('## '+VIEW_NAMES[v]+' (filters: '+filtText(v)+')\n'+viewText(tmp,cap[v])+(v==='fg'?'\nTotal of this list: '+tmp.querySelector('#fgN').textContent:''));}}
   catch(e){out.push('(error reading views: '+e.message+')');}
-  finally{VIEW=keep;tmp.remove();real.id='view';fb.innerHTML=fbH;fb.style.display=fbD;}
+  finally{VIEW=keep;FGG=gKeep;tmp.remove();real.id='view';fb.innerHTML=fbH;fb.style.display=fbD;}
   return out.join('\n\n');
 }
 function aiInsights(){
