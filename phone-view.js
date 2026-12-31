@@ -360,7 +360,7 @@ body.ph .md{padding:0}body.ph .md-box.card{padding-top:calc(12px + env(safe-area
     const r = e.target.closest('.lr.t'); if (r) tapRow(w, +r.dataset.j);
   }
   const SEG = () => `<button type="button" data-a="lst" class="${full ? '' : 'on'}">List</button><button type="button" data-a="ful" class="${full ? 'on' : ''}">${D.documentElement.classList.contains('mob') ? 'Cards' : 'Full table'}</button>`;   // Factory has its own phone cards in place of the table
-  const usable = t => t.tHead && t.tBodies.length && !t.closest('[data-phone="off"],.vd-pan,.bai-drawer,.bai-inline,.ph-ui,#remFill,form') && !$('tbody :is(select,textarea,input:not([type=checkbox]))', t) && Math.max(...[...t.tHead.rows].map(r => [...r.cells].reduce((a, c) => a + c.colSpan, 0))) > 2;
+  const usable = t => t.tHead && t.tBodies.length && !t.closest('[data-phone="off"],.vd-pan,.bai-drawer,.bai-inline,.ph-ui,#remFill,form') && !$('tbody :is(select,textarea,input:not([type=checkbox]))', t) && Math.max(...[...t.tHead.rows].map(r => [...r.cells].reduce((a, c) => a + c.colSpan, 0))) > ($('thead th[data-ph="1"]', t) ? 1 : 2);
   function tables() {
     W = W.filter(w => { if (w.t.isConnected && w.l.isConnected) return true; w.l.remove(); w.s && w.s.remove(); return false; });
     $$('table').forEach(t => {
