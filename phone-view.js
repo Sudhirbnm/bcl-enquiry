@@ -7,7 +7,7 @@
      · tables: a list with the name and three figures, a tap opens the other figures; "Full table" shows the table itself
      · bottom bar: Home, Brands, Ask AI, Excel, More (every other button of the page)
    The table stays in the page, hidden behind its list, so sorting, saved views, Excel and highlighting go on working on it.
-   Help it from a page: data-ph="1" on a heading = show this figure in the list · data-phone="off" on a table = leave it alone. */
+   Help it from a page: data-ph="1" on a heading = show this figure in the list · data-ph="2" = show these words under the name first · data-phone="off" on a table = leave it alone. */
 (function () {
   if (window.top !== window) return;                       // not in the unseen data-refresh frame
   const MQ = matchMedia('(max-width:760px)'), D = document, KEY = 'bcl_phone_table', STEP = 100;
@@ -247,7 +247,7 @@ body.ph .md{padding:0}body.ph .md-box.card{padding-top:calc(12px + env(safe-area
     let nm = cols.find(c => /\btree\b/.test(c.cls)) || cols.find(c => c.text && /^(store|location|door|style name|style)s?\b/i.test(c.last) && !/›|\//.test(c.last)) || cols.find(c => /\blbl\b/.test(c.cls) && c.last !== '#') || cols.find(c => c.text && c.last !== '#') || cols.find(c => c.last !== '#' && !c.gap) || cols[0];
     let up = null; if (smp.some(r => r.cells.length >= n && !txt(r.cells[nm.x]))) { const c2 = cols.find(c => c.text && c.x > nm.x); if (c2) { up = nm; nm = c2; } }
     const pos = cols.find(c => c !== nm && /^(active )?pos$/i.test(c.last)), rk = cols.find(c => c.last === '#');
-    const rest = cols.filter(c => c !== nm && c !== up && c !== pos && c !== rk && !c.gap), side = rest.filter(c => c.text), fig = rest.filter(c => !c.text);
+    const rest = cols.filter(c => c !== nm && c !== up && c !== pos && c !== rk && !c.gap), side = rest.filter(c => c.text).sort((a, b) => (b.th && b.th.dataset.ph === '2') - (a.th && a.th.dataset.ph === '2')), fig = rest.filter(c => !c.text);
     /* the three figures */
     const good = fig.filter(c => !META.test(c.last)); let pool = good.length > 2 ? good : fig, cap = '', pick = fig.filter(c => c.hint);
     const pair = new Map();
