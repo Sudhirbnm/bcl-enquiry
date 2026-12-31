@@ -115,8 +115,11 @@ html.mob .fg-by{display:flex;align-items:center;gap:6px;overflow-x:auto;margin-b
 .data-tbl th.gby .ts-ar{display:none}
 .data-tbl th.gby::after{content:'+';display:inline-block;width:1.15em;margin-left:6px;border:1px solid currentColor;border-radius:3px;font-size:11px;line-height:1.1;text-align:center;opacity:.7}
 .data-tbl th.gon::after{content:'−';background:#fff;color:#2a1710;opacity:1}
-.data-tbl tr.ttop th{height:38px;box-sizing:border-box;font-size:13px;font-variant-numeric:tabular-nums}
-.data-tbl tr.ttop+tr th{top:38px}
+.data-tbl tr.ttop th{height:58px;box-sizing:border-box;font-size:16px;font-variant-numeric:tabular-nums}
+.data-tbl tr.ttop+tr th{top:58px}
+/* the FG total is the figure of the page: dark on a solid white box, so it also stands out on the projector (Sumit, 2026-12-31) */
+.fgt{display:inline-block;white-space:nowrap;background:#fff;color:#2a1710;font-size:26px;line-height:1;font-weight:800;padding:7px 10px;margin-right:-10px;border-radius:6px}
+.ph-l .fgt{font-size:22px;padding:5px 8px;margin:0 -8px 0 -70px}   /* room to the left: the list keeps its narrow column */
 html.mob .fg-find input{flex:1 1 100%}
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
 .kpi{background:var(--s1);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
@@ -760,7 +763,7 @@ function fgList(){
   const items=list.length.toLocaleString('en-IN')+' items',pcs=list.reduce((s,r)=>s+r.fg,0).toLocaleString('en-IN');   // total of the rows listed: follows the search and the filters
   const gi=FG_COLS.findIndex(c=>c[0]===FGG),side=FG_SIDE[FGG]||[];
   const gth=([k,h])=>`<th class="l gby${FGG===k?' tree gon':''}" data-g="${k}"${side.includes(k)?' data-ph="2"':''} title="${FGG===k?'Click to see the item list again':'Click to group by '+h}">${h}</th>`;
-  let t=`<table class="data-tbl" data-m="${FGG?gi+1:0}||${FGG?'':'1,3,4,5'}"><thead><tr class="ttop"><th class="l">Total</th><th class="l">${items}</th><th></th><th></th><th></th><th></th><th>${pcs}</th><th></th></tr><tr><th class="l">EAN</th>${FG_COLS.map(gth).join('')}<th data-ph="1">FG Ready at Factory</th><th class="l">Flag</th></tr></thead><tbody>`;
+  let t=`<table class="data-tbl" data-m="${FGG?gi+1:0}||${FGG?'':'1,3,4,5'}"><thead><tr class="ttop"><th class="l">Total</th><th class="l">${items}</th><th></th><th></th><th></th><th></th><th><b class="fgt">${pcs}</b></th><th></th></tr><tr><th class="l">EAN</th>${FG_COLS.map(gth).join('')}<th data-ph="1">FG Ready at Factory</th><th class="l">Flag</th></tr></thead><tbody>`;
   if(!list.length)t+='<tr><td colspan="8" class="empty">Nothing matches this search and these filters.</td></tr>';
   const flagTd=v=>`<td class="l ${v==='Dispatch > Production'?'c-red':v==='Stock at factory'?'c-amber':''}">${v}</td>`;
   const row=(r,cls)=>`<tr${cls}><td class="l">${esc(r.ean)}</td>${FG_COLS.map(([k])=>`<td class="l">${esc(r[k])}</td>`).join('')}<td>${n0(r.fg)}</td>${flagTd(r.flag)}</tr>`;
