@@ -758,15 +758,14 @@ function fgList(){
   const list=Object.values(M.product).map(p=>{const pr=M.prodEan[p.ean]||0,di=M.dispEan[p.ean]||0,fg=pr-di;
       return {...p,pr,di,fg,flag:fg>0?'Stock at factory':fg<0?'Dispatch > Production':'Balanced'};})
     .filter(r=>r.pr+r.di!==0&&(r.fg>0||[].concat(f.flag).includes(r.flag))&&(ok(f.brand,r.brand))&&(ok(f.style,r.style))&&(ok(f.line,r.line))&&(ok(f.flag,r.flag)))
-    .filter(r=>{const t=[r.ean,r.brand,r.style,r.color,r.size,r.line,r.flag].join(' ').toLowerCase();return words.every(w=>t.includes(w));})
+    .filter(r=>{const t=[r.ean,r.brand,r.style,r.color,r.size,r.line].join(' ').toLowerCase();return words.every(w=>t.includes(w));})
     .sort((a,b)=>b.fg-a.fg);
   const items=list.length.toLocaleString('en-IN')+' items',pcs=list.reduce((s,r)=>s+r.fg,0).toLocaleString('en-IN');   // total of the rows listed: follows the search and the filters
   const gi=FG_COLS.findIndex(c=>c[0]===FGG),side=FG_SIDE[FGG]||[];
   const gth=([k,h])=>`<th class="l gby${FGG===k?' tree gon':''}" data-g="${k}"${side.includes(k)?' data-ph="2"':''} title="${FGG===k?'Click to see the item list again':'Click to group by '+h}">${h}</th>`;
-  let t=`<table class="data-tbl" data-m="${FGG?gi+1:0}||${FGG?'':'1,3,4,5'}"><thead><tr class="ttop"><th class="l">Total</th><th class="l">${items}</th><th></th><th></th><th></th><th></th><th><b class="fgt">${pcs}</b></th><th></th></tr><tr><th class="l">EAN</th>${FG_COLS.map(gth).join('')}<th data-ph="1">FG Ready at Factory</th><th class="l">Flag</th></tr></thead><tbody>`;
-  if(!list.length)t+='<tr><td colspan="8" class="empty">Nothing matches this search and these filters.</td></tr>';
-  const flagTd=v=>`<td class="l ${v==='Dispatch > Production'?'c-red':v==='Stock at factory'?'c-amber':''}">${v}</td>`;
-  const row=(r,cls)=>`<tr${cls}><td class="l">${esc(r.ean)}</td>${FG_COLS.map(([k])=>`<td class="l">${esc(r[k])}</td>`).join('')}<td>${n0(r.fg)}</td>${flagTd(r.flag)}</tr>`;
+  let t=`<table class="data-tbl" data-m="${FGG?gi+1:0}||${FGG?'':'1,3,4,5'}"><thead><tr class="ttop"><th class="l">Total</th><th class="l">${items}</th><th></th><th></th><th></th><th></th><th><b class="fgt">${pcs}</b></th></tr><tr><th class="l">EAN</th>${FG_COLS.map(gth).join('')}<th data-ph="1">FG Ready at Factory</th></tr></thead><tbody>`;
+  if(!list.length)t+='<tr><td colspan="7" class="empty">Nothing matches this search and these filters.</td></tr>';
+  const row=(r,cls)=>`<tr${cls}><td class="l">${esc(r.ean)}</td>${FG_COLS.map(([k])=>`<td class="l">${esc(r[k])}</td>`).join('')}<td>${n0(r.fg)}</td></tr>`;
   if(!FGG)list.forEach(r=>{t+=row(r,'');});
   else{
     // the file spells names in more than one way (Graphite - B, GRAPHITE - B): one group, under the commonest spelling
@@ -775,9 +774,9 @@ function fgList(){
     const common=a=>{const n={};a.forEach(v=>{n[v]=(n[v]||0)+1;});return Object.keys(n).sort((x,y)=>n[y]-n[x])[0];};
     const many={brand:'brands',style:'styles',color:'colors',size:'sizes',line:'lines'};
     [...G].map(([k,a])=>({k,a,fg:a.reduce((s,r)=>s+r.fg,0)})).sort((x,y)=>y.fg-x.fg).forEach(({k,a,fg})=>{
-      const open=FGOPEN.has(k),flags=uniq(a.map(r=>r.flag));
+      const open=FGOPEN.has(k);
       t+=`<tr class="grp" data-gk="${esc(k)}"><td class="l">${a.length} item${a.length>1?'s':''}</td>${FG_COLS.map(([c])=>{const n=new Set(a.map(r=>norm(r[c]))).size;
-        return c===FGG?`<td class="l"><span class="tog">${open?'−':'+'}</span>${esc(common(a.map(r=>r[c]))||'(blank)')}</td>`:`<td class="l">${n>1?n+' '+many[c]:esc(common(a.map(r=>r[c])))}</td>`;}).join('')}<td>${n0(fg)}</td>${flagTd(flags.length===1?flags[0]:'')}</tr>`;
+        return c===FGG?`<td class="l"><span class="tog">${open?'−':'+'}</span>${esc(common(a.map(r=>r[c]))||'(blank)')}</td>`:`<td class="l">${n>1?n+' '+many[c]:esc(common(a.map(r=>r[c])))}</td>`;}).join('')}<td>${n0(fg)}</td></tr>`;
       if(open)a.forEach(r=>{t+=row(r,' class="sub"');});
     });
   }
