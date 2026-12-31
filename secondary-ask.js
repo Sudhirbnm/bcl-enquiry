@@ -34,7 +34,7 @@ const SECASK=(function(){
     margin:['Party margin %',n=>pct(mgOf(n)),1],net_realisation:['Net Realisation ₹L',n=>n.nsvMg>0?n.nr:null,2],
     gp:['GP ₹L',n=>n.gpNR?n.gp:null,2],gp_pct:['GP %',n=>pct(gpPct(n)),1],
     sale_per_pos:['Sale / POS ₹L per month',n=>spp(n),2],ly_sale_per_pos:['LY Sale / POS ₹L per month',n=>n.hasLY?sppLY(n):null,2],
-    stock:['Stock Qty',n=>n.stkOK?n.stk:null,0],stock_cover:['Stock cover, months',n=>n.stkOK&&n.rate>0?n.stk/n.rate:null,1],
+    stock:['Stock Qty',n=>n.stkOK?n.stk:null,0],stock_cover:['Stock cover, weeks',n=>n.stkOK?coverOf(n):null,1],
     ly_pos:['LY Active POS',n=>n.L?n.L.pos:null,0,1],ly_qty:['LY Sale Qty',n=>n.L?n.L.qty:null,0,1],qty_goly:['Qty GOLY %',n=>n.L?pct(ENGINE.growth(n.qty,n.L.qty)):null,1,1],
     ly_asp:['LY ASP ₹',n=>n.L?ENGINE.asp(n.L):null,0,1],ly_disc:['LY Disc %',n=>n.L?pct(ENGINE.disc(n.L)):null,1,1],
     ly_gp:['LY GP ₹L',n=>n.L&&n.L.gpNR?n.L.gp:null,2,1],ly_gp_pct:['LY GP %',n=>n.L?pct(gpPct(n.L)):null,1,1]};
@@ -87,7 +87,7 @@ HOW TO CHOOSE
 - Some parties send their sales later than others. If a party in the answer has its last bill well before the end of the period, its fall may only be missing data: say so. These dates are per party, not per store, so a late date never proves that one store's data is complete.
 - Growth, degrowth, "which fell": stores = LTL, unless the user asks for overall, new or closed stores. Size, share, ranking, stock, discount or GP on their own: stores = All. Always say in the answer which stores and which dates the figures cover.
 - "Fell the most" means the largest fall in NSV (change, ascending) unless they ask for %. When ranking by a %, leave out tiny rows with where, and say so.
-- Stock high but sale low: sort by stock_cover, with a floor on stock. When you use it, explain that it is stock divided by the average monthly sale since that row first sold in the period (so a new brand is not judged on months before it began).
+- Stock high but sale low: sort by stock_cover, with a floor on stock. When you use it, explain that it is stock divided by the weekly sale of the last 2 full weeks plus this week so far, the same cover the report shows in brackets beside the stock. It always uses these latest days, whatever period is asked. Empty = no sale in those days.
 - The message starts with what is on screen. If a brand is open and the question names no brand, answer for that brand and say so. Don't apply the other filters on screen unless the user says "here" or "this".
 - Sale per POS = NSV per store per month. GP leaves out royalty. Last year's GP uses today's margins and purchase rates.
 - An EBO's store class here is per brand and department. The EBO stores page classes a whole store at once, so LTL figures for EBO can differ slightly there; mention it only when it matters.
@@ -211,7 +211,8 @@ ${about||''}`;
     const kC=memo(cls),kI=memo(iF),keepC=(p,b,d,m)=>kC(m),keepI=(p,b,d,m)=>kI(m),sig=cls.map(x=>x.f+x.no+[...x.v].sort().join('~')).join('|');
     const pc=new Map(),posOK=(p,l)=>{if(!pF.length)return true;const k=p+'\t'+(l||'');let r=pc.get(k);if(r===undefined){r=pF.every(x=>ok(x,F[x.f][1](p,l||'')));pc.set(k,r);}return r;};
     const rows=y=>{const S=SUM[y];return!S?null:pF.length?S.filter(r=>posOK(r[0],r[5])):S;};
-    let stock=STOCK;if(STOCK&&pF.length){if(!STOCK.byPos)stock=null;else{const b={};for(const pk in STOCK.byPos){const i=pk.indexOf('\t');if(posOK(pk.slice(0,i),pk.slice(i+1)))b[pk]=STOCK.byPos[pk];}stock={byPos:b,byParty:{}};}}
+    let stock=STOCK;if(STOCK&&pF.length){if(!STOCK.byPos)stock=null;else{const b={};for(const pk in STOCK.byPos){const i=pk.indexOf('\t');if(posOK(pk.slice(0,i),pk.slice(i+1)))b[pk]=STOCK.byPos[pk];}stock={byPos:b,byParty:{}};
+      const R=STOCK.run;if(R){const c={};for(const pk in R.byPos){const i=pk.indexOf('\t');if(posOK(pk.slice(0,i),pk.slice(i+1)))c[pk]=R.byPos[pk];}stock.run={...R,byPos:c};}}}
     if(q.stores!=='All'&&!stkPos())stock=null;
     const wantL=[...need].some(c=>M[c][3]),wkAt=by.indexOf('week'),dims0=by.filter(f=>f!=='week');
     const dims=dims0.map(f=>f==='month'?(p,l,b,d,m,mi)=>mi==null?null:ENGINE.FY_MONTHS[mi]:isPlace(f)?(p,l)=>F[f][1](p,l||''):(p,l,b,d,m)=>F[f][1](m));
@@ -231,15 +232,10 @@ ${about||''}`;
       // an earlier year stopped on the same day as the latest: its own later days are dropped first
       const trim=(R,P)=>P.days||cutY===y?R:R.filter(r=>r[2]<P.cut.mi||(r[2]===P.cut.mi&&(r[6]||1)<=P.cut.dom));
       const lead=years.length>1?['FY '+y]:[];
-      // stock cover: months since each row first sold in the period, at least one
-      const first=new Map();if(need.has('stock_cover')){const K=wkCal(y),mp=mapOf(),end=P.end;
-        for(const r of trim(R,P)){if(!(r[3]>0)||(P.days?!P.days.has(r[2]*32+(r[6]||1)):P.months&&!P.months.has(r[2])))continue;const m=mp[r[1]];if(!kI(m)||(only&&!ENGINE.inSet(only,r[0]+'\t'+(r[5]||'')+(only.byBrand?'\t'+ITEM.brand[1](m)+'\t'+ITEM.dept[1](m):''),r[2])))continue;
-          const i=K.mStart[r[2]]+(r[6]||1)-1;for(const k of dims.length?['',dims.map(f=>f(r[0],r[5],0,0,m,r[2])).join(SEP)]:[''])if(!(first.get(k)<=i))first.set(k,i);}
-        first.forEach((i,k)=>first.set(k,Math.min(P.mon,Math.max(1,(end-i+1)/30.4))));}
       const leafs=(root,rootL,P,pre,withStk)=>{const go=(n,l,path)=>{if(path.length===dims0.length){push(n,l,P,path,pre,withStk);return;}n.kids.forEach((k,name)=>go(k,l&&l.kids.get(name),path.concat(name)));};
         if(dims0.length)go(root,rootL,[]);else push(root,rootL,P,[],pre,withStk);};
-      const deco=(n,l,P,withStk,k)=>Object.assign(n,{rate:n.qty>0?n.qty/(first.get(k||'')||P.mon):0,L:l||(wantL&&hasLY?{pos:0,qty:0,nsv:0,mrp:0,nsvM:0,gp:0,gpNR:0}:null),hasLY,mon:P.mon,stkOK:!!stk&&withStk});
-      const push=(n,l,P,path,pre,withStk)=>{if(!(n.qty||n.nsv||n.ly||n.stk))return;const p=path.slice();if(wkAt>=0)p.splice(wkAt,0,pre);out.push(deco(n,l,P,withStk,path.join(SEP)));n.path=lead.concat(p);};
+      const deco=(n,l,P,withStk)=>Object.assign(n,{L:l||(wantL&&hasLY?{pos:0,qty:0,nsv:0,mrp:0,nsvM:0,gp:0,gpNR:0}:null),hasLY,mon:P.mon,stkOK:!!stk&&withStk});
+      const push=(n,l,P,path,pre,withStk)=>{if(!(n.qty||n.nsv||n.ly||n.stk))return;const p=path.slice();if(wkAt>=0)p.splice(wkAt,0,pre);out.push(deco(n,l,P,withStk));n.path=lead.concat(p);};
       const T=one(trim(R,P),RL,P,true);tots.push({y,n:deco(T.main,T.L,P,true)});periods.push((years.length>1?'FY '+y+': ':'')+P.label);
       if(wkAt<0)leafs(T.main,T.L,P,null,!by.includes('month'));
       else{
@@ -271,7 +267,7 @@ ${about||''}`;
     if([...need].some(c=>/gp/.test(c))){const n=totN||tots[tots.length-1].n;if(n.nsv>0&&n.nsv-n.nsvC>n.nsv*.01)warn.push(((n.nsv-n.nsvC)/n.nsv*100).toFixed(1)+'% of this NSV has no purchase cost and is left out of GP.');}
     const line=n=>cols.map(c=>rnd(M[c][1](n),M[c][2]));
     // total of a cut list: the parts are added up first, then ASP, Disc %, GP % … are worked out. A store can be in several rows, so POS counts are not added
-    const sumOf=a=>{const t={hasLY:a.every(n=>n.hasLY),mon:a[0].mon,stkOK:a.every(n=>n.stkOK)},K=['qty','rate','nsv','ly','mrp','nsvM','nr','nsvMg','gp','gpNR','nsvC','stk','share'];K.forEach(k=>{t[k]=a.reduce((s,n)=>s+(n[k]||0),0);});
+    const sumOf=a=>{const t={hasLY:a.every(n=>n.hasLY),mon:a[0].mon,stkOK:a.every(n=>n.stkOK)},K=['qty','rq','nsv','ly','mrp','nsvM','nr','nsvMg','gp','gpNR','nsvC','stk','share'];K.forEach(k=>{t[k]=a.reduce((s,n)=>s+(n[k]||0),0);});
       if(a.every(n=>n.L)){t.L={};['qty','nsv','mrp','nsvM','gp','gpNR'].forEach(k=>{t.L[k]=a.reduce((s,n)=>s+(n.L[k]||0),0);});}t.pos=t.pm=t.lyPm=t.cum=null;if(t.L)t.L.pos=null;return t;};
     return{title:q.title||'Table',heads,cols:cols.map(c=>M[c][0]),decimals:cols.map(c=>M[c][2]),rows:list.map(n=>n.path.concat(line(n))),nodes:list,line,sumOf,oneYear:years.length===1,
       totals:tots.map(t=>[years.length>1?'FY '+t.y:'Total',line(t.n)]),all:out.length,

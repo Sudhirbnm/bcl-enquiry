@@ -8,7 +8,7 @@
   const lit = [], glass = [];    // cells changed and glass put in, to undo on a redraw
   const clean = s => String(s || '').replace(/[↕▲▼▾▸+−›\s]+/g, ' ').trim();
   const NAME = '.tree,.lbl,.l,.pt,.br';
-  const numeric = t => { t = t.trim(); return !!t && (/^[-–—]$/.test(t) || (/\d/.test(t) && !/[a-z]{3}/i.test(t.replace(/\b(lac|lakhs?|crore|days?)\b/ig, '')))); };
+  const numeric = t => { t = t.trim(); return !!t && (/^[-–—]$/.test(t) || (/\d/.test(t) && !/[a-z]{3}/i.test(t.replace(/\b(lac|lakhs?|crore|days?|week cover)\b/ig, '')))); };
 
   // every row's cells by true column number (colspan, rowspan)
   function grid(t) {
