@@ -18,7 +18,8 @@
 
   const skip=t=>!t.tHead||!t.tBodies.length||t.closest('[data-nosort]')||t.querySelector('thead th[onclick]');
   const hText=th=>{let s='';th.childNodes.forEach(n=>{if(!(n.classList&&n.classList.contains('ts-ar')))s+=n.textContent;});return s.trim();};
-  const sig=t=>[...t.tHead.rows].map(r=>[...r.cells].map(hText).join('|')).join('#')+'@'+(t.id||'');
+  const sig=t=>[...t.tHead.rows].filter(r=>!r.matches('.ttop')).map(   // a total row above the headings changes with every filter
+    r=>[...r.cells].map(hText).join('|')).join('#')+'@'+(t.id||'');
 
   // column start index of every heading cell (handles colspan / rowspan)
   function headMap(t){
