@@ -665,6 +665,14 @@ const ENGINE=(function(){
       let r=null;for(const x of [k,pk+'\t'+bk(brand||''),pk]){const v=lv.get(x);if(v){r=v[0]===v[1]?'closed':'open';break;}}
       memo.set(k,r);return r;};
     f.has=(party,loc)=>lv.has(pkOf(party,loc));
+    // grade of a store: the master grades each store per brand + dept (a store can be A for TH SLG and C for TH TG), so that line's grade is
+    // used; not listed: the store's most common grade for the brand, then for the store. '' = store not in the master
+    const gv=new Map(),gm=new Map(),gAdd=(k,g)=>{let a=gv.get(k);if(!a)gv.set(k,a=new Map());a.set(g,(a.get(g)||0)+1);};
+    (lm&&lm.rows||[]).forEach(([p,l,b,d,,,g])=>{g=txt(g).toUpperCase();if(!g||g==='0')return;const pk=p+'\t'+l;gAdd(pk,g);gAdd(pk+'\t'+bk(b),g);gAdd(pk+'\t'+bk(b)+'\t'+dk(d),g);});
+    f.grade=(party,loc,brand,dept)=>{const pk=pkOf(party,loc),k=pk+'\t'+bk(brand||'')+'\t'+dk(dept||'');
+      if(gm.has(k))return gm.get(k);let g='';
+      for(const x of [k,pk+'\t'+bk(brand||''),pk]){const a=gv.get(x);if(a){let n=0;a.forEach((c,v)=>{if(c>n){n=c;g=v;}});break;}}
+      gm.set(k,g);return g;};
     f.info=(party,loc)=>(lm&&lm.pos&&lm.pos[pkOf(party,loc)])||null;   // zone, state, city, grade, ASM … of a store
     return f;
   }
@@ -3598,6 +3606,14 @@ function weeklyHtml(c,path){
         h+=`<tr style="cursor:pointer" data-k="${esc(n.name)}" onclick="wkToggle(this.dataset.k)"><td class="lbl"><span class="xp">${op?'▾':'▸'}</span><b>${esc(n.name)}</b></td>${tds(n)}</tr>`;
         if(op)[...n.kids.values()].filter(live).sort(byCy).forEach(cn=>{h+=`<tr><td class="lbl" style="padding-left:28px">${esc(cn.name)}</td>${tds(cn)}</tr>`;});});
       h+=`<tr class="tot"><td class="lbl">Total</td>${tds(tot)}</tr></tbody></table></div></div>`;}}
+  const GR=wkGrades(P,cols,fut);if(GR){const live=n=>cols.some(([k])=>n.v[k])||Math.round(n.stk);
+    const tds=n=>cols.map(([k],i)=>`<td class="n">${i?fL(n.v[k]):'<b>'+fL(n.v[k])+'</b>'}</td>`).join('')+G.map(([k])=>chg('g',n.v.cy||0,n.v[k])).join('')+(GR.hasS?tdCls(stkTd(n),'n'):'');
+    h+=`<div class="card"><div class="card-h"><div><div class="card-t">${TT} | Store grade sale (NSV) and stock</div></div></div>
+      <div class="tw"><table class="rep dt" id="wkGrade"><thead><tr>${thd('Store grade / Party')}${GR.hasS?`<th class="n" title="Current stock (latest stock file).${covNote()}">Stock Qty.</th>`:''}</tr></thead><tbody>`;
+    GR.rows.filter(live).forEach(n=>{const key='grade:'+n.name,op=WK_OPEN.has(key);
+      h+=`<tr style="cursor:pointer" data-k="${esc(key)}" onclick="wkToggle(this.dataset.k)"><td class="lbl"><span class="xp">${op?'▾':'▸'}</span><b>${esc(n.name)}</b></td>${tds(n)}</tr>`;
+      if(op)n.kids.filter(live).forEach(k=>{h+=`<tr class="sub"><td class="lbl" style="padding-left:28px">${esc(k.name)}</td>${tds(k)}</tr>`;});});
+    h+=`<tr class="tot"><td class="lbl">Total</td>${tds(GR.tot)}</tr></tbody></table></div></div>`;}
   // Offer-wise sale and stock (Sumit, 2026-12-16): every discount of the EOSS file with its sale qty in the period on screen,
   // stock on floor and stock value (stock at MRP less the consumer offer: flat offer = flat price × qty, B1G1 = 50% off)
   if(DISC&&DISC.o){
@@ -3621,7 +3637,7 @@ function weeklyHtml(c,path){
       if(no)h+=`<tr><td class="lbl">${esc(no.lbl)}</td>${td(no)}</tr>`;
       h+=`<tr class="tot"><td class="lbl">Total</td>${td(sum([...G2.values()]))}</tr></tbody></table></div></div>`;}
   }
-  WKX={P,T,KPI,path,ltl:c.ltl,m:WKM,L,cols,G,TT,stk:STOCK&&(stkPos()||!c.ltl)?(BRAND?c.root.kids.get(BRAND):c.root)||null:null};
+  WKX={GR,P,T,KPI,path,ltl:c.ltl,m:WKM,L,cols,G,TT,stk:STOCK&&(stkPos()||!c.ltl)?(BRAND?c.root.kids.get(BRAND):c.root)||null:null};
   return h;
 }
 /* ── EOSS (Sumit, 2026-12-17): Dec EOSS sale by discount band, Dec + Jan of last year and this year, GOLY, and today's stock.
@@ -3785,6 +3801,22 @@ function drawNoSale(){
   document.getElementById('mdBox').innerHTML=h;document.getElementById('mdBox').classList.add('wide');document.getElementById('md').classList.add('on');stSync();
 }
 const WK_OPEN=new Set();
+// Store grade table (Sumit, 2026-12-31): sale of the periods on screen and today's stock by the Location Master grade of each store's
+// brand + dept, opens to its parties; same filters and stores as the Management Summary, so the totals are the same
+const GRADE_NM={ONLINE:'Online',WH:'Warehouse',EXIT:'Exit'},GRADE_ORD=['A+','A','B','C','D'];
+function wkGrades(P,cols,fut){
+  if(!LOCM||!POS_STATUS||!POS_STATUS.grade)return null;
+  const SEP='\u0001',M=new Map(),nw=name=>({name,v:{},stk:0,rq:0}),tot=nw('Total'),hasS=stkPos();
+  const key=(m,r)=>{const g=POS_STATUS.grade(r[0],r[5],m?m[0]:'',m?m[1]:'');return[(g?GRADE_NM[g]||g:LOC_NONE.grade)+SEP+r[0],''];};
+  const at=code=>{const [g,p]=code.split(SEP);let n=M.get(g);if(!n){n={...nw(g),kids:new Map()};M.set(g,n);}let k=n.kids.get(p);if(!k){k=nw(p);n.kids.set(p,k);}return[n,k,tot];};
+  cols.forEach(([c])=>{const p=P[c];if(!p||!SUM[p.fy]||fut(p))return;wkAgg(p.fy,p.a,p.b,key).forEach(x=>at(x.code).forEach(n=>{n.v[c]=(n.v[c]||0)+x.nsv;}));});
+  // stock as in the Management Summary: only of brands a party has sold this year
+  if(hasS){const mp=(MASTER&&MASTER.map)||{},k0=keepFn(),sold=new Set();for(const r of SUM[FY]){const m=mp[r[1]];sold.add(r[0]+SEP+(m?(m[0]||'—'):ENGINE.UNMAPPED));}
+    ENGINE.styles([],null,MASTER,{from:0,to:11,months:null,cut:{mi:11,dom:31},keep:(p,b,d,m)=>sold.has(p+SEP+b)&&(!k0||k0(p,b,d,m)),only:ONLY,stock:STOCK,runAll:true,keyOf:key})
+      .forEach(x=>at(x.code).forEach(n=>{n.stk+=x.stk;n.rq+=x.rq||0;}));}
+  const rk=n=>{const i=GRADE_ORD.indexOf(n);return i>=0?i:n===LOC_NONE.grade?99:n==='Warehouse'?98:n==='Online'?97:n==='Exit'?96:50;},by=(a,b)=>(b.v.cy||0)-(a.v.cy||0)||b.stk-a.stk||a.name.localeCompare(b.name);
+  return{rows:[...M.values()].map(n=>({...n,kids:[...n.kids.values()].sort(by)})).sort((a,b)=>rk(a.name)-rk(b.name)||by(a,b)),tot,hasS};
+}
 function wkToggle(d){WK_OPEN.has(d)?WK_OPEN.delete(d):WK_OPEN.add(d);render();}
 // Door-wise list of one store type (LTL / New / Closed doors): NSV per store for the three weeks, with growth;
 // All / Negative / Positive filter and the same Excel share as the Active POS list
@@ -3844,6 +3876,9 @@ function dlWeekly(){
   if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>{const V=k=>r[k]?r[k].nsv:null,gi=WKST.ST.findIndex(x=>x[1]===n),o={Stores:n,Doors:gi>=0?doorCount(WKST.sets[gi],WKX.P.cy):'','No-sale doors':gi>=0?WKST.NS[gi].length:'',KPI:'NSV ₹ Lac'};
     cols.forEach(([k,cn])=>{o[cn]=V(k)==null?'':r1(V(k));});G.forEach(([k,gn])=>{const a=V('cy'),b=V(k);o[gn+' %']=a==null||b==null||!(b>0)?'':pc(a/b-1);});st.push(o);});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(st),'LTL New Closed');}
+  if(X.GR){const row=(g,p,n)=>{const o={'Store grade':g,Party:p};cols.forEach(([k,cn])=>{o[cn+' NSV (₹L)']=r1(n.v[k]||0);});G.forEach(([k,gn])=>{const b=n.v[k];o[gn+' %']=b>0?pc((n.v.cy||0)/b-1):'';});return Object.assign(o,X.GR.hasS?stkXl(n):{});},gs=[];
+    X.GR.rows.forEach(n=>{gs.push(row(n.name,'All',n));n.kids.forEach(k=>gs.push(row(n.name,k.name,k)));});gs.push(row('Total','',X.GR.tot));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(gs),'Store grade');}
   XLSX.writeFile(wb,'BCL_'+{wtd:'Weekly',mtd:'MTD',ytd:'YTD'}[X.m]+'_Review_'+X.path.replace(/[^A-Za-z0-9]+/g,'_')+(X.ltl?'_'+X.ltl.replace(/[^A-Za-z0-9]+/g,'_'):'')+'_FY'+FY+'_'+X.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
