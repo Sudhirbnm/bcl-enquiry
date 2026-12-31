@@ -105,7 +105,10 @@ a{color:inherit;text-decoration:none}
 .fg-find{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-bottom:12px}
 .fg-find input{flex:0 1 380px;min-width:0;background:#fff;border:1px solid var(--bd2);color:var(--text);font:inherit;font-size:16px;padding:9px 12px;border-radius:8px;outline:none}
 .fg-find input:focus{border-color:var(--accent)}
-.fg-find span{font-size:13px;color:var(--text)}
+.fg-find span{display:none;font-size:13px;color:var(--text)}
+html.mob .fg-find span{display:inline}   /* phone cards have no total row */
+.data-tbl tr.ttop th{height:38px;box-sizing:border-box;font-size:13px;font-variant-numeric:tabular-nums}
+.data-tbl tr.ttop+tr th{top:38px}
 html.mob .fg-find input{flex:1 1 100%}
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
 .kpi{background:var(--s1);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
@@ -568,7 +571,7 @@ function render(){
 /* Phone view: each table row becomes a card. data-m="title col|hidden cols|cols behind 'Show details'" */
 function mobilize(){
   document.querySelectorAll('#view .data-tbl').forEach(tb=>{
-    const hd=[...tb.querySelectorAll('thead th')].map(th=>th.textContent.trim());
+    const hd=[...tb.querySelectorAll('thead tr:not(.ttop) th')].map(th=>th.textContent.trim());
     const [t,h,m]=(tb.dataset.m||'0||').split('|');const title=+t,hide=(h||'').split(',').filter(Boolean).map(Number),more=(m||'').split(',').filter(Boolean).map(Number);
     tb.querySelectorAll('tbody tr').forEach(tr=>{
       const tds=[...tr.children];if(tds.length===1)return;
@@ -709,13 +712,13 @@ function renderFul(){
 }
 
 /* ---- 4. FG Ready ---- */
-/* Sumit 2026-12-31: only the item list with its own search box; no KPI cards, no PP / PC summary */
+/* Sumit 2026-12-31: only the item list with a total row on top and one search over every column; no KPI cards, no PP / PC summary */
 function renderFG(){
   const f=F.fg,prods=Object.values(M.product);
   filterBar(sel('brand','Brands',uniq(prods.map(p=>p.brand)))+sel('style','Styles',uniq(prods.map(p=>p.style)))+
     sel('line','PP/PC',uniq(prods.map(p=>p.line)))+sel('flag','Flags',['Stock at factory','Dispatch > Production','Balanced']));
   const r=fgList();
-  $('view').innerHTML=`<div class="fg-find"><input id="fgQ" type="search" autocomplete="off" spellcheck="false" placeholder="Search style, EAN, brand, colour…" aria-label="Search the list" value="${esc(f.q)}" oninput="fgSearch(this.value)"><span id="fgN">${r.note}</span></div><div id="fgBox">${r.html}</div>`;
+  $('view').innerHTML=`<div class="fg-find"><input id="fgQ" type="search" autocomplete="off" spellcheck="false" placeholder="Search style, EAN, brand, colour, size…" aria-label="Search the list" value="${esc(f.q)}" oninput="fgSearch(this.value)"><span id="fgN">${r.note}</span></div><div id="fgBox">${r.html}</div>`;
 }
 function fgSearch(v){F.fg.q=v.trim();const r=fgList();$('fgN').innerHTML=r.note;$('fgBox').innerHTML=r.html;mobilize();headTotals();}   // the box itself is not redrawn, so typing goes on
 function fgList(){
@@ -724,14 +727,15 @@ function fgList(){
   const list=Object.values(M.product).map(p=>{const pr=M.prodEan[p.ean]||0,di=M.dispEan[p.ean]||0,fg=pr-di;
       return {...p,pr,di,fg,flag:fg>0?'Stock at factory':fg<0?'Dispatch > Production':'Balanced'};})
     .filter(r=>r.pr+r.di!==0&&(r.fg>=0||[].concat(f.flag).includes('Dispatch > Production'))&&(ok(f.brand,r.brand))&&(ok(f.style,r.style))&&(ok(f.line,r.line))&&(ok(f.flag,r.flag)))
-    .filter(r=>{const t=[r.style,r.ean,r.brand,r.color,r.size].join(' ').toLowerCase();return words.every(w=>t.includes(w));})
+    .filter(r=>{const t=[r.ean,r.brand,r.style,r.color,r.size,r.line,r.flag].join(' ').toLowerCase();return words.every(w=>t.includes(w));})
     .sort((a,b)=>b.fg-a.fg);
-  let t='<table class="data-tbl" data-m="0||1,3,4,5"><thead><tr><th class="l">EAN</th><th class="l">Brand</th><th class="l">Style</th><th class="l">Color</th><th class="l">Size</th><th class="l">PP/PC</th><th data-ph="1">FG Ready at Factory</th><th class="l">Flag</th></tr></thead><tbody>';
+  const items=list.length.toLocaleString('en-IN')+' items',pcs=list.reduce((s,r)=>s+r.fg,0).toLocaleString('en-IN');   // total of the rows listed: follows the search and the filters
+  let t=`<table class="data-tbl" data-m="0||1,3,4,5"><thead><tr class="ttop"><th class="l">Total</th><th class="l">${items}</th><th></th><th></th><th></th><th></th><th>${pcs}</th><th></th></tr><tr><th class="l">EAN</th><th class="l">Brand</th><th class="l">Style</th><th class="l">Color</th><th class="l">Size</th><th class="l">PP/PC</th><th data-ph="1">FG Ready at Factory</th><th class="l">Flag</th></tr></thead><tbody>`;
   if(!list.length)t+='<tr><td colspan="8" class="empty">Nothing matches this search and these filters.</td></tr>';
   list.forEach(r=>{const fc=r.flag==='Dispatch > Production'?'c-red':r.flag==='Stock at factory'?'c-amber':'';
     t+=`<tr><td class="l">${esc(r.ean)}</td><td class="l">${esc(r.brand)}</td><td class="l">${esc(r.style)}</td><td class="l">${esc(r.color)}</td><td class="l">${esc(r.size)}</td><td class="l">${esc(r.line)}</td>
       <td>${n0(r.fg)}</td><td class="l ${fc}">${r.flag}</td></tr>`;});
-  return {html:card(t+'</tbody></table>'),note:list.length.toLocaleString('en-IN')+' items · '+list.reduce((s,r)=>s+r.fg,0).toLocaleString('en-IN')+' pcs'};
+  return {html:card(t+'</tbody></table>'),note:items+' · '+pcs+' pcs'};
 }
 
 /* ---- 5. Pipeline ---- */
@@ -762,7 +766,7 @@ function cellNum(td){
   let m=t.match(/^Extra\s+([\d,]+)$/i);if(m)return -parseFloat(m[1].replace(/,/g,''));
   m=t.match(/^-?[\d,]+(\.\d+)?%?$/);return m&&!t.endsWith('%')?parseFloat(t.replace(/,/g,'')):null;
 }
-function tblCols(tb){return [...tb.querySelectorAll('thead th')].map((th,i)=>({th,i,name:th.textContent.replace(/[↕▲▼◀▶]/g,'').trim(),skip:th.classList.contains('gap')}));}
+function tblCols(tb){return [...tb.querySelectorAll('thead tr:not(.ttop) th')].map((th,i)=>({th,i,name:th.textContent.replace(/[↕▲▼◀▶]/g,'').trim(),skip:th.classList.contains('gap')}));}
 function bodyRows(tb){return [...tb.querySelectorAll('tbody tr')].filter(tr=>tr.children.length>1);}
 /* rows that add up to the grand total: leave out Total rows, and style rows under a line (the line row already holds them) */
 function sumRows(tb){const r=bodyRows(tb).filter(tr=>!tr.classList.contains('tot'));return r.some(tr=>tr.classList.contains('grp'))?r.filter(tr=>!tr.classList.contains('sub')):r;}

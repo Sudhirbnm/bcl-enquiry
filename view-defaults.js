@@ -53,6 +53,7 @@
     rows.forEach((r, ri) => {
       occ[ri] = occ[ri] || []; let c = 0; const cells = [];
       [...r.cells].forEach(td => {
+        if (td.matches('.mtap')) return;   // the phone cards' own tap mark (Factory), not a column
         while (occ[ri][c]) c++;
         const cs = td.colSpan || 1, rs = td.rowSpan || 1;
         for (let y = 0; y < rs; y++) { occ[ri + y] = occ[ri + y] || []; for (let x = 0; x < cs; x++) occ[ri + y][c + x] = 1; }
@@ -75,7 +76,8 @@
     const leaves = []; g.rows.forEach(r => r.forEach(c => { if (c.r + c.rs === n) leaves.push(c); }));
     leaves.sort((a, b) => a.s - b.s);
     const seen = {}, key = (txt, bag) => { const k = txt || '·'; bag[k] = (bag[k] || 0) + 1; return bag[k] > 1 ? k + '#' + bag[k] : k; };
-    const U = g.rows[0].map(c => ({ key: key(hText(c.td), seen), th: c.td, s: c.s, e: c.e, leaves: [] }));
+    const top = [...t.tHead.rows].findIndex(r => !r.matches('.ttop'));   // a total row above the headings is not a heading
+    const U = g.rows[Math.max(top, 0)].map(c => ({ key: key(hText(c.td), seen), th: c.td, s: c.s, e: c.e, leaves: [] }));
     leaves.forEach(l => { const u = U.find(u => l.s >= u.s && l.e <= u.e); if (u) u.leaves.push(l); });
     U.forEach(u => { const b = {}; u.leaves.forEach(l => { l.key = key(hText(l.td), b); }); });
     return { U, width: g.width };
@@ -112,7 +114,7 @@
         if (want.some((c, i) => c !== cells[i])) plans.push([sec.rows[ri], want]);
       }
     }
-    plans.forEach(([tr, want]) => want.forEach(c => tr.appendChild(c.td)));
+    plans.forEach(([tr, want]) => { want.forEach(c => tr.appendChild(c.td)); const m = tr.querySelector('.mtap'); if (m) tr.appendChild(m); });
     return plans.length > 0;
   }
 
