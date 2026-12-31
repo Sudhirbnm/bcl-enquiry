@@ -23,7 +23,7 @@ Views:
 - Order Book: open (pending = ordered − dispatched) quantity by delivery month bucket. "Current month order book" = what was due this month; "Remaining this month" = still not dispatched; later months, Later, Unallocated (no date). Split by customer type and by PP/PC → style.
 - Production: Remaining to produce in the next 45 days (pending minus finished goods already ready), Last Day and Last 15 Days production, Actual Run Rate per day (ARR, last 15 days), "Late – produce now" (qty whose committed date has passed), Required Run Rate per day (RRR) to meet future committed dates. RRR above ARR = red (falling behind). "Extra N" = produced more than needed.
 - Order Fulfillment: one row per Order No + Style + line — total ordered, supplied (dispatched), ready in FG, balance, remark (Delayed / Due within 15 days / Due later / On time), status (Pending / Short closed / Completed), committed date, last dispatch date.
-- FG Ready: produced − dispatched by EAN = finished goods lying at the factory; EANs where dispatch is more than production are left out of the list and totals (they show only when the flag "Dispatch > Production" is picked); flags "Stock at factory", "Dispatch > Production" (data issue).
+- FG Ready: produced − dispatched by EAN = finished goods lying at the factory; only EANs with stock are listed; those with nil (flag "Balanced") or with more dispatched than produced (flag "Dispatch > Production") show only when that flag is picked; flags "Stock at factory", "Dispatch > Production" (data issue).
 - Pipeline: Order In Discussion quantity by tentative month, "Tentative date passed".`,
 
 buying: `BUYING INTELLIGENCE — five years of purchase (GRN) history for the retail division.
