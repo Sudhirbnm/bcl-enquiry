@@ -3611,11 +3611,11 @@ function weeklyHtml(c,path){
   const GR=wkGrades(P,cols,fut);if(GR){const live=n=>cols.some(([k])=>n.v[k])||Math.round(n.stk)||n.pos;
     const tds=n=>gradePos(n,GR)+cols.map(([k],i)=>`<td class="n">${i?fL(n.v[k]):'<b>'+fL(n.v[k])+'</b>'}</td>`).join('')+G.map(([k])=>chg('g',n.v.cy||0,n.v[k])).join('')+(GR.hasS?tdCls(stkTd(n),'n'):'');
     h+=`<div class="card"><div class="card-h"><div><div class="card-t">${TT} | Store grade sale (NSV) and stock</div></div></div>
-      <div class="tw"><table class="rep dt" id="wkGrade"><thead><tr><th class="lbl">Store grade / Party</th><th class="n" data-ph="1" title="Number of POS / POS with zero sale in the period on screen; in brackets, pieces per POS: stock today / sale in the period. All POS of the grade are counted, also those with zero sale.">(POS/Zero sale)<br><span class="card-s">(${[GR.hasS?'stock':'',GR.noSale?'':'sale'].filter(Boolean).join('/')} per POS, pcs)</span></th>${cols.map(([k,n])=>`<th class="n"${k==='cy'?' data-ph="1"':''}>${n}</th>`).join('')}${G.map(([k,n])=>`<th class="n"${k==='ly'?' data-ph="1"':''}>${n}</th>`).join('')}${GR.hasS?`<th class="n" title="Current stock (latest stock file).${covNote()}">Stock Qty.</th>`:''}</tr></thead><tbody>`;
+      <div class="tw"><table class="rep dt" id="wkGrade"><thead><tr><th class="lbl" title="In brackets: NSV per store per month in ₹ Lakhs, this financial year to date, whatever period is picked.">Store grade / Party<br><span class="card-s">(NSV per store per month)</span></th><th class="n" data-ph="1" title="Number of POS / POS with zero sale in the period on screen; in brackets, pieces per POS: stock today / sale in the period. All POS of the grade are counted, also those with zero sale.">(POS/Zero sale)<br><span class="card-s">(${[GR.hasS?'stock':'',GR.noSale?'':'sale'].filter(Boolean).join('/')} per POS, pcs)</span></th>${cols.map(([k,n])=>`<th class="n"${k==='cy'?' data-ph="1"':''}>${n}</th>`).join('')}${G.map(([k,n])=>`<th class="n"${k==='ly'?' data-ph="1"':''}>${n}</th>`).join('')}${GR.hasS?`<th class="n" title="Current stock (latest stock file).${covNote()}">Stock Qty.</th>`:''}</tr></thead><tbody>`;
     GR.rows.filter(live).forEach(n=>{const key='grade:'+n.name,op=WK_OPEN.has(key);
-      h+=`<tr style="cursor:pointer" data-k="${esc(key)}" onclick="wkToggle(this.dataset.k)"><td class="lbl"><span class="xp">${op?'▾':'▸'}</span><b>${esc(n.name)}</b></td>${tds(n)}</tr>`;
-      if(op)n.kids.filter(live).forEach(k=>{h+=`<tr class="sub"><td class="lbl" style="padding-left:28px">${esc(k.name)}</td>${tds(k)}</tr>`;});});
-    h+=`<tr class="tot"><td class="lbl">Total</td>${tds(GR.tot)}</tr></tbody></table></div></div>`;}
+      h+=`<tr style="cursor:pointer" data-k="${esc(key)}" onclick="wkToggle(this.dataset.k)"><td class="lbl"><span class="xp">${op?'▾':'▸'}</span><b>${esc(n.name)}</b>${gradeMo(n)}</td>${tds(n)}</tr>`;
+      if(op)n.kids.filter(live).forEach(k=>{h+=`<tr class="sub"><td class="lbl" style="padding-left:28px">${esc(k.name)}${gradeMo(k)}</td>${tds(k)}</tr>`;});});
+    h+=`<tr class="tot"><td class="lbl">Total${gradeMo(GR.tot)}</td>${tds(GR.tot)}</tr></tbody></table></div></div>`;}
   // Offer-wise sale and stock (Sumit, 2026-12-16): every discount of the EOSS file with its sale qty in the period on screen,
   // stock on floor and stock value (stock at MRP less the consumer offer: flat offer = flat price × qty, B1G1 = 50% off)
   if(DISC&&DISC.o){
@@ -3830,10 +3830,16 @@ function gradeSets(){
 const doorsOf=(s,p)=>{const u=new Set(),on=doorOn(s,p);s.forEach(k=>{if(on(k)){const q=k.split('\t');u.add(q[0]+'\t'+q[1]);}});return u;};
 function wkGrades(P,cols,fut){
   WKG=null;if(!LOCM||!POS_STATUS||!POS_STATUS.grade)return null;
-  const SEP='\u0001',U=ENGINE.UNMAPPED,M=new Map(),nw=name=>({name,v:{},qty:0,stk:0,rq:0,pos:0,zero:0}),tot=nw('Total'),hasS=stkPos(),noSale=fut(P.cy);
+  const SEP='\u0001',U=ENGINE.UNMAPPED,M=new Map(),nw=name=>({name,v:{},qty:0,stk:0,rq:0,pos:0,zero:0,fy:0,pm:0,pmQ:new Map()}),tot=nw('Total'),hasS=stkPos(),noSale=fut(P.cy);
   const key=(m,r)=>[gradeOf(r[0],r[5],m?(m[0]||'—'):U,m?(m[1]||'—'):U)+SEP+r[0],''];
   const at=(g,p)=>{let n=M.get(g);if(!n){n={...nw(g),kids:new Map()};M.set(g,n);}let k=n.kids.get(p);if(!k){k=nw(p);n.kids.set(p,k);}return[n,k,tot];},atC=c=>at(...c.split(SEP));
   cols.forEach(([c])=>{const p=P[c];if(!p||!SUM[p.fy]||fut(p))return;wkAgg(p.fy,p.a,p.b,key).forEach(x=>atC(x.code).forEach(n=>{n.v[c]=(n.v[c]||0)+x.nsv;if(c==='cy')n.qty+=x.qty;}));});
+  // NSV per store per month (Sumit, 2027-01-01: "A (2.3L)"): this year to the latest day, whatever period is on screen, by the same rule
+  // as Sale / POS on Performance: NSV ÷ POS-months (a store counts once for every month it sold)
+  {const mp=(MASTER&&MASTER.map)||{},k0=keepFn();for(const r of SUM[FY]||[]){if(EBO&&r[0]!==EBO_PARTY)continue;const m=mp[r[1]],b=m?(m[0]||'—'):U,d=m?(m[1]||'—'):U,pk=r[0]+'\t'+(r[5]||'');
+    if(ONLY&&!ENGINE.inSet(ONLY,ONLY.byBrand?pk+'\t'+b+'\t'+d:pk,r[2])||(k0&&!k0(r[0],b,d,m)))continue;
+    const q=pk+'\t'+r[2];at(gradeOf(r[0],r[5],b,d),r[0]).forEach(n=>{n.fy+=r[4];n.pmQ.set(q,(n.pmQ.get(q)||0)+r[3]);});}
+    const fin=n=>{n.pmQ.forEach(q=>{if(q>0)n.pm++;});n.pmQ=null;};fin(tot);M.forEach(n=>{fin(n);n.kids.forEach(fin);});}
   // stock as in the Management Summary: only of brands a party has sold this year
   if(hasS){const mp=(MASTER&&MASTER.map)||{},k0=keepFn(),sold=new Set();for(const r of SUM[FY]){const m=mp[r[1]];sold.add(r[0]+SEP+(m?(m[0]||'—'):U));}
     ENGINE.styles([],null,MASTER,{from:0,to:11,months:null,cut:{mi:11,dom:31},keep:(p,b,d,m)=>sold.has(p+SEP+b)&&(!k0||k0(p,b,d,m)),only:ONLY,stock:STOCK,runAll:true,keyOf:key})
@@ -3851,6 +3857,9 @@ function gradePos(n,X){
   if(!n.pos)return'<td class="n">–</td>';const L=n.gi!=null,go=(f,cls,x,t)=>L?`<a class="poslink${cls}" href="javascript:void 0" onclick="event.stopPropagation();${f}('g${n.gi}')" title="${t}">${x}</a>`:x;
   const pp=[...(X.hasS?[f01(n.stk/n.pos)]:[]),...(X.noSale?[]:[f01(n.qty/n.pos)])];
   return`<td class="n" data-sv="${n.pos}" title="${fQ(n.pos)} POS${X.noSale?'':`, ${n.zero} with zero sale`}${X.hasS?` · stock ${f01(n.stk/n.pos)} pcs per POS`:''}${X.noSale?'':` · sale ${f01(n.qty/n.pos)} pcs per POS (${fQ(n.qty)} pcs)`}">(${go('showDoors','',fQ(n.pos),'See the door-wise performance')}${X.noSale?'':'/'+(n.zero?go('showNoSale',' nslink',n.zero,'See the POS with zero sale'):'0')})${pp.length?` <span class="cov">(${pp.join('/')})</span>`:''}</td>`;}
+// "A (2.3L)": two decimals below 1 lakh, so that small grades can be told apart
+const sppMo=n=>n.pm?n.fy/n.pm:null,fMo=v=>v.toLocaleString('en-IN',Math.abs(v)<0.995?{minimumFractionDigits:2,maximumFractionDigits:2}:{minimumFractionDigits:1,maximumFractionDigits:1})+'L';
+const gradeMo=n=>{const v=sppMo(n);return v==null?'':` <span style="font-weight:500;white-space:nowrap" title="₹${fL2(v)} Lakhs NSV per store per month, FY ${FY} to date: ₹${fL(n.fy)} Lakhs ÷ ${fQ(n.pm)} store-months (a store counts once for every month it sold). Same as Sale / POS on Performance.">(${fMo(v)})</span>`;};
 function wkToggle(d){WK_OPEN.has(d)?WK_OPEN.delete(d):WK_OPEN.add(d);render();}
 // Door-wise list of one store type (LTL / New / Closed doors): NSV per store for the three weeks, with growth;
 // All / Negative / Positive filter and the same Excel share as the Active POS list
@@ -3910,7 +3919,7 @@ function dlWeekly(){
   if(WKST){const st=[];[...WKST.ST.map(([,n],i)=>[n,WKST.R[i]]),['Total',WKST.tot]].forEach(([n,r])=>{const V=k=>r[k]?r[k].nsv:null,gi=WKST.ST.findIndex(x=>x[1]===n),o={Stores:n,Doors:gi>=0?doorCount(WKST.sets[gi],WKX.P.cy):'','No-sale doors':gi>=0?WKST.NS[gi].length:'',KPI:'NSV ₹ Lac'};
     cols.forEach(([k,cn])=>{o[cn]=V(k)==null?'':r1(V(k));});G.forEach(([k,gn])=>{const a=V('cy'),b=V(k);o[gn+' %']=a==null||b==null||!(b>0)?'':pc(a/b-1);});st.push(o);});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(st),'LTL New Closed');}
-  if(X.GR){const row=(g,p,n)=>{const o={'Store grade':g,Party:p,POS:n.pos,...(X.GR.noSale?{}:{'Zero-sale POS':n.zero}),...(X.GR.hasS?{'Stock per POS':n.pos?+(n.stk/n.pos).toFixed(1):''}:{}),...(X.GR.noSale?{}:{'Sale per POS (pcs)':n.pos?+(n.qty/n.pos).toFixed(1):''})};cols.forEach(([k,cn])=>{o[cn+' NSV (₹L)']=r1(n.v[k]||0);});G.forEach(([k,gn])=>{const b=n.v[k];o[gn+' %']=b>0?pc((n.v.cy||0)/b-1):'';});return Object.assign(o,X.GR.hasS?stkXl(n):{});},gs=[];
+  if(X.GR){const row=(g,p,n)=>{const o={'Store grade':g,Party:p,'NSV per store per month, FY to date (₹L)':sppMo(n)==null?'':+sppMo(n).toFixed(3),POS:n.pos,...(X.GR.noSale?{}:{'Zero-sale POS':n.zero}),...(X.GR.hasS?{'Stock per POS':n.pos?+(n.stk/n.pos).toFixed(1):''}:{}),...(X.GR.noSale?{}:{'Sale per POS (pcs)':n.pos?+(n.qty/n.pos).toFixed(1):''})};cols.forEach(([k,cn])=>{o[cn+' NSV (₹L)']=r1(n.v[k]||0);});G.forEach(([k,gn])=>{const b=n.v[k];o[gn+' %']=b>0?pc((n.v.cy||0)/b-1):'';});return Object.assign(o,X.GR.hasS?stkXl(n):{});},gs=[];
     X.GR.rows.forEach(n=>{gs.push(row(n.name,'All',n));n.kids.forEach(k=>gs.push(row(n.name,k.name,k)));});gs.push(row('Total','',X.GR.tot));
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(gs),'Store grade');}
   XLSX.writeFile(wb,'BCL_'+{wtd:'Weekly',mtd:'MTD',ytd:'YTD'}[X.m]+'_Review_'+X.path.replace(/[^A-Za-z0-9]+/g,'_')+(X.ltl?'_'+X.ltl.replace(/[^A-Za-z0-9]+/g,'_'):'')+'_FY'+FY+'_'+X.TT.replace(/[^A-Za-z0-9]+/g,'_')+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
