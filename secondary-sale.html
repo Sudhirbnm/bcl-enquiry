@@ -15,7 +15,7 @@
 (function(){
   var u=null;try{u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');}catch(e){}
   var all=u&&u.tools?String(u.tools).split(',').filter(Boolean):[];
-  var tools=all.filter(function(t){return !/^(brand:|party:|nogp$)/.test(t);});
+  var tools=all.filter(function(t){return !/^(brand:|party:|tab:|nogp$)/.test(t);});
   var ok=!!u&&(u.isAdmin||(tools.length?tools.indexOf('secsale')>=0:
     (['Sales-LFS','Sales-EBO','Management','Buying'].indexOf(u.dept)>=0&&['L1','L2','L3'].indexOf(u.level)>=0)));
   if(!ok){document.documentElement.style.visibility='hidden';location.replace('index.html');}
@@ -1180,9 +1180,13 @@ const ACCESS=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'n
 const PARTIES=(()=>{const p=ACCESS.filter(t=>t.indexOf('party:')===0).map(t=>t.slice(6).trim().toUpperCase()).filter(Boolean);return p.length?new Set(p):null;})();
 const partyOK=p=>!PARTIES||PARTIES.has(String(p).toUpperCase());
 const NOGP=ACCESS.includes('nogp');
-const fileOK=f=>!(NOGP&&(f.type==='margin'||f.type==='cost'));
+const fileOK=f=>!(NOGP&&(f.type==='margin'||f.type==='cost'))&&!(f.type==='whstock'&&!TAB_OK('mer'));   // the warehouse file is only for Merchandising
 const LIMITED=!!(ALLOWED||PARTIES||NOGP);   // no Data Check: it lists every brand, party and missing margin / cost
 // OWNER = the portal owner's own login (Sumit), set by the portal sign-in; other admins are not the owner
+// New report tabs open only in Sumit's own login (Sumit, 2027-01-01) until he assigns them: "tab:ID" in a person's tools, ticked in Admin by
+// the owner (index.html NEW_TABS); other admins need the tick too. A new tab goes into NEW_TABS here and there
+const NEW_TABS=['mer'];
+const TAB_OK=(()=>{let u=null;try{u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');}catch(e){}const t=String(u&&u.tools||'').split(',').map(x=>x.trim());return v=>!NEW_TABS.includes(v)||!!(u&&(u.owner===true||t.includes('tab:'+v)));})();
 const OWNER=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');return !!(u&&u.owner===true);}catch(e){return false;}})();
 // HOME = the brand list; BRAND '' = all brands, else one brand; VIEW = the report tab
 const hashGet=k=>{try{const m=location.hash.match(new RegExp('[#&]'+k+'=([^&]*)'));return m?decodeURIComponent(m[1]):null;}catch(e){return null;}};
@@ -1191,8 +1195,8 @@ const EBO_PARTY='EBO';
 const EBO_OK=partyOK(EBO_PARTY),EBO_ONLY=!!PARTIES&&EBO_OK&&PARTIES.size===1;   // EBO_ONLY: the EBO head has just the EBO page
 let EBO=EBO_ONLY||(EBO_OK&&hashGet('ebo')!=null);
 let BRAND=(()=>{const b=hashGet('brand');return b&&b!=='all'&&!EBO?b:'';})(),HOME=hashGet('brand')==null&&!EBO,BRANDS=[];
-const VIEWS=[['sum','Summary'],['pos','Performance'],['cat','Category'],['yoy','Year on year'],['style','Style'],['mer','Merchandising'],['zone','Zone'],['mg','Margin master'],['wk','Weekly review'],['eoss','EOSS'],['rem','Remarks']].filter(([v])=>(v!=='mg'&&v!=='rem')||OWNER);   // Margin master: only Sumit's login (Sumit, 2026-12-25)
-const EBO_VIEWS=[['ebos','Store performance'],['cat','Category performance'],['style','Style performance'],['mer','Merchandising'],['wk','Weekly review'],['eoss','EOSS'],['rem','Remarks']].filter(([v])=>v!=='rem'||OWNER);   // Sumit, 2026-12-20; Remarks 2026-12-28, only his login for now
+const VIEWS=[['sum','Summary'],['pos','Performance'],['cat','Category'],['yoy','Year on year'],['style','Style'],['mer','Merchandising'],['zone','Zone'],['mg','Margin master'],['wk','Weekly review'],['eoss','EOSS'],['rem','Remarks']].filter(([v])=>((v!=='mg'&&v!=='rem')||OWNER)&&TAB_OK(v));   // Margin master: only Sumit's login (Sumit, 2026-12-25)
+const EBO_VIEWS=[['ebos','Store performance'],['cat','Category performance'],['style','Style performance'],['mer','Merchandising'],['wk','Weekly review'],['eoss','EOSS'],['rem','Remarks']].filter(([v])=>(v!=='rem'||OWNER)&&TAB_OK(v));   // Sumit, 2026-12-20; Remarks 2026-12-28, only his login for now
 const homeView=()=>EBO?'ebos':'sum';
 let VIEW=(()=>{const v=hashGet('v');return (EBO?EBO_VIEWS:VIEWS).some(x=>x[0]===v)?v:homeView();})();
 let FILES=[],FY='',LEVEL=1,PAGE='card';
@@ -4268,7 +4272,7 @@ VIEWDEF.ready().then(()=>{
 <script src="ai-assist.js"></script>
 <script>
 // Only the portal owner's Ask AI answers from the full data (Sumit, 2026-12-25); everyone else's reads what is on screen, as before
-BCLAI.register({...(OWNER?{data:SECASK}:{}),report:'Secondary Sale',about:window.BCL_KNOW?(NOGP?BCL_KNOW.noCost(BCL_KNOW.reports['secsale']):BCL_KNOW.reports['secsale']):'',suggest:OWNER?['Which TH stores fell the most this month?','Top 10 cities for Juicy Couture wallets, with stock','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']:['Which party has the highest discount?','Which departments sell at the best ASP?','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']});
+BCLAI.register({...(OWNER?{data:SECASK}:{}),report:'Secondary Sale',about:window.BCL_KNOW?(t=>NOGP?BCL_KNOW.noCost(t):t)(BCL_KNOW.forUser(BCL_KNOW.reports['secsale'])):'',suggest:OWNER?['Which TH stores fell the most this month?','Top 10 cities for Juicy Couture wallets, with stock','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']:['Which party has the highest discount?','Which departments sell at the best ASP?','Where is stock high but sale low?','सेकेंडरी सेल का सार बताओ']});
 </script>
 </body>
 </html>

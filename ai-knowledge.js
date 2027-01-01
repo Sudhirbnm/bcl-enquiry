@@ -70,5 +70,8 @@ myntra: `MYNTRA LAUNCH — catalogue, copy and strategy workspace for the Myntra
 }
 };
 // for a login without GP and costing (channel heads): the same guide with every sentence about them left out
+// report tabs not assigned to this login (tab:ID in its tools, all for the owner) are left out of what Ask AI knows
+BCL_KNOW.forUser = t => { let u = null; try { u = JSON.parse(sessionStorage.getItem('bcl_user') || 'null'); } catch (e) { }
+  return u && (u.owner === true || String(u.tools || '').split(',').includes('tab:mer')) ? String(t || '') : String(t || '').split('\n').filter(x => !/^Merchandising tab/.test(x)).join('\n'); };
 BCL_KNOW.noCost = t => String(t || '').split(/(?<=[.:;])\s+|\n/).filter(x => !/\bGP\b|margin|net reali[sz]ation|COGS|WSV|cost|purchase|landed|royalty|47\.25/i.test(x)).join('\n') +
   '\nThis person\u2019s login does not include GP, margins, net realisation, purchase rates or costs. Never state, estimate or explain any of them; say they are not part of this login and suggest asking the portal owner.';
