@@ -100,7 +100,7 @@ a{color:inherit;text-decoration:none}
 .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .card-t{font-size:15px;font-weight:600;letter-spacing:-.01em}
 .card-s{font-size:12px;color:var(--muted)}
-.mer-g{display:inline-block;min-width:58px;text-align:center;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:600;white-space:nowrap}.mer-T{background:#1f6b3a}.mer-M{background:#8a5a12}.mer-B{background:#a3261b}.mer-W{background:#1d4f8c}.mer-N{background:#555}.mer-H{background:#6b4a8a}
+.mer-g{display:inline-block;min-width:58px;text-align:center;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:600;white-space:nowrap}.mer-T{background:#1f6b3a}.mer-M{background:#8a5a12}.mer-B{background:#a3261b}.mer-W{background:#1d4f8c}.mer-N{background:#555}.mer-H{background:#6b4a8a}.mer-X{background:#8a7f75}
 .mer-t thead th{white-space:normal}.mer-see{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.mer-see label{display:inline-flex;align-items:center;gap:5px}
 .cov{font-size:.88em;font-weight:400;color:var(--muted);white-space:nowrap}.tot .cov,.ttop .cov{color:inherit}
 .card-h>div:has(>.card-s.rng){display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}   /* title and its dates on one line; no brand name in titles, the page top shows it (Sumit, 2026-12-25) */
@@ -710,6 +710,34 @@ const ENGINE=(function(){
 
   // ---- Item Master: Brand · Department · MRP (the "S." columns are the clean ones) ----
   const MASTER_FIELDS=[['brand',['sbrand','brand']],['dept',['sdepartment','department','dept']],['mrp',['mrp','smrp']],['style',['stylecode','style']],['sname',['stylename']],['cat',['category','revisedcategory']],['subcat',['subcategory','subcat']],['color',['scolor','scolour','color','colour','colorname','colourname','shade']],['season',['season','sseason','seasoncode','season name']]];
+  // ---- each category's own product attributes (Sumit, 2027-01-01): which Item Master column holds them and how its spellings are joined.
+  // [label, g => value]; g(column) = the cell in capitals, '' when empty or "Not required". Change a rule here = raise fv below, so saved copies are read again
+  const MA_COLS={sub:['subcategory'],size:['size'],buckle:['buckledetail'],wear:['wearbilitymaster','wearabilitymaster'],trim:['trimcolour','trimcolor'],info2:['additioninformation2','additionalinformation2'],pattern:['pattern'],
+    fabric:['fabricname'],color:['color','colour'],closer:['closertype','closuretype'],sizeD:['sizedescription'],len:['lengthcm'],high:['hightcm','heightcm'],cap:['capacityltrs'],comp:['numberofcompartments'],lap:['laptopcompatibility'],lock:['locktype'],expand:['expandable'],coll:['collectionname'],brandT:['brandingtype','branding'],sleeve:['sleevetype','sleeve'],colT:['colourtype','colortype']};   // the last three are not in the master yet: the attribute shows by itself once the column is filled
+  const MA_NA=new Set(['','NOT REQUIRED','NA','N/A','0','-','NONE','NIL','(NIL)','TBC','NO','NOT APPLICABLE']);
+  const MA=(()=>{
+    const pick=(k,L)=>g=>{const v=g(k);if(!v)return'';for(const[re,t]of L||[])if(re.test(v))return t;return v;};
+    const band=(k,B,u)=>g=>{let x=parseFloat(g(k));if(!(x>0))return'';if(k==='cap'&&x>1000)x/=1000;const i=B.findIndex(b=>x<b);return i===0?`Below ${B[0]} ${u}`:i<0?`${B[B.length-1]} ${u} and above`:`${B[i-1]} to ${B[i]} ${u}`;};
+    const PAT=[[/EMB+R?OSS/,'EMBOSSED'],[/DEBOSS/,'DEBOSSED'],[/QUILT/,'QUILTED'],[/JAC?QU?ARD/,'JACQUARD'],[/PRINT/,'PRINTED'],[/TEXTUR/,'TEXTURED'],[/WEBBING/,'WEBBING'],[/DUAL|COMBINATION/,'TWO FABRICS / COLOURS'],[/^(PLAIN|SOLID)/,'SOLID']];
+    const FAB=[[/^PU$|^P\.U|100% PU$|^POLYURETH/,'PU'],[/^POLYE?STE?R( 540D| BLEND TWILL| GUCCI)?$|^100% POLYESTER$|^(1000|600|420) ?D$/,'POLYESTER'],[/JAC?QU?ARD|NON ?JACQ/,'JACQUARD']];
+    const colour=['Colour',pick('color')],pattern=t=>[t,pick('pattern',PAT)],fabric=t=>[t,pick('fabric',FAB)];
+    const coll=['Collection type',g=>{const c=g('coll');for(const[k,t]of[['ELEVATED','ELEVATED'],['FRIENDS','BTS'],['EUROPE','EUROPE'],['INTERNATIONAL','INTERNATIONAL'],['LEATHER','LEATHER']])if(c.includes(k))return t;return/^(GENUINE )?LEATHER$/.test(g('fabric'))?'LEATHER':'';}];   // Friends Collection = BTS (Sumit)
+    const finish=g=>{const m=/(?:(MATTE|SHINY|BRUSHED|ANTIQUE)\s*)?(LIGHT )?(GUNMETAL|NICKLE|NICKEL|BLACK|BRASS|GOLD|SILVER|COFFEE|CHROME|BRONZE|COPPER)/.exec(g('trim')||g('info2'));return m?m[0].replace(/\s+/g,' ').replace('NICKEL','NICKLE'):'';};
+    const tb=g=>{const v=g('sub');return/PJ|SET|ROMPER|DRESS|ROBE/.test(v)?'SET / ONE PIECE':/BRIEF|THONG|BOXER|BRALETTE|^BRA$/.test(v)?'INNERWEAR':/PANT|SHORT|LEGGING|JOGGER|BOTTOM|SKIRT|DENIM/.test(v)?'BOTTOM':/HOOD|SHIRT|TOP|TEE|JACKET|OUTERWEAR|VEST|KNIT|POLO|SWEAT/.test(v)?'TOP':'';};
+    return{
+      BELT:[['Wearability',pick('wear',[[/SEMI ?FORMAL/,'SEMI FORMAL'],[/DRESS/,'FORMAL']])],['Reversible / non reversible',pick('sub')],['Buckle type',pick('buckle',[[/TH STRIPE|PIN-RWB/,'PIN WITH TH STRIPE'],[/MONOGRAM/,'TH MONOGRAM'],[/TH LOCK/,'TH LOCK'],[/AUTO/,'AUTO LOCK'],[/KNOT/,'KNOT'],[/^BASIC PIN|OVAL PIN/,'BASIC PIN'],[/FLAG/,'FLAG'],[/^H BUCKLE/,'H BUCKLE'],[/^TH /,'OTHER TH BUCKLES'],[/./,'OTHER']])],['Buckle finish',finish],colour,pattern('Leather finish'),['Size',pick('size')]],
+      WALLET:[['Construction',pick('sub',[[/GLOBAL/,'GLOBAL COIN WALLET (GCW)'],[/PASSCASE/,'PASSCASE WALLET (PCW)'],[/MULTICARD/,'MULTICARD COIN WALLET (MCCW)'],[/SLIMFOLD/,'SLIMFOLD WALLET'],[/FLAP/,'FLAP WALLET'],[/ZIP AROUND|LARGE ZIP/,'ZIP AROUND WALLET'],[/BI-?\s?FOLD/,'BIFOLD WALLET']])],['Size',pick('sizeD',[[/^SMALL/,'SMALL'],[/REGULAR/,'REGULAR']])],colour,pattern('Leather finish'),fabric('Material'),['Branding type',pick('brandT')]],
+      HANDBAG:[['Shape',pick('sub',[[/TOTE|SHOPPING/,'TOTE'],[/HOBO/,'HOBO'],[/SATCHEL/,'SATCHEL'],[/CROSS ?BODY/,'CROSS BODY'],[/SLING/,'SLING'],[/BOWL/,'BOWLING BAG'],[/WAIST|FENN?Y/,'WAIST BAG']])],fabric('Fabric'),pattern('Print / texture'),['Size',g=>{const x=parseFloat(g('len'));return!(x>0)?'':x<22?'SMALL (below 22 cm long)':x<30?'MEDIUM (22 to 30 cm)':'LARGE (30 cm and above)';}],colour,['Closure',pick('closer',[[/FLAP/,'FLAP'],[/MAGNET/,'MAGNETIC'],[/ZIP/,'ZIPPER'],[/DRAW|LACE/,'DRAWSTRING']])],['Collection',pick('coll')],['Branding type',pick('brandT')]],
+      BACKPACK:[['Laptop / non laptop',g=>/^NON/.test(g('sub'))?'NON LAPTOP':/LAPTOP/.test(g('sub'))||g('lap')?'LAPTOP':''],['Capacity',band('cap',[15,20,25,30],'L')],['Size',g=>{const x=parseFloat(g('high'));return!(x>0)?'':x<42?'SMALL (below 42 cm high)':x<=46?'REGULAR (42 to 46 cm)':'LARGE (above 46 cm)';}],['Number of compartments',pick('comp')],fabric('Fabric'),[coll[0],g=>coll[1](g)||'REGULAR'],colour],   // a backpack without a collection is Regular (Sumit)
+      APPAREL:[['Top / bottom',tb],['Type',pick('sub',[[/^HOODIES?$/,'HOODIE'],[/TRACK ?PANT/,'TRACK PANT'],[/T-?SHIRT|TEE/,'T-SHIRT'],[/VEST|TANK/,'VEST TOP']])],colour,['Size',pick('size',[[/^(M|MEDIUM)$/,'M'],[/^(L|LARGE)$/,'L'],[/^(S|SMALL)$/,'S'],[/^(XL|X-?LARGE)$/,'XL']])],['Sleeve type',pick('sleeve')],['Colour type',pick('colT')]],
+      LUGGAGE:[['Hard / soft',pick('sub')],['Size',pick('size')],['Material',pick('fabric',[[/^(100% )?PC$|^POLYCARBONATE/,'POLYCARBONATE'],[/^PP/,'POLYPROPYLENE'],[/ABS.*(PC|ABS)/,'ABS + PC'],[/POLYESTER|TWILL/,'POLYESTER (SOFT)']])],['Lock',pick('lock',[[/NON.?TSA/,'NON TSA'],[/TSA/,'TSA LOCK'],[/LOCK/,'OTHER LOCK'],[/./,'']])],['Expandable',g=>g('expand')?'EXPANDABLE':''],colour],
+      DUFFEL:[['Type',pick('sub')],['Capacity',band('cap',[25,30],'L')],fabric('Fabric'),pattern('Print / texture'),colour],
+      'CROSS BODY':[['Type',pick('sub',[[/REPORTER/,'REPORTER']])],fabric('Fabric'),coll,pattern('Print / texture'),colour],
+      'BUSINESS CASE':[['Type',pick('sub')],fabric('Fabric'),coll,colour],
+      '':[['Type',pick('sub')],fabric('Fabric'),pattern('Print / texture'),colour]};   // any other category
+  })();
+  const MA_WEAR=new Set(['APPAREL','TOPS','JERSEY','T-SHIRT','SWEATSHIRT','SHIRT','DRESS','BOTTOMS','BOTTOM','DENIM','SHORTS','KNITWEAR','OUTERWEAR','RTW','WOVEN','HOODIE','JACKETS','PANTS','S/S TEE','TSHIRT','SWEATPANT','PANT','SHORT','SWEATSHORT','ZIP FRONT HOODIE']);
+  const maCat=c=>{const v=String(c||'').trim().toUpperCase();return MA_WEAR.has(v)?'APPAREL':v||'(NO CATEGORY)';},maList=c=>MA[c]||MA[''],maNames=c=>maList(c).map(x=>x[0]);
   function parseMaster(XLSX,wb){
     const f=findHeader(XLSX,wb,h=>h.indexOf('eancode')>=0,10);
     if(!f)throw new Error('EANCODE header not found in Item Master');
@@ -722,15 +750,20 @@ const ENGINE=(function(){
     // Wearability Master sits after MRP but is also a View by (Sumit, 2026-12-21)
     {const c=colOf(f.hdr,['wearbilitymaster','wearabilitymaster','swearbilitymaster','swearabilitymaster']);
      if(c>=0&&c!==eanC&&!attrs.some(a=>a.c===c)){const h=ws[L[c]+(f.hr+1)];attrs.push({t:String(h?h.v:'').trim(),c,f:-1});}}
+    const mc={},one=new Map(),same=v=>{const o=one.get(v);if(o!==undefined)return o;one.set(v,v);return v;};for(const k in MA_COLS)mc[k]=colOf(f.hdr,MA_COLS[k]);
+    const maHas={},maVals=c=>{const h=maHas[c]||(maHas[c]=[]);return maList(c).map((x,i)=>{const v=x[1](maG);if(v)h[i]=1;return same(v);});};   // maHas: the attributes with a value somewhere
+    let maR=0;const maG=k=>{const c=mc[k];if(!(c>=0))return'';const cell=ws[L[c]+maR],v=cell&&cell.v!=null?String(cell.v).replace(/\s+/g,' ').trim().toUpperCase():'';return MA_NA.has(v)?'':v;};
     for(let r=f.hr+1;r<=f.rg.e.r;r++){
       const R=r+1,ec=ws[L[eanC]+R];const ean=eanTxt(ec?ec.v:null);
       if(!ean||map[ean])continue;   // first entry of an EAN wins
+      maR=R;
       const g=i=>{const c=cols[i];if(c<0)return null;const cell=ws[L[c]+R];return cell?cell.v:null;};
       map[ean]=[txt(g(0)),txt(g(1)),num(g(2))||0,txt(g(3)),txt(g(4)),txt(g(5)),txt(g(6)),txt(g(7)),txt(g(8)),
-        attrs.map(a=>{const cell=ws[L[a.c]+R],v=cell?cell.v:null;return v==null||v===''?'':String(typeof v==='number'?+v.toFixed(2):v).trim();})];
+        attrs.map(a=>{const cell=ws[L[a.c]+R],v=cell?cell.v:null;return v==null||v===''?'':String(typeof v==='number'?+v.toFixed(2):v).trim();}),
+        maVals(maCat(txt(g(5))))];
       n++;
     }
-    return{map,count:n,missing,attrs,fv:4};
+    return{map,count:n,missing,attrs,maHas,fv:5};
   }
 
   // ---- sum billing rows per Party × POS (Location) × EAN × day (done once per file) ----
@@ -1120,7 +1153,7 @@ const ENGINE=(function(){
   function disc(n){return n.mrp>0?1-n.nsvM/n.mrp:null;}
   function asp(n){return n.qty?n.nsv*1e5/n.qty:null;}
 
-  return{parseImages,parseWh,parseBudget,budgetShare,parseLocMaster,locStatusFn,locLineFn,gpAdd,parseDiscount,offerRule,DISC_OTHER,DISC_NONE,parseSecondary,parseStock,parseCost,costRates,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,eboLines,closedStores,inSet,joinSets,
+  return{maCat,maNames,parseImages,parseWh,parseBudget,budgetShare,parseLocMaster,locStatusFn,locLineFn,gpAdd,parseDiscount,offerRule,DISC_OTHER,DISC_NONE,parseSecondary,parseStock,parseCost,costRates,parseMargin,marginFn,parseMaster,summarise,card,disc,asp,analyse,growth,cutOf,prevFY,ltlStores,storeKey,styles,eboLines,closedStores,inSet,joinSets,
     fyFromName,fyFromDate,fmtD,FY_MONTHS,UNMAPPED};
 })();
 if(typeof module!=='undefined')module.exports=ENGINE;
@@ -1350,7 +1383,7 @@ function store(g){
 async function checkFile(f,i){
   const c0=await cacheGet(CACHE_VER+f.name);
   // an Item Master saved before Season and the View-by columns were read is read again once
-  const cached=(f.type==='master'&&c0&&!(c0.data&&c0.data.fv>=4))||((f.type==='discount'||f.type==='location')&&c0&&!(c0.data&&c0.data.fv>=2))?null:c0;
+  const cached=(f.type==='master'&&c0&&!(c0.data&&c0.data.fv>=5))||((f.type==='discount'||f.type==='location')&&c0&&!(c0.data&&c0.data.fv>=2))?null:c0;
   if(c0&&!cached){ldRow(i,'Checking Dropbox…');try{return{j:await relay({action:'file',name:f.name,have:''},f.base),cached:null};}catch(e){return{cached:c0,err:e};}}
   if(USE_SAVED&&cached)return{cached,saved:true};
   ldRow(i,'Checking Dropbox…');
@@ -2716,15 +2749,15 @@ function dlStyles(){
    New = first sale of the style, in any store, in the last 8 weeks: kept apart, so a launch is not called Bottom. No sale = stock in stores
    without a sale; Only in warehouse = no sale and no stock in these stores.
    Warehouse stock = Free Stock of WH Stock.xlsb (Total less Reserved); it belongs to no store, so the Party and Stores filters leave it alone. ── */
-let MER={by:'sty',attr:'',g:'',n:10},MERX=null;
-const MER_G=[['T','Top'],['M','Mid'],['B','Bottom'],['W','New'],['N','No sale'],['H','Only in warehouse']],MER_L=Object.fromEntries(MER_G),MER_KIDS=25;
-const MER_ATTR=false;   // off until Sumit agrees which attributes each category has (2027-01-01)
-function merSet(k,v){MER[k]=k==='n'?+v:v;if(k==='by'||k==='attr'){MER.g='';TGL=new Set([...TGL].filter(x=>!x.startsWith('mer\t')));}render();}
-// product attributes = every Item Master column the View by lists, less the ones that have a button or a filter of their own
+let MER={by:'sty',cat:'',attr:'',g:'',n:10},MERX=null;
+const MER_G=[['T','Top'],['M','Mid'],['B','Bottom'],['W','New'],['N','No sale'],['H','Only in warehouse'],['X','Not given']],MER_L=Object.fromEntries(MER_G),MER_KIDS=25;
+function merSet(k,v){MER[k]=k==='n'?+v:v;if(k==='by'||k==='attr'||k==='cat'){MER.g='';TGL=new Set([...TGL].filter(x=>!x.startsWith('mer\t')));}render();}
+// product attributes: every category has its own list (ENGINE maNames: a belt has a buckle, a wallet a construction); "All categories" offers the
+// Item Master columns that every category shares, less the ones that have a button or a filter of their own. Not given = the master has no value: not ranked
 function merAttrs(){return((MASTER&&MASTER.attrs)||[]).map((a,i)=>[a.t||'Column '+(a.c+1),i,a.f]).filter(([,,f])=>f!==4&&f!==7&&!(f===0&&BRAND));}
 const merKey=m=>m?[m[0],m[5],styName(m)].join('\t'):ENGINE.UNMAPPED;
 // styles whose first sale in any store is in the last 8 weeks; needs last year's file, and only for the year still running
-let MER_NEW=null;
+let MER_NEW=null;const MER_NG='NOT GIVEN IN ITEM MASTER';
 function merNew(){
   const fy=allFYs().pop(),S=SUM[fy],P=SUM[ENGINE.prevFY(fy)],T=UPTO[fy];if(FY!==fy||!S||!P||T==null)return new Set();
   if(MER_NEW&&MER_NEW.S===S&&MER_NEW.P===P&&MER_NEW.M===MASTER)return MER_NEW.v;
@@ -2736,46 +2769,52 @@ function merNew(){
 const MER_F=['qty','nsv','stk','rq','wh','whR'];
 function merSum(a){const t={n:a.filter(x=>x.nsv>0||x.stk>0||x.wh>0).length};MER_F.forEach(f=>{t[f]=a.reduce((s,x)=>s+x[f],0);});return t;}
 function merRows(){
-  if(!MER_ATTR&&MER.by==='attr')MER.by='sty';const at=merAttrs(),A=MER.by==='attr'?at.find(x=>x[0]===MER.attr)||at.find(x=>x[2]===6)||at[0]:null,isS=MER.by==='sty';if(A)MER.attr=A[0];
+  const isS=MER.by==='sty',{from,to,months,days,daysLY}=monthSel(),keep0=keepFn(),base={from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),only:ONLY,...stkOpt()};
+  let A=null,keep=keep0,cats=[],cat='';
+  if(MER.by==='attr'){
+    cats=ENGINE.styles(SUM[FY],null,MASTER,{...base,keep:keep0,keyOf:m=>{const k=m?ENGINE.maCat(m[5]):'';return[k,k];}}).filter(x=>x.code&&(x.nsv>0||x.stk>0)).sort((a,b)=>b.nsv-a.nsv).map(x=>x.code);
+    cat=MER.cat==='*'||cats.includes(MER.cat)?MER.cat:cats[0]||'*';const at=cat==='*'?merAttrs():ENGINE.maNames(cat).map((t,i)=>[t,i,-9]).filter(([,i])=>((MASTER.maHas||{})[cat]||[])[i]);
+    A=at.find(x=>x[0]===MER.attr)||at.find(x=>x[2]===6)||at[0];A={name:A[0],i:A[1],all:cat==='*',cat,cats,at};
+    if(!A.all)keep=(p,b,d,m)=>!!m&&ENGINE.maCat(m[5])===cat&&(!keep0||keep0(p,b,d,m));}
   const up=v=>String(v==null?'':v).trim().toUpperCase().replace(/\s+/g,' '),col=m=>m?up(m[7])||'(NO COLOUR)':ENGINE.UNMAPPED;
-  const top=isS?merKey:A?m=>m?up((m[9]||[])[A[1]])||'(BLANK)':ENGINE.UNMAPPED:col,sub=isS?col:merKey,keyOf=m=>{const k=top(m)+'\u0001'+sub(m);return[k,k];};
-  const {from,to,months,days,daysLY}=monthSel(),keep=keepFn(),R=new Map();
+  const top=isS?merKey:A?m=>m&&up((A.all?m[9]:m[10]||[])[A.i])||MER_NG:col,sub=isS?col:merKey,keyOf=m=>{const k=top(m)+'\u0001'+sub(m);return[k,k];};
+  const R=new Map();
   const leaf=(k,m)=>{const[t,u]=k.split('\u0001');let x=R.get(t);if(!x)R.set(t,x={key:t,name:isS?t.split('\t').pop():t,brand:m?m[0]:'',cat:isS&&m?m[5]||'(no category)':'',dept:m?m[1]:'',kids:new Map(),st:0,...Object.fromEntries(MER_F.map(f=>[f,0]))});
     let y=x.kids.get(u);if(!y)x.kids.set(u,y={name:isS?u:u.split('\t').pop(),cat:isS?'':u.split('\t')[1]||'',brand:isS?'':u.split('\t')[0],topE:null,...Object.fromEntries(MER_F.map(f=>[f,0]))});return[x,y];};
   const mp=MASTER.map;
-  ENGINE.styles(SUM[FY],null,MASTER,{from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),keep,only:ONLY,...stkOpt(),keyOf}).forEach(s=>{const[x,y]=leaf(s.code,mp[s.topE]);
+  ENGINE.styles(SUM[FY],null,MASTER,{...base,keep,keyOf}).forEach(s=>{const[x,y]=leaf(s.code,mp[s.topE]);
     ['qty','nsv','stk','rq'].forEach(f=>{const v=s[f]||0;x[f]+=v;y[f]+=v;});y.topE=s.topE;if(s.nsv>0)x.st++;});
   if(WHS)for(const e in WHS.map){const m=mp[e];if(!m||(keep&&!keep(EBO?EBO_PARTY:null,m[0]||'—',m[1]||'—',m)))continue;const[x,y]=leaf(keyOf(m)[0],m),w=WHS.map[e];x.wh+=w[0];y.wh+=w[0];x.whR+=w[1];y.whR+=w[1];if(!y.topE)y.topE=e;}
   const rows=[...R.values()].filter(x=>MER_F.some(f=>x[f])),nw=isS?merNew():new Set(),by=new Map();
   rows.forEach(x=>{x.kids=[...x.kids.values()].filter(y=>MER_F.some(f=>y[f])).sort((a,b)=>b.nsv-a.nsv||b.stk-a.stk||b.wh-a.wh);x.topE=(x.kids[0]||{}).topE;
-    if(!(x.nsv>0))x.g=x.stk>0||x.qty||x.nsv?'N':'H';else if(nw.has(x.key))x.g='W';
+    if(A&&x.key===MER_NG)x.g='X';else if(!(x.nsv>0))x.g=x.stk>0||x.qty||x.nsv?'N':'H';else if(nw.has(x.key))x.g='W';
     else{const k=isS?x.brand+'\t'+x.cat:'';by.has(k)?by.get(k).push(x):by.set(k,[x]);}});
   by.forEach(a=>{a.sort((p,q)=>q.nsv-p.nsv||p.name.localeCompare(q.name));const t=a.reduce((s,x)=>s+x.nsv,0);let c=0;a.forEach(x=>{x.g=c<t*.5-1e-9?'T':c<t*.8-1e-9?'M':'B';c+=x.nsv;});});
   const T=merSum(rows);rows.forEach(x=>{if(x.g==='N'||x.g==='H'){x.rq=0;x.kids.forEach(y=>{y.rq=0;});}});   // no net sale = no cover; the total keeps every piece
   const all=x=>x.stk+x.wh;
   const G=MER_G.map(([g])=>({g,rows:rows.filter(x=>x.g===g).sort(g==='T'||g==='M'?(a,b)=>b.nsv-a.nsv:(a,b)=>all(b)-all(a)||b.nsv-a.nsv)})).filter(x=>x.rows.length);
-  return{rows,G,T,isS,A,what:isS?'style':A?A[0].toLowerCase():'colour'};
+  return{rows,G,T,isS,A,what:isS?'style':A?A.name.toLowerCase():'colour'};
 }
 function merHtml(c,path){
   if(!MASTER||!MASTER.map)return'';const X=merRows(),{G,T,isS,A}=X;if(!X.rows.length)return'';
   const hasS=!!STOCK&&(stkPos()||!ONLY),hasW=!!WHS,hasC=hasS&&!!runNow(),pc=(a,b)=>{const v=b>0?a/b*100:null;return v==null?'–':(Math.abs(v)<.05?0:v).toFixed(1)+'%';};
-  const nm=isS?'Style':A?A[0]:'Colour',many=isS?'styles':A?nm+' values':'colours',multi=!BRAND&&isS;if(MER.g&&!G.some(x=>x.g===MER.g))MER.g='';
-  MERX={...X,nm,path,hasS,hasW,multi,ltl:c.ltl};
+  const catT=A&&!A.all?A.cat.charAt(0)+A.cat.slice(1).toLowerCase():'',nm=isS?'Style':A?A.name:'Colour',many=isS?'styles':A?nm.toLowerCase()+' values':'colours',multi=!BRAND&&isS;if(MER.g&&!G.some(x=>x.g===MER.g))MER.g='';
+  MERX={...X,nm,path:catT?path+' '+catT:path,hasS,hasW,multi,ltl:c.ltl};
   const bd=g=>`<span class="mer-g mer-${g}">${MER_L[g]}</span>`,tot=x=>({stk:x.stk+x.wh,rq:x.rq});
   const gap=x=>{if(!(T.qty>0&&T.stk>0))return'<td>–</td>';const d=x.stk/T.stk*100-x.qty/T.qty*100,z=Math.abs(d)<.05;return`<td${z||Math.abs(d)<1?'':` style="color:${d>0?'var(--red)':'var(--green)'}"`}>${z?'0.0':(d>0?'+':'')+d.toFixed(1)}</td>`;};
   const cells=(x,wide)=>`<td>${fQ(x.qty)}</td><td>${pc(x.qty,T.qty)}</td><td>${fL(x.nsv)}</td>${hasS?stkTd(x)+`<td>${pc(x.stk,T.stk)}</td>${wide?gap(x):''}`:''}${hasW?`<td title="Free stock ${fQ(x.wh)} pcs${x.whR?' · reserved '+fQ(x.whR)+' pcs, not counted here':''}">${fQ(x.wh)}</td><td>${pc(x.wh,T.wh)}</td>`:''}${hasS&&hasW?stkTd(tot(x)):''}`;
   const head=(first,wide)=>`<thead><tr>${first}<th data-ph="1">Sale Qty.</th><th title="Share of the pieces sold">% of sale</th><th>NSV</th>${hasS?`<th data-ph="1" title="Current stock in these stores; in brackets the stock cover in weeks">Store stock</th><th title="Share of the store stock">% of store stock</th>${wide?'<th title="Share of store stock less share of sale, in points. Plus = more stock than its sale deserves, minus = less.">Stock % − Sale %</th>':''}`:''}${hasW?'<th data-ph="1" title="Free stock in our own warehouse; reserved pieces are left out">Warehouse stock</th><th title="Share of the warehouse stock">% of warehouse</th>':''}${hasS&&hasW?'<th title="Store stock + warehouse stock; in brackets the cover in weeks at the sale of these stores">Total stock</th>':''}</tr></thead>`;
-  const see=`<div class="card-s mer-see"><b>See by</b><span class="seg small">${[['sty','Style'],['col','Colour'],...(MER_ATTR?[['attr','Product attribute']]:[])].map(([k,t])=>`<button class="${MER.by===k?'active':''}" onclick="merSet('by','${k}')">${t}</button>`).join('')}</span>${A?`<label>Attribute <select class="plain" onchange="merSet('attr',this.value)">${merAttrs().map(([t])=>`<option${t===A[0]?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`:''}</div>`;
+  const see=`<div class="card-s mer-see"><b>See by</b><span class="seg small">${[['sty','Style'],['col','Colour'],['attr','Product attribute']].map(([k,t])=>`<button class="${MER.by===k?'active':''}" onclick="merSet('by','${k}')">${t}</button>`).join('')}</span>${A?`<label>Category <select class="plain" onchange="merSet('cat',this.value)">${A.cats.map(k=>`<option value="${esc(k)}"${k===A.cat?' selected':''}>${esc(k)}</option>`).join('')}<option value="*"${A.all?' selected':''}>ALL CATEGORIES</option></select></label><label>Attribute <select class="plain" onchange="merSet('attr',this.value)">${A.at.map(([t])=>`<option${t===A.name?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`:''}</div>`;
   const rule='the best sellers that make the first 50% of NSV are Top, the next 30% Mid and the last 20% Bottom';
-  let h=see+`<div class="card"><div class="card-h"><div><div class="card-t">Sale vs stock · Top, Mid and Bottom ${esc(many)}${c.ltl?' · '+c.ltl+' stores':''}</div>${rangeLine(c,2)}
-    <div class="card-s">${isS?'Each style is ranked inside its own '+(multi?'brand and ':'')+'category by NSV: '+rule+'. New = first sale in any store in the last 8 weeks. ':esc(many)+' are ranked by NSV: '+rule+'. '}No sale = stock in these stores but no net sale in the period.${hasW?' Only in warehouse = neither sale nor stock in these stores. Warehouse stock = free stock of the whole company'+(WHS.date?' on '+esc(WHS.date):'')+' (reserved pieces left out, hover to see them); the Party and Stores filters do not change it.':''} NSV in ₹ Lakhs.${covNote()}</div></div></div>
+  let h=see+`<div class="card"><div class="card-h"><div><div class="card-t">Sale vs stock${catT?' · '+esc(catT):''} · Top, Mid and Bottom ${esc(many)}${c.ltl?' · '+c.ltl+' stores':''}</div>${rangeLine(c,2)}
+    <div class="card-s">${isS?'Each style is ranked inside its own '+(multi?'brand and ':'')+'category by NSV: '+rule+'. New = first sale in any store in the last 8 weeks. ':esc(many.charAt(0).toUpperCase()+many.slice(1))+' are ranked by NSV'+(catT?' inside '+esc(catT):'')+': '+rule+'. '+(A?'Not given = the Item Master has no value for these pieces; they are not ranked. ':'')}No sale = stock in these stores but no net sale in the period.${hasW?' Only in warehouse = neither sale nor stock in these stores. Warehouse stock = free stock of the whole company'+(WHS.date?' on '+esc(WHS.date):'')+' (reserved pieces left out, hover to see them); the Party and Stores filters do not change it.':''} NSV in ₹ Lakhs.${covNote()}</div></div></div>
     <div class="tw" data-nosort><table class="rep mer-t">${head(`<th class="lbl">Group</th><th>${isS?'Styles':A?'Values':'Colours'}</th>`,true)}<tbody><tr class="tot"><td class="lbl">Total</td><td>${fQ(T.n)}</td>${cells(T,true)}</tr>${G.map(({g,rows})=>{const s=merSum(rows);return`<tr class="lb" onclick="merSet('g','${MER.g===g?'':g}')" title="Click to list only these"><td class="lbl">${bd(g)}</td><td>${fQ(s.n)}</td>${cells(s,true)}</tr>`;}).join('')}</tbody></table></div></div>`;
   const pick=MER.g?G.filter(x=>x.g===MER.g):G,N=MER.n||1e9,cols=3+(isS?1:0)+(multi?1:0)+10;
   const mid=x=>isS?(multi?`<td class="lbl">${esc(x.brand)}</td>`:'')+`<td class="lbl">${esc(x.cat)}</td>`:`<td>${fQ(x.st)}</td>`;
   const row=(x,g)=>{const k='mer\t'+MER.by+'\t'+x.key,op=TGL.has(k),n=x.kids.length;
     return`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td class="lbl"${isS?imgAt(x.topE,false,x.name):''}><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)}</td><td class="lbl">${bd(g)}</td>${mid(x)}${cells(x)}</tr>`
       +(op?x.kids.slice(0,MER_KIDS).map(y=>`<tr class="lp"><td class="lbl" style="padding-left:30px"${imgAt(y.topE,true,isS?x.name+' · '+y.name:y.name+' · '+x.name)}>${esc(y.name)}${isS?'':` <span class="sg">${esc(y.cat)}</span>`}</td><td></td>${isS?(multi?'<td></td>':'')+'<td></td>':'<td></td>'}${cells(y)}</tr>`).join('')+(n>MER_KIDS?`<tr class="lp"><td class="lbl" style="padding-left:30px" colspan="${cols}">First ${MER_KIDS} of ${fQ(n)} by NSV, all of them in the Excel</td></tr>`:''):'');};
-  h+=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">${esc(nm)} list</div><div class="card-s">Top and Mid start with the biggest sale, the other groups with the biggest stock. Click a row for ${isS?'its colours':'its styles'}.</div></div><div><button class="btn btn-sm" onclick="dlMer()">⬇ Excel</button></div></div>
+  h+=`<div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">${catT?esc(catT)+' · ':''}${esc(nm)} list</div><div class="card-s">Top and Mid start with the biggest sale, the other groups with the biggest stock. Click a row for ${isS?'its colours':'its styles'}.</div></div><div><button class="btn btn-sm" onclick="dlMer()">⬇ Excel</button></div></div>
     <div class="card-s mer-see" style="margin:4px 0 8px"><b>Show</b><span class="seg small"><button class="${MER.g?'':'active'}" onclick="merSet('g','')">All</button>${G.map(({g})=>`<button class="${MER.g===g?'active':''}" onclick="merSet('g','${g}')">${MER_L[g]}</button>`).join('')}</span>
       <label style="margin-left:auto">First <select class="plain" onchange="merSet('n',this.value)">${[5,10,20,50,100,0].map(n=>`<option value="${n}"${n===MER.n?' selected':''}>${n||'All'}</option>`).join('')}</select> of each group</label></div>
     <div class="tw" data-nosort><table class="rep mer-t">${head(`<th class="lbl">${esc(nm)}${isS?' › Colour':' › Style'}</th><th class="lbl">Group</th>${isS?(multi?'<th class="lbl">Brand</th>':'')+'<th class="lbl">Category</th>':'<th title="Styles with a sale">Styles sold</th>'}`)}<tbody>${pick.map(({g,rows})=>rows.slice(0,N).map(x=>row(x,g)).join('')).join('')}</tbody></table></div></div>`;
