@@ -2770,10 +2770,10 @@ function merNew(){
   add(P,wkCal(ENGINE.prevFY(fy)));add(S,wkCal(fy));
   const v=new Set();first.forEach((d,k)=>{if(d>=from)v.add(k);});MER_NEW={S,P,M:MASTER,v};return v;
 }
-const MER_F=['qty','nsv','stk','rq','wh','whR'];
+const MER_F=['qty','nsv','stk','rq','wh','whR','mrp','nsvM','gp','gpNR','nsvC'],MER_S=MER_F.filter(f=>f!=='wh'&&f!=='whR');
 function merSum(a){const t={n:a.filter(x=>x.nsv>0||x.stk>0||x.wh>0).length};MER_F.forEach(f=>{t[f]=a.reduce((s,x)=>s+x[f],0);});return t;}
 function merRows(){
-  const isS=MER.by==='sty',{from,to,months,days,daysLY}=monthSel(),keep0=keepFn(),base={from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),only:ONLY,...stkOpt()};
+  const isS=MER.by==='sty',{from,to,months,days,daysLY}=monthSel(),keep0=keepFn(),base={from,to,months,days,daysLY,cut:ENGINE.cutOf(UPTO[FY]),only:ONLY,...stkOpt(),...gpOpt()};
   let A=null,keep=keep0,cats=[],cat='';
   if(MER.by==='attr'){
     cats=ENGINE.styles(SUM[FY],null,MASTER,{...base,keep:keep0,keyOf:m=>{const k=m?ENGINE.maCat(m[5]):'';return[k,k];}}).filter(x=>x.code&&(x.nsv>0||x.stk>0)).sort((a,b)=>b.nsv-a.nsv).map(x=>x.code);
@@ -2787,7 +2787,7 @@ function merRows(){
     let y=x.kids.get(u);if(!y)x.kids.set(u,y={name:isS?u:u.split('\t').pop(),cat:isS?'':u.split('\t')[1]||'',brand:isS?'':u.split('\t')[0],topE:null,...Object.fromEntries(MER_F.map(f=>[f,0]))});return[x,y];};
   const mp=MASTER.map;
   ENGINE.styles(SUM[FY],null,MASTER,{...base,keep,keyOf}).forEach(s=>{const[x,y]=leaf(s.code,mp[s.topE]);
-    ['qty','nsv','stk','rq'].forEach(f=>{const v=s[f]||0;x[f]+=v;y[f]+=v;});y.topE=s.topE;if(s.nsv>0)x.st++;});
+    MER_S.forEach(f=>{const v=s[f]||0;x[f]+=v;y[f]+=v;});y.topE=s.topE;if(s.nsv>0)x.st++;});
   if(WHS)for(const e in WHS.map){const m=mp[e];if(!m||(keep&&!keep(EBO?EBO_PARTY:null,m[0]||'—',m[1]||'—',m)))continue;const[x,y]=leaf(keyOf(m)[0],m),w=WHS.map[e];x.wh+=w[0];y.wh+=w[0];x.whR+=w[1];y.whR+=w[1];if(!y.topE)y.topE=e;}
   const rows=[...R.values()].filter(x=>MER_F.some(f=>x[f])),nw=isS?merNew():new Set(),by=new Map();
   rows.forEach(x=>{x.kids=[...x.kids.values()].filter(y=>MER_F.some(f=>y[f])).sort((a,b)=>b.nsv-a.nsv||b.stk-a.stk||b.wh-a.wh);x.topE=(x.kids[0]||{}).topE;
@@ -2805,15 +2805,17 @@ function merHtml(c,path){
   const catT=A&&!A.all?A.cat.charAt(0)+A.cat.slice(1).toLowerCase():'',nm=isS?'Style':A?A.name:'Colour',many=isS?'styles':A?nm.toLowerCase()+' values':'colours',multi=!BRAND&&isS;if(MER.g&&!G.some(x=>x.g===MER.g))MER.g='';
   MERX={...X,nm,path:catT?path+' '+catT:path,hasS,hasW,multi,ltl:c.ltl};
   const bd=g=>`<span class="mer-g mer-${g}">${MER_L[g]}</span>`,tot=x=>({stk:x.stk+x.wh,rq:x.rq});
-  const gap=x=>{if(!(T.qty>0&&T.stk>0))return'<td>–</td>';const d=x.stk/T.stk*100-x.qty/T.qty*100,z=Math.abs(d)<.05;return`<td${z||Math.abs(d)<1?'':` style="color:${d>0?'var(--red)':'var(--green)'}"`}>${z?'0.0':(d>0?'+':'')+d.toFixed(1)}</td>`;};
-  const cells=(x,wide)=>`<td>${fQ(x.qty)}</td><td>${pc(x.qty,T.qty)}</td><td>${fL(x.nsv)}</td>${hasS?stkTd(x)+`<td>${pc(x.stk,T.stk)}</td>${wide?gap(x):''}`:''}${hasW?`<td title="Free stock ${fQ(x.wh)} pcs${x.whR?' · reserved '+fQ(x.whR)+' pcs, not counted here':''}">${fQ(x.wh)}</td><td>${pc(x.wh,T.wh)}</td>`:''}${hasS&&hasW?stkTd(tot(x)):''}`;
-  const head=(first,wide)=>`<thead><tr>${first}<th data-ph="1">Sale Qty.</th><th title="Share of the pieces sold">% of sale</th><th>NSV</th>${hasS?`<th data-ph="1" title="Current stock in these stores; in brackets the stock cover in weeks">Store stock</th><th title="Share of the store stock">% of store stock</th>${wide?'<th title="Share of store stock less share of sale, in points. Plus = more stock than its sale deserves, minus = less.">Stock % − Sale %</th>':''}`:''}${hasW?'<th data-ph="1" title="Free stock in our own warehouse; reserved pieces are left out">Warehouse stock</th><th title="Share of the warehouse stock">% of warehouse</th>':''}${hasS&&hasW?'<th title="Store stock + warehouse stock; in brackets the cover in weeks at the sale of these stores">Total stock</th>':''}</tr></thead>`;
+  // Disc%, ASP and GP% as in the other tabs (Sumit, 2027-01-01); a row without a net sale has none
+  const hasG=HAS_GP(),rate=x=>{const on=x.nsv>0&&x.qty>0;return`<td>${on?fP(ENGINE.disc(x)):'–'}</td><td>${on?fR(ENGINE.asp(x)):'–'}</td>${hasG?`<td class="${on&&x.gp<0?'down':''}">${on?fP(gpPct(x)):'–'}</td>`:''}`;};
+  const cells=x=>`<td>${fQ(x.qty)}</td><td>${pc(x.qty,T.qty)}</td>${hasS?`<td>${pc(x.stk,T.stk)}</td>`:''}<td>${fL(x.nsv)}</td>${rate(x)}${hasS?stkTd(x):''}${hasW?`<td title="Free stock ${fQ(x.wh)} pcs${x.whR?' · reserved '+fQ(x.whR)+' pcs, not counted here':''}">${fQ(x.wh)}</td>`:''}${hasS&&hasW?stkTd(tot(x)):''}`;
+  // column order = the one Sumit saved with ⚙ View (2027-01-01); the rates stand beside the NSV
+  const head=first=>`<thead><tr>${first}<th data-ph="1">Sale Qty.</th><th title="Share of the pieces sold">% of sale</th>${hasS?'<th title="Share of the store stock">% of store stock</th>':''}<th>NSV</th><th title="Discount = 1 − NSV ÷ MRP value">Disc%</th><th title="Average selling price: NSV ÷ pieces sold, ₹">ASP</th>${hasG?'<th title="GP% = (Net Realisation − purchase cost) ÷ Net Realisation; lines missing a margin or a cost are left out">GP%</th>':''}${hasS?`<th data-ph="1" title="Current stock in these stores; in brackets the stock cover in weeks">Store stock</th>`:''}${hasW?'<th data-ph="1" title="Free stock in our own warehouse; reserved pieces are left out">Warehouse stock</th>':''}${hasS&&hasW?'<th title="Store stock + warehouse stock; in brackets the cover in weeks at the sale of these stores">Total stock</th>':''}</tr></thead>`;
   const see=`<div class="card-s mer-see"><b>See by</b><span class="seg small">${[['sty','Style'],['col','Colour'],['attr','Product attribute']].map(([k,t])=>`<button class="${MER.by===k?'active':''}" onclick="merSet('by','${k}')">${t}</button>`).join('')}</span>${A?`<label>Category <select class="plain" onchange="merSet('cat',this.value)">${A.cats.map(k=>`<option value="${esc(k)}"${k===A.cat?' selected':''}>${esc(k)}</option>`).join('')}<option value="*"${A.all?' selected':''}>ALL CATEGORIES</option></select></label><label>Attribute <select class="plain" onchange="merSet('attr',this.value)">${A.at.map(([t])=>`<option${t===A.name?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`:''}</div>`;
   const rule='the best sellers that make the first 50% of NSV are Top, the next 30% Mid and the last 20% Bottom';
   let h=see+`<div class="card"><div class="card-h"><div><div class="card-t">Sale vs stock${catT?' · '+esc(catT):''} · Top, Mid and Bottom ${esc(many)}${c.ltl?' · '+c.ltl+' stores':''}</div>${rangeLine(c,2)}
-    <div class="card-s">${isS?'Each style is ranked inside its own '+(multi?'brand and ':'')+'category by NSV: '+rule+'. New = first sale in any store in the last 8 weeks. ':esc(many.charAt(0).toUpperCase()+many.slice(1))+' are ranked by NSV'+(catT?' inside '+esc(catT):'')+': '+rule+'. '+(A?'Not given = the Item Master has no value for these pieces; they are not ranked. ':'')}No sale = stock in these stores but no net sale in the period.${hasW?' Only in warehouse = neither sale nor stock in these stores. Warehouse stock = free stock of the whole company'+(WHS.date?' on '+esc(WHS.date):'')+' (reserved pieces left out, hover to see them); the Party and Stores filters do not change it.':''} NSV in ₹ Lakhs.${covNote()}</div></div></div>
-    <div class="tw" data-nosort><table class="rep mer-t">${head(`<th class="lbl">Group</th><th>${isS?'Styles':A?'Values':'Colours'}</th>`,true)}<tbody><tr class="tot"><td class="lbl">Total</td><td>${fQ(T.n)}</td>${cells(T,true)}</tr>${G.map(({g,rows})=>{const s=merSum(rows);return`<tr class="lb" onclick="merSet('g','${MER.g===g?'':g}')" title="Click to list only these"><td class="lbl">${bd(g)}</td><td>${fQ(s.n)}</td>${cells(s,true)}</tr>`;}).join('')}</tbody></table></div></div>`;
-  const pick=MER.g?G.filter(x=>x.g===MER.g):G,N=MER.n||1e9,cols=3+(isS?1:0)+(multi?1:0)+10;
+    <div class="card-s">${isS?'Each style is ranked inside its own '+(multi?'brand and ':'')+'category by NSV: '+rule+'. New = first sale in any store in the last 8 weeks. ':esc(many.charAt(0).toUpperCase()+many.slice(1))+' are ranked by NSV'+(catT?' inside '+esc(catT):'')+': '+rule+'. '+(A?'Not given = the Item Master has no value for these pieces; they are not ranked. ':'')}No sale = stock in these stores but no net sale in the period.${hasW?' Only in warehouse = neither sale nor stock in these stores. Warehouse stock = free stock of the whole company'+(WHS.date?' on '+esc(WHS.date):'')+' (reserved pieces left out, hover to see them); the Party and Stores filters do not change it.':''} NSV in ₹ Lakhs, ASP in ₹ per piece.${covNote()}</div></div></div>
+    <div class="tw" data-nosort><table class="rep mer-t">${head(`<th class="lbl">Group</th><th>${isS?'Styles':A?'Values':'Colours'}</th>`)}<tbody><tr class="tot"><td class="lbl">Total</td><td>${fQ(T.n)}</td>${cells(T)}</tr>${G.map(({g,rows})=>{const s=merSum(rows);return`<tr class="lb" onclick="merSet('g','${MER.g===g?'':g}')" title="Click to list only these"><td class="lbl">${bd(g)}</td><td>${fQ(s.n)}</td>${cells(s)}</tr>`;}).join('')}</tbody></table></div></div>`;
+  const pick=MER.g?G.filter(x=>x.g===MER.g):G,N=MER.n||1e9,cols=3+(isS?1:0)+(multi?1:0)+9+(hasG?1:0);
   const mid=x=>isS?(multi?`<td class="lbl">${esc(x.brand)}</td>`:'')+`<td class="lbl">${esc(x.cat)}</td>`:`<td>${fQ(x.st)}</td>`;
   const row=(x,g)=>{const k='mer\t'+MER.by+'\t'+x.key,op=TGL.has(k),n=x.kids.length;
     return`<tr class="lb" data-k="${esc(k)}" onclick="toggleRow(this.dataset.k)"><td class="lbl"${isS?imgAt(x.topE,false,x.name):''}><span class="xp">${op?'▾':'▸'}</span>${esc(x.name)}</td><td class="lbl">${bd(g)}</td>${mid(x)}${cells(x)}</tr>`
@@ -2826,8 +2828,9 @@ function merHtml(c,path){
 }
 function dlMer(){
   if(!MERX)return;const {G,T,nm,isS,multi,hasS,hasW,path,ltl}=MERX,p=(a,b)=>b>0?+(a/b*100).toFixed(2):'';
-  const met=x=>({'Sale Qty.':Math.round(x.qty),'% of sale':p(x.qty,T.qty),'NSV (₹L)':+x.nsv.toFixed(3),...(hasS?{...stkXl(x,'Store stock'),'% of store stock':p(x.stk,T.stk)}:{}),
-    ...(hasW?{'Warehouse free stock':Math.round(x.wh),'Warehouse reserved':Math.round(x.whR),'% of warehouse':p(x.wh,T.wh)}:{}),...(hasS&&hasW?{'Total stock':Math.round(x.stk+x.wh),...(runNow()?{'Total cover (weeks)':xCov({stk:x.stk+x.wh,rq:x.rq})}:{})}:{})});
+  const pct=v=>v==null?'':+(v*100).toFixed(1),rate=x=>{const on=x.nsv>0&&x.qty>0;return{'Disc%':on?pct(ENGINE.disc(x)):'',ASP:on?Math.round(ENGINE.asp(x)):'',...(HAS_GP()?{'GP%':on?pct(gpPct(x)):''}:{})};};
+  const met=x=>({'Sale Qty.':Math.round(x.qty),'% of sale':p(x.qty,T.qty),...(hasS?{'% of store stock':p(x.stk,T.stk)}:{}),'NSV (₹L)':+x.nsv.toFixed(3),...rate(x),...(hasS?stkXl(x,'Store stock'):{}),
+    ...(hasW?{'Warehouse free stock':Math.round(x.wh),'Warehouse reserved':Math.round(x.whR)}:{}),...(hasS&&hasW?{'Total stock':Math.round(x.stk+x.wh),...(runNow()?{'Total cover (weeks)':xCov({stk:x.stk+x.wh,rq:x.rq})}:{})}:{})});
   const id=x=>isS?{...(multi?{Brand:x.brand}:{}),Category:x.cat,Style:x.name}:{[nm]:x.name},wb=XLSX.utils.book_new(),add=(a,t)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(a),t);
   add([...G.map(({g,rows})=>{const s=merSum(rows);return{Group:MER_L[g],Count:s.n,...met(s)};}),{Group:'Total',Count:T.n,...met(T)}],'Top Mid Bottom');
   add(G.flatMap(({g,rows})=>rows.map(x=>({Group:MER_L[g],...id(x),...met(x)}))),isS?'Styles':'List');
