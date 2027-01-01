@@ -585,6 +585,10 @@ input[type=date]{color-scheme:light}
     <div class="mf">
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="mNoGp" style="width:auto;accent-color:var(--blue)"> Hide GP, margin, net realisation and cost in Secondary Sale</label>
     </div>
+    <div class="mf" id="mTabsRow">
+      <label>New report tabs (only you see them until you tick them here)</label>
+      <div id="mTabs"></div>
+    </div>
     <div class="modal-acts">
       <button class="m-cancel" onclick="closeModal()">Cancel</button>
       <button class="m-save" onclick="saveUser()">Confirm</button>
@@ -653,7 +657,9 @@ const BRANDS=[
 let enquiryType='direct',selBrands=[],ddOpen=false;
 let currentUser=null,editingIdx=null,users=[];
 // limits kept beside the report ids in a person's tools: brand:NAME, party:NAME (stores of that party only), nogp (no GP, margin or cost)
-const isLimit=t=>/^(brand:|party:|nogp$)/.test(t),limitsOf=(tools,k)=>String(tools||'').split(',').filter(t=>t.indexOf(k)===0).map(t=>t.slice(k.length));
+// tab:ID = a new report tab Sumit has assigned to this person; until then it opens only in his login (secondary-sale.html NEW_TABS)
+const NEW_TABS=[['mer','Secondary Sale · Merchandising']];
+const isLimit=t=>/^(brand:|party:|tab:|nogp$)/.test(t),limitsOf=(tools,k)=>String(tools||'').split(',').filter(t=>t.indexOf(k)===0).map(t=>t.slice(k.length));
 
 // ── TABS ──
 // home = login screen; once signed in, the reports take its place
@@ -825,7 +831,7 @@ const escA=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;'
 let aiReady=false;
 function portalGuide(){
   if(!window.BCL_KNOW)return'';
-  const t=BCL_KNOW.portal+'\n\nREPORTS AND THEIR DATA:\n'+Object.values(BCL_KNOW.reports).filter(Boolean).join('\n\n');
+  const t=BCL_KNOW.forUser(BCL_KNOW.portal+'\n\nREPORTS AND THEIR DATA:\n'+Object.values(BCL_KNOW.reports).filter(Boolean).join('\n\n'));
   return currentUser&&!currentUser.isAdmin&&String(currentUser.tools||'').split(',').includes('nogp')?BCL_KNOW.noCost(t):t;
 }
 function portalAI(on){
@@ -1035,7 +1041,7 @@ function renderUsers(us){
   tb.innerHTML=us.map((u,i)=>{
     const tl=u.tools?u.tools.split(',').filter(Boolean):[],tIds=tl.filter(t=>!isLimit(t)),tBr=limitsOf(u.tools,'brand:'),tPa=limitsOf(u.tools,'party:');
     const toolNames=(tIds.length?tIds.map(id=>{const r=ALL_REPORTS.find(r=>r.id===id);return r?r.icon+' '+r.title:escA(id);}).join(', '):'<span style="color:var(--t3)">Dept default</span>')+
-      '<br><span style="color:var(--t3)">Brands: '+(tBr.length?tBr.map(b=>escA(b)).join(', '):'all')+(tPa.length?'<br>Stores: '+tPa.map(p=>escA(p)).join(', '):'')+(tl.includes('nogp')?'<br>GP and costing hidden':'')+'</span>';
+      '<br><span style="color:var(--t3)">Brands: '+(tBr.length?tBr.map(b=>escA(b)).join(', '):'all')+(tPa.length?'<br>Stores: '+tPa.map(p=>escA(p)).join(', '):'')+(tl.includes('nogp')?'<br>GP and costing hidden':'')+(limitsOf(u.tools,'tab:').length?'<br>New tabs: '+limitsOf(u.tools,'tab:').map(t=>escA((NEW_TABS.find(x=>x[0]===t)||[t,t])[1])).join(', '):'')+'</span>';
     return`<tr>
     <td><b>${escA(u.name)}</b></td>
     <td style="color:var(--t3);font-size:12px">${escA(u.username)}${u.passwordSet?'':'<br><span style="color:var(--red)">Own password not set yet</span>'}</td>
@@ -1064,7 +1070,7 @@ function getSelectedTools(){
     .concat((document.getElementById('mBrandOther').value||'').split(';').map(x=>x.replace(/,/g,' ').trim().toUpperCase()).filter(Boolean));
   const p=[...document.querySelectorAll('#mParties input:checked')].map(i=>i.value)
     .concat((document.getElementById('mPartyOther').value||'').split(';').map(x=>x.replace(/,/g,' ').trim().toUpperCase()).filter(Boolean));
-  return t.concat([...new Set(b)].map(x=>'brand:'+x),[...new Set(p)].map(x=>'party:'+x),document.getElementById('mNoGp').checked?['nogp']:[]);
+  return t.concat([...new Set(b)].map(x=>'brand:'+x),[...new Set(p)].map(x=>'party:'+x),document.getElementById('mNoGp').checked?['nogp']:[],[...document.querySelectorAll('#mTabs input:checked')].map(i=>'tab:'+i.value));
 }
 // Brand and party lists: what the Secondary Sale page has seen (saved on this browser), plus any already given to this user
 function buildLimitBoxes(box,other,key,what,selected){
@@ -1080,6 +1086,8 @@ function buildLimits(tools){
   buildLimitBoxes('mBrands','mBrandOther','bcl_secsale_brands','brands',limitsOf(tools,'brand:'));
   buildLimitBoxes('mParties','mPartyOther','bcl_secsale_parties','parties',limitsOf(tools,'party:'));
   document.getElementById('mNoGp').checked=String(tools||'').split(',').includes('nogp');
+  const tb=limitsOf(tools,'tab:');document.getElementById('mTabsRow').style.display=currentUser.owner?'':'none';   // only the owner assigns; what he gave stays when another admin edits
+  document.getElementById('mTabs').innerHTML=[...NEW_TABS,...tb.filter(t=>!NEW_TABS.some(x=>x[0]===t)).map(t=>[t,t])].map(([k,t])=>`<label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" value="${escA(k)}" ${tb.includes(k)?'checked':''} style="width:auto;accent-color:var(--blue)"> ${escA(t)}</label>`).join('');
 }
 function openAddUser(){
   editingIdx=null;
