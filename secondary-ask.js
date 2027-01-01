@@ -81,10 +81,10 @@ DATA
 - Departments: ${listOf('dept')}. TG = travel gear (luggage, bags), SLG = small leather goods (men), W-SLG = small leather goods (women).
 - Categories: ${listOf('category')}.
 - Stock is today's position only. EOSS offer is the December 2026 offer file. Zone, state, city, grade and ASM come from the Location Master.
-- NSV and GP are in ₹ Lakhs. LY = the same days last year.
+- NSV and GP are in ₹ Lakhs. LY = the same days last year; for a party whose sale comes late, LY stops at that party's own last bill date too, so its growth is like for like (mention it when such a party matters in the answer).
 
 HOW TO CHOOSE
-- Some parties send their sales later than others. If a party in the answer has its last bill well before the end of the period, its fall may only be missing data: say so. These dates are per party, not per store, so a late date never proves that one store's data is complete.
+- Some parties send their sales later than others. If a party in the answer has its last bill well before the end of the period, this year's figure of it is incomplete: say up to which date it runs. A date months old can also mean the party has stopped. These dates are per party, not per store, so a late date never proves that one store's data is complete.
 - Growth, degrowth, "which fell": stores = LTL, unless the user asks for overall, new or closed stores. Size, share, ranking, stock, discount or GP on their own: stores = All. Always say in the answer which stores and which dates the figures cover.
 - "Fell the most" means the largest fall in NSV (change, ascending) unless they ask for %. When ranking by a %, leave out tiny rows with where, and say so.
 - Stock high but sale low: sort by stock_cover, with a floor on stock. When you use it, explain that it is stock divided by the weekly sale of the last 2 full weeks plus this week so far, the same cover the report shows in brackets beside the stock. It always uses these latest days, whatever period is asked. Empty = no sale in those days.
@@ -170,11 +170,11 @@ ${about||''}`;
   const SETS=new Map();
   function storeSet(mode,y,P,keep,sig){
     const modes=BASE_MODES[mode];if(!modes)throw new Error('stores must be LTL, Active, All, New or Closed');
-    const ly=SUM[ENGINE.prevFY(y)];if(!modes.length)return null;if(!ly)throw new Error('FY '+y+' has no year before it in the data, so stores can\'t be split into LTL, New and Closed. Use stores = All.');
+    const ly=cutRows(ENGINE.prevFY(y),y);if(!modes.length)return null;if(!ly)throw new Error('FY '+y+' has no year before it in the data, so stores can\'t be split into LTL, New and Closed. Use stores = All.');
     // as on the page, weeks and dates don't change which stores are LTL: the whole year to date decides
     const w=P.days?{from:0,to:11,months:null}:P,key=[mode,y,w.from,w.to,w.months?[...w.months].join():'',sig].join('|'),h=SETS.get(key);
     if(h&&h.a===SUM[y]&&h.b===ly&&h.m===MASTER&&h.l===POS_STATUS)return h.v;
-    const cut=ENGINE.cutOf(UPTO[y]),o={from:w.from,to:w.to,months:w.months,cut,fy:y,lastT:UPTO[y],posStatus:posStat(y),master:MASTER,keep,shareAll:true};
+    const cut=ENGINE.cutOf(UPTO[y]),o={from:w.from,to:w.to,months:w.months,cut,fy:y,lastT:UPTO[y],endOf:endOf(y),posStatus:posStat(y),master:MASTER,keep,shareAll:true};
     const v=ENGINE.joinSets(modes.map(md=>ENGINE.ltlStores(SUM[y],ly,{...o,mode:md.toLowerCase()})));v.byBrand=!!(MASTER&&MASTER.map);
     SETS.set(key,{v,a:SUM[y],b:ly,m:MASTER,l:POS_STATUS});if(SETS.size>8)SETS.delete(SETS.keys().next().value);
     return v;
@@ -210,7 +210,7 @@ ${about||''}`;
     const cls=iF.filter(x=>['brand','dept','category','eoss_offer'].includes(x.f)),memo=list=>{const c=new Map();return m=>{let r=c.get(m);if(r===undefined){r=brandOK(ITEM.brand[1](m))&&list.every(x=>ok(x,F[x.f][1](m)));c.set(m,r);}return r;};};
     const kC=memo(cls),kI=memo(iF),keepC=(p,b,d,m)=>kC(m),keepI=(p,b,d,m)=>kI(m),sig=cls.map(x=>x.f+x.no+[...x.v].sort().join('~')).join('|');
     const pc=new Map(),posOK=(p,l)=>{if(!pF.length)return true;const k=p+'\t'+(l||'');let r=pc.get(k);if(r===undefined){r=pF.every(x=>ok(x,F[x.f][1](p,l||'')));pc.set(k,r);}return r;};
-    const rows=y=>{const S=SUM[y];return!S?null:pF.length?S.filter(r=>posOK(r[0],r[5])):S;};
+    const rows=(y,to,wk)=>{const S=to&&to!==y?cutRows(y,to,wk):SUM[y];return!S?null:pF.length?S.filter(r=>posOK(r[0],r[5])):S;};
     let stock=STOCK;if(STOCK&&pF.length){if(!STOCK.byPos)stock=null;else{const b={};for(const pk in STOCK.byPos){const i=pk.indexOf('\t');if(posOK(pk.slice(0,i),pk.slice(i+1)))b[pk]=STOCK.byPos[pk];}stock={byPos:b,byParty:{}};
       const R=STOCK.run;if(R){const c={};for(const pk in R.byPos){const i=pk.indexOf('\t');if(posOK(pk.slice(0,i),pk.slice(i+1)))c[pk]=R.byPos[pk];}stock.run={...R,byPos:c};}}}
     if(q.stores!=='All'&&!stkPos())stock=null;
@@ -221,7 +221,7 @@ ${about||''}`;
     for(const y of years){
       const lyY=ENGINE.prevFY(y),hasLY=!!SUM[lyY],cutY=sameP&&years.length>1&&years.includes(newest)?newest:y,P=period(q,y,cutY);
       if(!hasLY&&[...need].some(c=>/^ly_|goly|change/.test(c)))warn.push('FY '+y+' has no year before it in the data, so it has no last-year figures.');
-      const only=storeSet(q.stores,y,P,keepC,sig),R=rows(y),RL=hasLY?rows(lyY):null,lyN=!!only&&BASE_MODES[q.stores].includes('Closed'),stk=y===newest?stock:null;
+      const wkly=!!(q.weeks&&q.weeks.length),only=storeSet(q.stores,y,P,keepC,sig),R=rows(y,cutY,wkly),RL=hasLY?rows(lyY,cutY,wkly):null,lyN=!!only&&BASE_MODES[q.stores].includes('Closed'),stk=y===newest?stock:null;
       const one=(R,RL,P,withStock)=>{
         // no `dims` for a total: a single constant row, so ENGINE never falls back to its Party > Dept default
         const base={openM:openMi(cutY,P),from:P.from,to:P.to,months:P.months,cut:P.cut,noBrand:true,dims:dims.length?dims:[()=>'Total'],keep:keepI,only,margin:MGFN,cost:COST,allRows:true};
@@ -241,7 +241,7 @@ ${about||''}`;
       else{
         // one pass per week, over that week's bills only
         const K=wkCal(y),KL=hasLY?wkCal(lyY):null,cIdx=K.mStart[P.cut.mi]+P.cut.dom-1,inP=i=>{const d=K.date(i),mi=fyMonth(d.getTime());return P.days?P.days.has(mi*32+d.getUTCDate()):(!P.months||P.months.has(mi))&&i<=cIdx;};
-        const bk=(S,K)=>{const o=new Map();if(S)for(const r of S){const w=K.wkOf(K.mStart[r[2]]+(r[6]||1)-1);let a=o.get(w);if(!a)o.set(w,a=[]);a.push(r);}return o;},B=bk(R,K),BL=hasLY?bk(RL,KL):null;
+        const bk=(S,K)=>{const o=new Map();if(S)for(const r of S){const w=K.wkOf(K.mStart[r[2]]+(r[6]||1)-1);let a=o.get(w);if(!a)o.set(w,a=[]);a.push(r);}return o;},B=bk(rows(y,cutY,true),K),BL=hasLY?bk(rows(lyY,cutY,true),KL):null;
         for(let w=1;w<=K.weeks;w++){let any=false;for(let i=K.start(w);i<=K.end(w)&&!any;i++)any=inP(i);if(!any)continue;
           let a,b;withFY(cutY,()=>{a=wkDaySet(y,[w]);b=hasLY?wkDaySet(lyY,[w]):null;});if(P.days&&!q.weeks){a=new Set([...a].filter(k=>P.days.has(k)));b=b&&new Set([...b].filter(k=>P.daysLY.has(k)));}
           const ms=[...a].map(k=>Math.floor(k/32));if(!ms.length)continue;
