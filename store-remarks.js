@@ -76,7 +76,7 @@ const REM = (function () {
     const P = wkPeriods(w), M = new Map(), at = k => { let o = M.get(k); if (!o) { o = { n: 0, l: 0, nd: null, ld: null }; M.set(k, o); } return o; };
     [['cy', 'n', 'nd'], ['ly', 'l', 'ld']].forEach(([p, f, d]) => {
       const x = P[p]; if (!x || !SUM[x.fy]) return;
-      wkAgg(x.fy, x.a, x.b, (m, r) => [m ? lKey(r[0], r[5], m) : '', '']).forEach(s => { if (!s.code) return; const o = at(s.code); o[f] = s.nsv; o[d] = ENGINE.disc(s); });
+      wkAgg(x, x.a, x.b, (m, r) => [m ? lKey(r[0], r[5], m) : '', '']).forEach(s => { if (!s.code) return; const o = at(s.code); o[f] = s.nsv; o[d] = ENGINE.disc(s); });
     });
     return AGG[w] = { P, M };
   }
