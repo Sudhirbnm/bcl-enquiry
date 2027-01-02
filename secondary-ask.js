@@ -105,7 +105,7 @@ ${about||''}`;
   // sent with every question (not with the fixed part, so that stays the same from question to question)
   function context(voice){
     const on=HOME?'the brand cards page':EBO?'the EBO stores page':(BRAND||'All brands')+' report, tab '+((viewList().find(v=>v[0]===VIEW)||[])[1]||VIEW);
-    const f=[['fBase','Stores'],['fMonth','Months'],['fWeek','Weeks'],['fParty','Party'],['fDept','Dept'],['fCat','Category'],['fDisc','Discount']].filter(([id])=>MS[id]&&MS[id].vals&&(id==='fBase'||(MS[id].sel.size&&MS[id].sel.size<MS[id].vals.length))).map(([id,t])=>t+' = '+(MS[id].sel.size<=6?[...MS[id].sel].join(', '):MS[id].sel.size+' picked'));
+    const f=[['fBase','Stores'],['fMonth','Months'],['fWeek','Weeks'],['fParty','Party'],['fDept','Dept'],['fCat','Category'],['fDisc','Discount'],...(EBO?[['fStype','Store type'],['fLoc','Location']]:[])].filter(([id])=>MS[id]&&MS[id].vals&&(id==='fBase'||(MS[id].sel.size&&MS[id].sel.size<MS[id].vals.length))).map(([id,t])=>t+' = '+(MS[id].sel.size<=6?[...MS[id].sel].join(', '):MS[id].sel.size+' picked'));
     return'[On screen: '+on+(HOME?'':', FY '+FY+(f.length?', '+f.join('; '):''))+(voice?'. This is a voice conversation: answer in 2 to 4 short spoken sentences, no table, no markdown':'')+']';
   }
   const listOf=f=>[...valuesOf(f)].filter(a=>a[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,40).map(a=>a[0]).join(', ');
