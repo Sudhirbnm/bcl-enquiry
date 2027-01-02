@@ -586,7 +586,7 @@ input[type=date]{color-scheme:light}
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="mNoGp" style="width:auto;accent-color:var(--blue)"> Hide GP, margin, net realisation and cost in Secondary Sale</label>
     </div>
     <div class="mf" id="mTabsRow">
-      <label>New report tabs (only you see them until you tick them here)</label>
+      <label>Extra access (only you have these until you tick them here)</label>
       <div id="mTabs"></div>
     </div>
     <div class="modal-acts">
@@ -658,7 +658,7 @@ let enquiryType='direct',selBrands=[],ddOpen=false;
 let currentUser=null,editingIdx=null,users=[];
 // limits kept beside the report ids in a person's tools: brand:NAME, party:NAME (stores of that party only), nogp (no GP, margin or cost)
 // tab:ID = a new report tab Sumit has assigned to this person; until then it opens only in his login (secondary-sale.html NEW_TABS)
-const NEW_TABS=[['mer','Secondary Sale · Merchandising']];
+const NEW_TABS=[['mer','Secondary Sale · Merchandising tab'],['pick','Secondary Sale · View by rows / columns and Columns pickers']];
 const isLimit=t=>/^(brand:|party:|tab:|nogp$)/.test(t),limitsOf=(tools,k)=>String(tools||'').split(',').filter(t=>t.indexOf(k)===0).map(t=>t.slice(k.length));
 
 // ── TABS ──
@@ -1041,7 +1041,7 @@ function renderUsers(us){
   tb.innerHTML=us.map((u,i)=>{
     const tl=u.tools?u.tools.split(',').filter(Boolean):[],tIds=tl.filter(t=>!isLimit(t)),tBr=limitsOf(u.tools,'brand:'),tPa=limitsOf(u.tools,'party:');
     const toolNames=(tIds.length?tIds.map(id=>{const r=ALL_REPORTS.find(r=>r.id===id);return r?r.icon+' '+r.title:escA(id);}).join(', '):'<span style="color:var(--t3)">Dept default</span>')+
-      '<br><span style="color:var(--t3)">Brands: '+(tBr.length?tBr.map(b=>escA(b)).join(', '):'all')+(tPa.length?'<br>Stores: '+tPa.map(p=>escA(p)).join(', '):'')+(tl.includes('nogp')?'<br>GP and costing hidden':'')+(limitsOf(u.tools,'tab:').length?'<br>New tabs: '+limitsOf(u.tools,'tab:').map(t=>escA((NEW_TABS.find(x=>x[0]===t)||[t,t])[1])).join(', '):'')+'</span>';
+      '<br><span style="color:var(--t3)">Brands: '+(tBr.length?tBr.map(b=>escA(b)).join(', '):'all')+(tPa.length?'<br>Stores: '+tPa.map(p=>escA(p)).join(', '):'')+(tl.includes('nogp')?'<br>GP and costing hidden':'')+(limitsOf(u.tools,'tab:').length?'<br>Extra: '+limitsOf(u.tools,'tab:').map(t=>escA((NEW_TABS.find(x=>x[0]===t)||[t,t])[1])).join(', '):'')+'</span>';
     return`<tr>
     <td><b>${escA(u.name)}</b></td>
     <td style="color:var(--t3);font-size:12px">${escA(u.username)}${u.passwordSet?'':'<br><span style="color:var(--red)">Own password not set yet</span>'}</td>
