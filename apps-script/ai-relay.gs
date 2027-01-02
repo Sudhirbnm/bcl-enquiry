@@ -35,6 +35,7 @@ function handle(p) {
     switch (p.action) {
       case 'ping':   return out({ status: 'ok', model: MODEL });
       case 'login':  return out(login(p));
+      case 'me':     return out({ status: 'ok', user: publicUser(getUser(auth(p.token).u)) });   // own access as it is now: the pages ask on opening
       case 'changePassword': return out(changePassword(p));
       case 'users':  requireAdmin(p.token); return out({ status: 'ok', users: allUsers().map(publicUser) });
       case 'saveUser': return out(saveUser(p));

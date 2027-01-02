@@ -417,5 +417,17 @@
       b.onclick = open; document.body.appendChild(b); BCLAI.fab = b;
     }
   }
+  // a person's access is kept from the sign-in; ask the relay for it on every opening, so a tab or report given (or taken away) in Admin
+  // shows without signing in again (Sumit, 2027-01-02). Every page loads this file. No answer or an old sign-in = nothing changes
+  (function freshAccess() {
+    let u = null; try { u = JSON.parse(sessionStorage.getItem('bcl_user') || 'null'); } catch (e) { }
+    if (!u || !token()) return;
+    fetch(AI_RELAY, { method: 'POST', body: JSON.stringify({ action: 'me', token: token() }) }).then(r => r.json()).then(j => {
+      const n = j && j.status === 'ok' && j.user; if (!n || !token()) return;
+      const f = { name: n.name, username: n.username, dept: n.dept, level: n.level, tools: n.tools || '', isAdmin: n.level === 'L1', owner: !!n.owner };
+      if (String(u.username).toLowerCase() !== String(f.username).toLowerCase() || !Object.keys(f).some(k => (u[k] || '') !== (f[k] || ''))) return;
+      sessionStorage.setItem('bcl_user', JSON.stringify(f)); location.reload();
+    }).catch(() => { });
+  })();
   window.BCLAI = { register, open, close, mountTab, snapshot, autoInsights: () => domInsights(), screenText: () => defaultContext(), relay, refreshInsights: () => node && fillInsights(), relayUrl: AI_RELAY, md };
 })();
