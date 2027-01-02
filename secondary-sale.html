@@ -1186,7 +1186,8 @@ const LIMITED=!!(ALLOWED||PARTIES||NOGP);   // no Data Check: it lists every bra
 // OWNER = the portal owner's own login (Sumit), set by the portal sign-in; other admins are not the owner
 // New report tabs open only in Sumit's own login (Sumit, 2027-01-01) until he assigns them: "tab:ID" in a person's tools, ticked in Admin by
 // the owner (index.html NEW_TABS); other admins need the tick too. A new tab goes into NEW_TABS here and there
-const NEW_TABS=['mer'];
+// 'pick' = the View by rows / columns and Columns pickers, given the same way (Sumit, 2027-01-02)
+const NEW_TABS=['mer','pick'];
 const TAB_OK=(()=>{let u=null;try{u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');}catch(e){}const t=String(u&&u.tools||'').split(',').map(x=>x.trim());return v=>!NEW_TABS.includes(v)||!!(u&&(u.owner===true||t.includes('tab:'+v)));})();
 const OWNER=(()=>{try{const u=JSON.parse(sessionStorage.getItem('bcl_user')||'null');return !!(u&&u.owner===true);}catch(e){return false;}})();
 // HOME = the brand list; BRAND '' = all brands, else one brand; VIEW = the report tab
@@ -1691,11 +1692,11 @@ function homeFY(list){const c=curFY();return list.includes(c)?c:list.slice().sor
 // Columns, Show level and column sequence as the default for every user; brand pages and the EBO page have one default each.
 // Period (FY / months / weeks), Stores and the data picks of one brand (Brand, Party, Dept, Category, Season, Discount) are
 // never part of it, so each tab keeps its own Stores default (Summary opens on All).
-// The View by · rows / View by · columns / Columns pickers show only in the owner's login (Sumit, 2026-12-25); everyone else
+// The View by · rows / View by · columns / Columns pickers show only in the owner's login (Sumit, 2026-12-25) and for people he ticks in Admin; everyone else
 // always gets the owner's saved default for them (or the built-in one), whatever their last visit or a link had.
 const VD_SKIP=new Set(['fMonth','fWeek','fYears','fBrand','fParty','fDept','fCat','fSeason','fDisc','fBase','fLoc','fStyle','fStyFY']);
 const VD_LOCK=['fYoyDim','fYoyCols','fSumRows','fCatRows','fPerfRows','fZoneRows','fEboRows','fEboCol','fSumMet'];
-const VD_OWNER=OWNER;   // the owner check above (Margin master tab uses it too)
+const VD_OWNER=TAB_OK('pick');   // the owner, and the people he gave the pickers to in Admin; saving the default view stays with the owner (view-defaults.js)
 if(!VD_OWNER){const st=document.createElement('style');st.textContent=VD_LOCK.map(id=>'#fl'+id.slice(1)).join(',')+'{display:none!important}';document.head.appendChild(st);}
 function viewState(){
   if(HOME)return null;
