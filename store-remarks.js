@@ -70,7 +70,7 @@ const REM = (function () {
   const K = () => wkCal(FY);
   const lastWeek = () => { const k = K(), i = k.idxOf(UPTO[FY]), w = k.wkOf(i); return k.end(w) <= i ? w : w - 1 || 1; };   // the latest full week
   function week(w) {
-    const key = JSON.stringify([FY, BRAND, EBO, UPTO[FY], SUM[FY].length, (SUM[lyFY()] || []).length, ...['fParty', 'fBrand', 'fDept', 'fCat', 'fDisc', 'fBase', 'fMonth', 'fLines', 'fStype'].map(id => MS[id] ? [...MS[id].sel] : 0)]);
+    const key = JSON.stringify([FY, BRAND, EBO, UPTO[FY], SUM[FY].length, (SUM[lyFY()] || []).length, ...['fParty', 'fBrand', 'fDept', 'fCat', 'fDisc', 'fBase', 'fMonth', 'fLines', 'fStype', 'fLoc'].map(id => MS[id] ? [...MS[id].sel] : 0)]);
     if (key !== AGK) { AGG = {}; AGK = key; }
     if (AGG[w]) return AGG[w];
     const P = wkPeriods(w), M = new Map(), at = k => { let o = M.get(k); if (!o) { o = { n: 0, l: 0, nd: null, ld: null }; M.set(k, o); } return o; };
